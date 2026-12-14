@@ -54,7 +54,7 @@ import {
   hasPlanFeature,
   isRouteAllowedForPlan,
 } from "../src/lib/permissions/entitlements";
-import { readDb } from "../src/lib/db/store";
+import { readDb, resolveWritableDataDir } from "../src/lib/db/store";
 import { runAiTutor } from "../src/services/ai.service";
 import { runFreeChatbot } from "../src/services/chatbot.service";
 import { MAINS_HISTORY_UNITS, PRELIMS_HISTORY_UNITS } from "../src/lib/content/mpsc-history-syllabus";
@@ -1403,4 +1403,19 @@ test("31. Security & robustness guards: safe JSON parsing, Mongo config detectio
   const starterUser = db.users.find((u) => u.planCode === "STARTER")!;
   assert.equal(hasPlanFeature(freeUser, "ADAPTIVE_RECOVERY"), false);
   assert.equal(hasPlanFeature(starterUser, "ADAPTIVE_RECOVERY"), true);
+});
+
+test("32. Serverless store fallback resolves writable temp directory when VERCEL=1", () => {
+  const prevVercel = process.env.VERCEL;
+  const prevResolved = global._mpscResolvedDir;
+  try {
+    process.env.VERCEL = "1";
+    global._mpscResolvedDir = undefined;
+    const dir = resolveWritableDataDir();
+    assert.ok(dir && dir.includes("mpsc-master-data"), "Vercel serverless must resolve tmp dir rather than read-only cwd/.data");
+  } finally {
+    if (prevVercel !== undefined) process.env.VERCEL = prevVercel;
+    else delete process.env.VERCEL;
+    global._mpscResolvedDir = prevResolved;
+  }
 });

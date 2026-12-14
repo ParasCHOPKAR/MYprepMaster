@@ -1,20 +1,72 @@
 import fs from "fs";
+import os from "os";
 import path from "path";
 import { createSeedData } from "./seed";
 import type { DatabaseSchema } from "@/types/domain";
 
-const DATA_DIR = path.join(process.cwd(), ".data");
-const DB_FILE = path.join(DATA_DIR, "mpsc-master.json");
+const LOCAL_DATA_DIR = path.join(process.cwd(), ".data");
+const TMP_DATA_DIR = path.join(os.tmpdir(), "mpsc-master-data");
+const DB_FILENAME = "mpsc-master.json";
 const CURRENT_SCHEMA_VERSION = 6;
 
 declare global {
   var _mpscDbCache: DatabaseSchema | undefined;
   var _mpscDbVersion: number | undefined;
+  var _mpscResolvedDir: string | null | undefined;
 }
 
-function ensureDataDir() {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+export function resolveWritableDataDir(): string | null {
+  if (global._mpscResolvedDir !== undefined) {
+    return global._mpscResolvedDir;
+  }
+
+  const isServerless = Boolean(
+    process.env.VERCEL ||
+      process.env.AWS_LAMBDA_FUNCTION_NAME ||
+      process.env.LAMBDA_TASK_ROOT ||
+      process.env.NOW_REGION ||
+      process.cwd() === "/var/task"
+  );
+
+  const candidates = (
+    isServerless
+      ? [process.env.DATA_DIR, TMP_DATA_DIR]
+      : [process.env.DATA_DIR, LOCAL_DATA_DIR, TMP_DATA_DIR]
+  ).filter((d): d is string => Boolean(d && d.trim()));
+
+  for (const dir of candidates) {
+    try {
+      if (!fs.existsSync(dir)) {
+        fs.mkdirSync(dir, { recursive: true });
+      }
+      const probe = path.join(dir, `.write-probe-${process.pid}`);
+      fs.writeFileSync(probe, "1", "utf-8");
+      fs.unlinkSync(probe);
+      global._mpscResolvedDir = dir;
+      return dir;
+    } catch {
+      // Directory is read-only or unavailable (e.g. /var/task on Vercel); try next candidate
+    }
+  }
+
+  global._mpscResolvedDir = null;
+  return null;
+}
+
+function persistToDisk(db: DatabaseSchema): void {
+  const dir = resolveWritableDataDir();
+  if (!dir) return;
+  const dbFile = path.join(dir, DB_FILENAME);
+  const tmpFile = path.join(dir, `${DB_FILENAME}.${process.pid}.${Date.now()}.tmp`);
+  try {
+    fs.writeFileSync(tmpFile, JSON.stringify(db, null, 2), "utf-8");
+    fs.renameSync(tmpFile, dbFile);
+  } catch {
+    try {
+      if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
+    } catch {
+      // Ignore cleanup failure; global._mpscDbCache keeps live state
+    }
   }
 }
 
@@ -178,16 +230,17 @@ export function readDb(): DatabaseSchema {
     return global._mpscDbCache;
   }
 
-  ensureDataDir();
+  const dir = resolveWritableDataDir();
+  const dbFile = dir ? path.join(dir, DB_FILENAME) : null;
 
-  if (fs.existsSync(DB_FILE)) {
+  if (dbFile && fs.existsSync(dbFile)) {
     try {
-      const raw = fs.readFileSync(DB_FILE, "utf-8");
+      const raw = fs.readFileSync(dbFile, "utf-8");
       const { db, changed } = hydrateSchemaDefaults(JSON.parse(raw) as DatabaseSchema);
       global._mpscDbCache = db;
       global._mpscDbVersion = CURRENT_SCHEMA_VERSION;
       if (changed) {
-        writeDb(db);
+        persistToDisk(db);
       }
       return db;
     } catch {
@@ -198,17 +251,14 @@ export function readDb(): DatabaseSchema {
   const seeded = createSeedData();
   global._mpscDbCache = seeded;
   global._mpscDbVersion = CURRENT_SCHEMA_VERSION;
-  fs.writeFileSync(DB_FILE, JSON.stringify(seeded, null, 2), "utf-8");
+  persistToDisk(seeded);
   return seeded;
 }
 
 export function writeDb(db: DatabaseSchema): void {
-  ensureDataDir();
   global._mpscDbCache = db;
   global._mpscDbVersion = CURRENT_SCHEMA_VERSION;
-  const tmpFile = `${DB_FILE}.tmp`;
-  fs.writeFileSync(tmpFile, JSON.stringify(db, null, 2), "utf-8");
-  fs.renameSync(tmpFile, DB_FILE);
+  persistToDisk(db);
 }
 
 export function mutateDb<T>(fn: (db: DatabaseSchema) => T): T {
