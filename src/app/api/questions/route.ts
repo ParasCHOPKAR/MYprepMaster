@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { apiError, parseJsonBody } from "@/lib/api/response";
-import { mutateDb, readDb } from "@/lib/db/store";
+import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { generateId } from "@/lib/auth/crypto";
 import { getSessionUser, requireAuth } from "@/lib/auth/session";
 import { computeStudentAnalytics } from "@/services/analytics.service";
@@ -14,7 +14,7 @@ export async function GET(req: Request) {
   const mode = searchParams.get("mode") || "MIXED";
   const count = Math.min(50, Math.max(1, Number(searchParams.get("count") || 10)));
 
-  const db = readDb();
+  const db = await readDbAsync();
   const user = await getSessionUser();
   const dailyLimit = user ? getDailyQuestionLimit(user.planCode) : 15;
 
@@ -75,7 +75,7 @@ export async function POST(req: Request) {
   if (!questionId || typeof questionId !== "string") {
     return apiError("VALIDATION_ERROR", "questionId is required", 400);
   }
-  const db = readDb();
+  const db = await readDbAsync();
   const q = db.questions.find((x) => x.id === questionId && x.publicationStatus === "PUBLISHED");
   if (!q) {
     return NextResponse.json({ error: "Question not found" }, { status: 404 });
@@ -87,7 +87,7 @@ export async function POST(req: Request) {
     q.correctOptionIds.every((id) => selected.includes(id));
 
   // Shared single-source-of-truth: log mistakes automatically & update topic practice tracking
-  mutateDb((draft) => {
+  await mutateDbAsync((draft) => {
     if (!Array.isArray(draft.mistakeLogs)) draft.mistakeLogs = [];
     if (!isCorrect) {
       const exists = draft.mistakeLogs.find(

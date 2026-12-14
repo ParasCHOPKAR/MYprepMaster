@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { mutateDb, readDb } from "@/lib/db/store";
+import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { requireAuth } from "@/lib/auth/session";
 import { generateId } from "@/lib/auth/crypto";
 import {
@@ -23,7 +23,7 @@ export async function GET() {
   const auth = await requireAuth();
   if (auth.error) return auth.error;
 
-  const db = readDb();
+  const db = await readDbAsync();
   const userPlans = db.studyPlans
     .filter((p) => p.userId === auth.user.id)
     .sort((a, b) => b.version - a.version);
@@ -97,7 +97,7 @@ export async function POST(req: Request) {
   const action = body.action || "generate";
 
   if (action === "history") {
-    const db = readDb();
+    const db = await readDbAsync();
     const adjustmentLogs = (db.planAdjustmentLogs || [])
       .filter((l) => l.userId === auth.user.id)
       .slice(0, 30);
@@ -114,7 +114,7 @@ export async function POST(req: Request) {
         { status: 403 }
       );
     }
-    const proposal = mutateDb((db) => createRecoveryProposal(db, auth.user.id));
+    const proposal = await mutateDbAsync((db) => createRecoveryProposal(db, auth.user.id));
     if (!proposal) {
       return NextResponse.json({
         proposal: null,
@@ -131,7 +131,7 @@ export async function POST(req: Request) {
         { status: 403 }
       );
     }
-    const proposal = mutateDb((db) => evaluateAutomaticPlanAdjustments(db, auth.user.id));
+    const proposal = await mutateDbAsync((db) => evaluateAutomaticPlanAdjustments(db, auth.user.id));
     if (!proposal) {
       return NextResponse.json({
         proposal: null,
@@ -149,7 +149,7 @@ export async function POST(req: Request) {
     if (!proposalId || !["APPROVED", "DECLINED"].includes(decision)) {
       return NextResponse.json({ error: "proposalId and decision required" }, { status: 400 });
     }
-    const result = mutateDb((db) =>
+    const result = await mutateDbAsync((db) =>
       resolvePlanProposal(db, auth.user.id, proposalId, decision)
     );
     if (!result) return NextResponse.json({ error: "Proposal not found" }, { status: 404 });
@@ -170,7 +170,7 @@ export async function POST(req: Request) {
         { status: 403 }
       );
     }
-    const count = mutateDb((db) => rescheduleMissedSessions(db, auth.user.id));
+    const count = await mutateDbAsync((db) => rescheduleMissedSessions(db, auth.user.id));
     return NextResponse.json({
       message: `Rescheduled ${count} missed session(s) safely`,
       rescheduledCount: count,
@@ -204,7 +204,7 @@ export async function POST(req: Request) {
       ? (String(sessionType) as "STUDY" | "REVISION" | "PRACTICE" | "MOCK")
       : "STUDY";
 
-    const result = mutateDb((db) => {
+    const result = await mutateDbAsync((db) => {
       const activePlan = db.studyPlans.find(
         (p) => p.userId === auth.user.id && p.status === "ACTIVE"
       );
@@ -251,7 +251,7 @@ export async function POST(req: Request) {
     const blocker = body.blocker ? String(body.blocker).trim() : undefined;
     const note = body.note ? String(body.note).trim() : undefined;
 
-    const outcome = mutateDb((db) => {
+    const outcome = await mutateDbAsync((db) => {
       const todaySessions = db.studySessions.filter(
         (s) => s.userId === auth.user.id && s.date === today
       );
@@ -285,7 +285,7 @@ export async function POST(req: Request) {
   }
 
   if (action === "recommend-options") {
-    const db = readDb();
+    const db = await readDbAsync();
     const goal = db.userGoals.find((g) => g.userId === auth.user.id && g.isActive);
     if (!goal) {
       return NextResponse.json(
@@ -316,7 +316,7 @@ export async function POST(req: Request) {
     if (!chosenKey) {
       return NextResponse.json({ error: "selectedPlanOptionKey is required" }, { status: 400 });
     }
-    const outcome = mutateDb((db) => {
+    const outcome = await mutateDbAsync((db) => {
       const goal = db.userGoals.find((g) => g.userId === auth.user.id && g.isActive);
       if (!goal) {
         return { error: "Please complete onboarding first to create a study goal.", status: 400 };
@@ -351,7 +351,7 @@ export async function POST(req: Request) {
   }
 
   if (action === "preview") {
-    const db = readDb();
+    const db = await readDbAsync();
     const goal = db.userGoals.find((g) => g.userId === auth.user.id && g.isActive);
     if (!goal) {
       return NextResponse.json(
@@ -379,7 +379,7 @@ export async function POST(req: Request) {
     });
   }
 
-  const outcome = mutateDb((db) => {
+  const outcome = await mutateDbAsync((db) => {
     const goal = db.userGoals.find((g) => g.userId === auth.user.id && g.isActive);
     if (!goal) {
       return { error: "Please complete onboarding first to create a study goal.", status: 400 };
@@ -428,7 +428,7 @@ export async function PATCH(req: Request) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(newDate))) {
       return apiError("VALIDATION_ERROR", "newDate must use YYYY-MM-DD format", 400);
     }
-    const moved = mutateDb((db) => {
+    const moved = await mutateDbAsync((db) => {
       const s = db.studySessions.find(
         (x) => x.id === sessionId && x.userId === auth.user.id
       );
@@ -446,7 +446,7 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ error: "Invalid plan status" }, { status: 400 });
   }
 
-  const updated = mutateDb((db) => {
+  const updated = await mutateDbAsync((db) => {
     const plan = db.studyPlans.find(
       (p) => p.userId === auth.user.id && (p.status === "ACTIVE" || p.status === "PAUSED")
     );

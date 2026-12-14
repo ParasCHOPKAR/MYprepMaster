@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { apiError, parseJsonBody } from "@/lib/api/response";
-import { mutateDb, readDb } from "@/lib/db/store";
+import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { generateId } from "@/lib/auth/crypto";
 import { requireAuth, sanitizeUser, SESSION_COOKIE_NAME } from "@/lib/auth/session";
 
@@ -8,7 +8,7 @@ export async function GET() {
   const auth = await requireAuth();
   if (auth.error) return auth.error;
 
-  const db = readDb();
+  const db = await readDbAsync();
   const activeGoal = db.userGoals.find((g) => g.userId === auth.user.id && g.isActive) ?? null;
   const unreadNotifications = db.notifications.filter(
     (n) => n.userId === auth.user.id && !n.read
@@ -53,7 +53,7 @@ export async function PATCH(req: Request) {
   if (!body) return apiError("INVALID_JSON", "Invalid JSON payload", 400);
   const { fullName, preferredLanguage, phone, timezone, consent } = body;
 
-  const updated = mutateDb((db) => {
+  const updated = await mutateDbAsync((db) => {
     const u = db.users.find((x) => x.id === auth.user.id);
     if (!u) return null;
     if (fullName) u.fullName = String(fullName).trim();
@@ -95,7 +95,7 @@ export async function DELETE() {
   const auth = await requireAuth();
   if (auth.error) return auth.error;
 
-  mutateDb((db) => {
+  await mutateDbAsync((db) => {
     const u = db.users.find((x) => x.id === auth.user.id);
     if (u) {
       u.status = "deleted";

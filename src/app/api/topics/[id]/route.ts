@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { readDb } from "@/lib/db/store";
+import { readDbAsync } from "@/lib/db/store";
 import { getSessionUser } from "@/lib/auth/session";
 import { getTopicApplicabilityMap } from "@/services/planner.service";
 
@@ -8,7 +8,7 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
-  const db = readDb();
+  const db = await readDbAsync();
   const user = await getSessionUser();
 
   const topic = db.topics.find((t) => t.id === id && t.status === "PUBLISHED");

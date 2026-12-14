@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { BrandLogo } from "@/components/ui/BrandLogo";
 
 function VerifyEmailInner() {
   const params = useSearchParams();
@@ -10,8 +11,11 @@ function VerifyEmailInner() {
   const [email, setEmail] = useState(params.get("email") || "");
   const [otp, setOtp] = useState(params.get("devOtp") || "");
   const [devOtp, setDevOtp] = useState(params.get("devOtp") || "");
+  const emailSent = params.get("sent") === "1";
   const [error, setError] = useState("");
-  const [info, setInfo] = useState("");
+  const [info, setInfo] = useState(
+    emailSent ? "We sent a 6-digit verification code to your email inbox." : ""
+  );
   const [cooldown, setCooldown] = useState(0);
   const [loading, setLoading] = useState(false);
 
@@ -37,6 +41,7 @@ function VerifyEmailInner() {
       return;
     }
     router.push("/onboarding");
+    router.refresh();
   }
 
   async function handleResend() {
@@ -53,7 +58,11 @@ function VerifyEmailInner() {
       return;
     }
     setCooldown(60);
-    setInfo("New 6-digit OTP generated.");
+    setInfo(
+      data.emailSent
+        ? "New 6-digit verification code sent to your email."
+        : "New 6-digit OTP generated."
+    );
     if (data.devOtpPreview) {
       setDevOtp(data.devOtpPreview);
       setOtp(data.devOtpPreview);
@@ -61,80 +70,84 @@ function VerifyEmailInner() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-sm p-8 space-y-5">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Verify Email OTP</h1>
-          <p className="text-xs text-slate-600 mt-1">
-            Enter the 6-digit verification code sent to your email address.
+    <div className="min-h-screen bg-[#faf6f2] flex items-center justify-center p-4">
+      <div className="w-full max-w-md bg-white rounded-2xl border border-[#eadcdf] shadow-sm p-8 space-y-5">
+        <div className="text-center space-y-2">
+          <Link href="/" className="inline-flex justify-center">
+            <BrandLogo variant="full" />
+          </Link>
+          <h1 className="text-2xl font-bold text-[#1f1216] pt-2">Verify Your Email</h1>
+          <p className="text-xs text-[#6e5a60]">
+            Enter the 6-digit verification code to activate your MyPrepMaster account.
           </p>
         </div>
 
         {devOtp && (
-          <div className="p-3 rounded-lg bg-blue-50 border border-blue-200 text-xs text-blue-800">
-            <strong>Dev Mode OTP Preview:</strong> <code className="font-mono font-bold">{devOtp}</code>
-            <div className="text-[11px] mt-0.5 text-blue-700">
-              (In production, configure EMAIL_API_KEY to dispatch via SMTP/Resend.)
+          <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+            <strong>Preview Mode OTP:</strong> <code className="font-mono font-bold">{devOtp}</code>
+            <div className="text-[11px] mt-0.5 text-amber-800">
+              Email provider key is not configured yet — once Resend/Brevo is set, OTPs go directly to the user&apos;s inbox.
             </div>
           </div>
         )}
 
         {error && (
-          <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700">
+          <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
             {error}
           </div>
         )}
         {info && (
-          <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-700">
+          <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 font-medium">
             {info}
           </div>
         )}
 
         <form onSubmit={handleVerify} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Email</label>
+            <label className="block text-xs font-semibold text-[#3b2329] mb-1">Email Address</label>
             <input
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#e3cfd4] text-sm focus:outline-none focus:ring-2 focus:ring-[#7a0d27]/20 focus:border-[#7a0d27]"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">6-Digit OTP</label>
+            <label className="block text-xs font-semibold text-[#3b2329] mb-1">6-Digit OTP</label>
             <input
               type="text"
+              inputMode="numeric"
               maxLength={6}
               value={otp}
               onChange={(e) => setOtp(e.target.value)}
               required
               placeholder="123456"
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-mono tracking-widest"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#e3cfd4] text-sm font-mono tracking-widest focus:outline-none focus:ring-2 focus:ring-[#7a0d27]/20 focus:border-[#7a0d27]"
             />
           </div>
 
           <button
             disabled={loading}
             type="submit"
-            className="w-full bg-slate-900 hover:bg-slate-800 text-white font-semibold py-2.5 rounded-xl text-sm"
+            className="w-full bg-[#7a0d27] hover:bg-[#5e091e] disabled:opacity-60 text-white font-semibold py-2.5 rounded-xl text-sm transition-colors"
           >
-            {loading ? "Verifying..." : "Verify & Continue to Onboarding"}
+            {loading ? "Verifying..." : "Verify & Continue to Routine Setup"}
           </button>
         </form>
 
-        <div className="flex items-center justify-between text-xs">
+        <div className="flex items-center justify-between text-xs pt-1">
           <button
             type="button"
             disabled={cooldown > 0}
             onClick={handleResend}
-            className="text-blue-700 font-semibold hover:underline disabled:text-slate-400"
+            className="text-[#7a0d27] font-semibold hover:underline disabled:text-slate-400"
           >
             {cooldown > 0 ? `Resend OTP in ${cooldown}s` : "Resend OTP"}
           </button>
-          <Link href="/login" className="text-slate-600 hover:underline">
-            Back to Login
+          <Link href="/login" className="text-[#6e5a60] hover:underline">
+            Back to Sign In
           </Link>
         </div>
       </div>

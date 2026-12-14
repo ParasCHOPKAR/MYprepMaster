@@ -70,6 +70,7 @@ function RegisterInner() {
     }
     const query = new URLSearchParams({
       email: values.email,
+      ...(data.emailSent ? { sent: "1" } : {}),
       ...(data.devOtpPreview ? { devOtp: data.devOtpPreview } : {}),
     });
     router.push(`/verify-email?${query.toString()}`);
@@ -148,6 +149,18 @@ function RegisterInner() {
             {errors.email && (
               <p className="text-xs text-rose-600 mt-1">{errors.email.message}</p>
             )}
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-[#3b2329] mb-1">
+              Mobile Number <span className="text-[#6e5a60] font-normal">(Optional — enables Phone OTP login)</span>
+            </label>
+            <input
+              type="tel"
+              {...register("phone")}
+              placeholder="e.g. +91 98220 00001"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#e3cfd4] text-sm focus:outline-none focus:ring-2 focus:ring-[#7a0d27]/20 focus:border-[#7a0d27]"
+            />
           </div>
 
           <div className="grid sm:grid-cols-2 gap-3">

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { mutateDb, readDb } from "@/lib/db/store";
+import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { requireAuth } from "@/lib/auth/session";
 import { generateId } from "@/lib/auth/crypto";
 import { goalSchema } from "@/validators/schemas";
@@ -17,7 +17,7 @@ export async function GET() {
   const auth = await requireAuth();
   if (auth.error) return auth.error;
 
-  const db = readDb();
+  const db = await readDbAsync();
   const activeGoal = db.userGoals.find((g) => g.userId === auth.user.id && g.isActive) ?? null;
   return NextResponse.json({ activeGoal });
 }
@@ -41,7 +41,7 @@ export async function POST(req: Request) {
     const nowIso = new Date().toISOString();
 
     if (previewOnly) {
-      const db = readDb();
+      const db = await readDbAsync();
       const draftGoal: UserGoal = {
         id: "goal_preview",
         userId: auth.user.id,
@@ -88,7 +88,7 @@ export async function POST(req: Request) {
       parsed.data.selectedPlanOptionKey || body.useSystemRecommendedHours || parsed.data.goalFilter
     );
 
-    const outcome = mutateDb((db) => {
+    const outcome = await mutateDbAsync((db) => {
       for (const g of db.userGoals) {
         if (g.userId === auth.user.id) g.isActive = false;
       }

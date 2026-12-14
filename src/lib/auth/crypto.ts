@@ -1,7 +1,19 @@
 import crypto from "crypto";
 
-const AUTH_SECRET =
-  process.env.AUTH_SECRET || "mpsc-master-dev-secret-change-in-production-2026";
+const DEFAULT_DEV_SECRET = "mpsc-master-dev-secret-change-in-production-2026";
+
+export function isAuthSecretConfigured(): boolean {
+  const val = process.env.AUTH_SECRET?.trim();
+  return Boolean(val && val.length >= 16 && val !== "change-this-to-a-secure-32-char-random-secret");
+}
+
+function getAuthSecret(): string {
+  const configured = process.env.AUTH_SECRET?.trim();
+  if (configured && configured.length >= 8) {
+    return configured;
+  }
+  return DEFAULT_DEV_SECRET;
+}
 
 export function generateId(prefix = "id"): string {
   return `${prefix}_${crypto.randomBytes(8).toString("hex")}`;
@@ -28,11 +40,11 @@ export function generateOtpCode(): string {
 }
 
 export function hashToken(raw: string): string {
-  return crypto.createHmac("sha256", AUTH_SECRET).update(raw).digest("hex");
+  return crypto.createHmac("sha256", getAuthSecret()).update(raw).digest("hex");
 }
 
 export function signSessionCookie(sessionId: string): string {
-  const sig = crypto.createHmac("sha256", AUTH_SECRET).update(sessionId).digest("hex");
+  const sig = crypto.createHmac("sha256", getAuthSecret()).update(sessionId).digest("hex");
   return `${sessionId}.${sig}`;
 }
 
@@ -40,7 +52,7 @@ export function verifySessionCookie(cookieValue: string): string | null {
   const parts = cookieValue.split(".");
   if (parts.length !== 2) return null;
   const [sessionId, sig] = parts;
-  const expected = crypto.createHmac("sha256", AUTH_SECRET).update(sessionId).digest("hex");
+  const expected = crypto.createHmac("sha256", getAuthSecret()).update(sessionId).digest("hex");
   const a = Buffer.from(sig, "utf8");
   const b = Buffer.from(expected, "utf8");
   if (a.length !== b.length) return null;

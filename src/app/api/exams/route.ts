@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { readDb } from "@/lib/db/store";
+import { readDbAsync } from "@/lib/db/store";
 
 export async function GET() {
-  const db = readDb();
+  const db = await readDbAsync();
   return NextResponse.json({
     posts: db.posts.filter((p) => p.status === "ACTIVE"),
     exams: db.exams.filter((e) => e.status === "ACTIVE"),

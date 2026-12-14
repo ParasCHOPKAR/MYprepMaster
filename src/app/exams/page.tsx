@@ -3,12 +3,12 @@ import { PublicFooter, PublicHeader } from "@/components/layout/PublicHeaderFoot
 import { MpscCompleteGuideClient } from "@/components/exams/MpscCompleteGuideClient";
 import { FreeChatbotWidget } from "@/components/chat/FreeChatbotWidget";
 import { getSessionUser, sanitizeUser } from "@/lib/auth/session";
-import { readDb } from "@/lib/db/store";
+import { readDbAsync } from "@/lib/db/store";
 
 export const dynamic = "force-dynamic";
 
 export default async function ExamsOverviewPage() {
-  const db = readDb();
+  const db = await readDbAsync();
   const posts = db.posts.filter((p) => p.status === "ACTIVE");
   const exams = db.exams.filter((e) => e.status === "ACTIVE");
   const rawUser = await getSessionUser();

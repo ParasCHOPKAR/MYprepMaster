@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { apiError, parseJsonBody } from "@/lib/api/response";
-import { mutateDb, readDb } from "@/lib/db/store";
+import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { requireAuth } from "@/lib/auth/session";
 import { generateId } from "@/lib/auth/crypto";
 
@@ -8,7 +8,7 @@ export async function GET() {
   const auth = await requireAuth();
   if (auth.error) return auth.error;
 
-  const db = readDb();
+  const db = await readDbAsync();
   const bookmarks = db.bookmarks
     .filter((b) => b.userId === auth.user.id)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -33,7 +33,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "itemType, itemId, and title are required" }, { status: 400 });
   }
 
-  const result = mutateDb((db) => {
+  const result = await mutateDbAsync((db) => {
     const existingIdx = db.bookmarks.findIndex(
       (b) => b.userId === auth.user.id && b.itemType === itemType && b.itemId === itemId
     );
@@ -66,7 +66,7 @@ export async function DELETE(req: Request) {
   const id = searchParams.get("id");
   if (!id) return NextResponse.json({ error: "id is required" }, { status: 400 });
 
-  mutateDb((db) => {
+  await mutateDbAsync((db) => {
     db.bookmarks = db.bookmarks.filter(
       (b) => !(b.id === id && b.userId === auth.user.id)
     );

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { mutateDb, readDb } from "@/lib/db/store";
+import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { requireAuth } from "@/lib/auth/session";
 import { generateId } from "@/lib/auth/crypto";
 import type { ExamGroup, PreparationAssessment } from "@/types/domain";
@@ -12,7 +12,7 @@ export async function GET(req: Request) {
   const examGroup = (searchParams.get("examGroup") || "GROUP_B") as ExamGroup;
   const limit = Math.min(30, Math.max(5, Number(searchParams.get("limit") || 15)));
 
-  const db = readDb();
+  const db = await readDbAsync();
   const pool = db.questions.filter(
     (q) =>
       q.publicationStatus === "PUBLISHED" &&
@@ -91,7 +91,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Diagnostic questionIds required" }, { status: 400 });
   }
 
-  const outcome = mutateDb((db) => {
+  const outcome = await mutateDbAsync((db) => {
     let correctAnswers = 0;
     let incorrectAnswers = 0;
     let unattempted = 0;

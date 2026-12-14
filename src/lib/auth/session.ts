@@ -1,16 +1,18 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { readDb, mutateDb } from "@/lib/db/store";
+import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { generateId, hashToken, signSessionCookie, verifySessionCookie } from "./crypto";
 import type { User, UserRole } from "@/types/domain";
 
 export const SESSION_COOKIE_NAME = "mpsc_session";
 
-export function createSessionForUser(userId: string): { cookieValue: string; expiresAt: string } {
+export async function createSessionForUser(
+  userId: string
+): Promise<{ cookieValue: string; expiresAt: string }> {
   const sessionId = generateId("sess");
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
 
-  mutateDb((db) => {
+  await mutateDbAsync((db) => {
     db.sessions.push({
       id: sessionId,
       userId,
@@ -34,7 +36,7 @@ export async function getSessionUser(): Promise<User | null> {
   const sessionId = verifySessionCookie(raw);
   if (!sessionId) return null;
 
-  const db = readDb();
+  const db = await readDbAsync();
   const sess = db.sessions.find(
     (s) => s.id === sessionId && !s.revokedAt && new Date(s.expiresAt).getTime() > Date.now()
   );
@@ -51,7 +53,7 @@ export async function revokeCurrentSession(): Promise<void> {
   const sessionId = verifySessionCookie(raw);
   if (!sessionId) return;
 
-  mutateDb((db) => {
+  await mutateDbAsync((db) => {
     const sess = db.sessions.find((s) => s.id === sessionId);
     if (sess) sess.revokedAt = new Date().toISOString();
   });

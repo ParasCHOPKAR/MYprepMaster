@@ -27,7 +27,7 @@ const UserSchema = new Schema(
 const OtpVerificationSchema = new Schema({
   email: { type: String, required: true, index: true },
   otpHash: { type: String, required: true },
-  purpose: { type: String, enum: ["verify_email", "reset_password"], required: true },
+  purpose: { type: String, enum: ["verify_email", "reset_password", "login_otp"], required: true },
   expiresAt: { type: Date, required: true, index: { expires: 0 } },
   attempts: { type: Number, default: 0 },
   lastSentAt: { type: Date, default: Date.now },
@@ -547,3 +547,27 @@ export const PreparationRequirementModel =
   mongoose.models.PreparationRequirement || mongoose.model("PreparationRequirement", PreparationRequirementSchema);
 export const PlanRecommendationModel =
   mongoose.models.PlanRecommendation || mongoose.model("PlanRecommendation", PlanRecommendationSchema);
+
+const PlatformStoreRecordSchema = new Schema(
+  {
+    collectionKey: { type: String, required: true, index: true },
+    recordId: { type: String, required: true },
+    payloadJson: { type: String, required: true },
+  },
+  { timestamps: true }
+);
+PlatformStoreRecordSchema.index({ collectionKey: 1, recordId: 1 }, { unique: true });
+
+const PlatformSettingsStateSchema = new Schema(
+  {
+    singletonKey: { type: String, required: true, unique: true, default: "primary" },
+    schemaVersion: { type: Number, default: 6 },
+    payloadJson: { type: String, required: true },
+  },
+  { timestamps: true }
+);
+
+export const PlatformStoreRecordModel =
+  mongoose.models.PlatformStoreRecord || mongoose.model("PlatformStoreRecord", PlatformStoreRecordSchema);
+export const PlatformSettingsStateModel =
+  mongoose.models.PlatformSettingsState || mongoose.model("PlatformSettingsState", PlatformSettingsStateSchema);

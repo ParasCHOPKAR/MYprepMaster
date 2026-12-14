@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { mutateDb, readDb } from "@/lib/db/store";
+import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { requireAuth } from "@/lib/auth/session";
 import { generateId } from "@/lib/auth/crypto";
 import { aiMemorySchema } from "@/validators/schemas";
@@ -16,7 +16,7 @@ export async function GET() {
     );
   }
 
-  const db = readDb();
+  const db = await readDbAsync();
   const memories = db.aiMemory.filter((m) => m.userId === auth.user.id);
   const consent = db.consents.find((c) => c.userId === auth.user.id);
   return NextResponse.json({
@@ -38,7 +38,7 @@ export async function POST(req: Request) {
     );
   }
 
-  const created = mutateDb((db) => {
+  const created = await mutateDbAsync((db) => {
     const item = {
       id: generateId("aimem"),
       userId: auth.user.id,
@@ -59,7 +59,7 @@ export async function PATCH(req: Request) {
   const { id, value, optIn } = await req.json();
   if (!id) return NextResponse.json({ error: "Memory id required" }, { status: 400 });
 
-  const updated = mutateDb((db) => {
+  const updated = await mutateDbAsync((db) => {
     const item = db.aiMemory.find((m) => m.id === id && m.userId === auth.user.id);
     if (!item) return null;
     if (typeof value === "string" && value.trim()) item.value = value.trim();
@@ -80,7 +80,7 @@ export async function DELETE(req: Request) {
   const id = searchParams.get("id");
   const clearAll = searchParams.get("all") === "true";
 
-  mutateDb((db) => {
+  await mutateDbAsync((db) => {
     if (clearAll) {
       db.aiMemory = db.aiMemory.filter((m) => m.userId !== auth.user.id);
     } else if (id) {

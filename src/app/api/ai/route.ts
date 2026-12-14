@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { mutateDb, readDb } from "@/lib/db/store";
+import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { requireAuth } from "@/lib/auth/session";
 import { generateId } from "@/lib/auth/crypto";
 import {
@@ -23,7 +23,7 @@ export async function GET() {
     );
   }
 
-  const db = readDb();
+  const db = await readDbAsync();
   const plan = db.subscriptionPlans.find((p) => p.code === auth.user.planCode);
   const monthPrefix = new Date().toISOString().slice(0, 7);
   const used = db.aiUsageLogs.filter(
@@ -53,7 +53,7 @@ export async function POST(req: Request) {
   const language = body.language || "BOTH";
   const topicId = body.topicId;
 
-  const db = readDb();
+  const db = await readDbAsync();
   const featureKey =
     action === "SUMMARISE"
       ? "SUMMARISE"
@@ -65,7 +65,7 @@ export async function POST(req: Request) {
       ? "COACH"
       : "TUTOR";
 
-  const quotaCheck = mutateDb((draft) =>
+  const quotaCheck = await mutateDbAsync((draft) =>
     checkAndLogAiQuota(draft, auth.user, featureKey, body.prompt || action)
   );
   if (!quotaCheck.allowed) {
@@ -98,7 +98,7 @@ export async function POST(req: Request) {
   if (action === "FLASHCARDS") {
     const topic = db.topics.find((t) => t.id === topicId) || db.topics[0];
     const generated = generateAiFlashcardsForTopic(topic);
-    mutateDb((draft) => {
+    await mutateDbAsync((draft) => {
       for (const c of generated) {
         draft.flashcards.unshift({
           id: generateId("fc"),
@@ -166,7 +166,7 @@ export async function POST(req: Request) {
     );
 
     const proposal = body.proposePlanChange
-      ? mutateDb((draft) => generateCoachPlanProposal(draft, auth.user.id))
+      ? await mutateDbAsync((draft) => generateCoachPlanProposal(draft, auth.user.id))
       : null;
 
     return NextResponse.json({

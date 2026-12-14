@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { readDb } from "@/lib/db/store";
+import { readDbAsync } from "@/lib/db/store";
 import { requireAuth, sanitizeUser } from "@/lib/auth/session";
 
 export async function GET() {
   const auth = await requireAuth();
   if (auth.error) return auth.error;
 
-  const db = readDb();
+  const db = await readDbAsync();
   const uid = auth.user.id;
 
   const exportPayload = {

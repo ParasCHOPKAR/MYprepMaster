@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { apiError, parseJsonBody } from "@/lib/api/response";
-import { mutateDb, readDb } from "@/lib/db/store";
+import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { requireAuth } from "@/lib/auth/session";
 import { generateId } from "@/lib/auth/crypto";
 import { addDaysIso, todayIsoDate } from "@/lib/utils/format";
@@ -12,7 +12,7 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const date = searchParams.get("date");
 
-  const db = readDb();
+  const db = await readDbAsync();
   const sessions = db.studySessions
     .filter((s) => s.userId === auth.user.id && (!date || s.date === date))
     .sort((a, b) => a.date.localeCompare(b.date));
@@ -70,7 +70,7 @@ export async function POST(req: Request) {
     ? (String(sessionType) as "STUDY" | "REVISION" | "PRACTICE" | "MOCK")
     : "STUDY";
 
-  const outcome = mutateDb((db) => {
+  const outcome = await mutateDbAsync((db) => {
     if (clientSessionToken) {
       const existing = db.studySessions.find(
         (s) => s.userId === auth.user.id && s.clientSessionToken === clientSessionToken
@@ -194,7 +194,7 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ error: "sessionId is required" }, { status: 400 });
   }
 
-  const updated = mutateDb((db) => {
+  const updated = await mutateDbAsync((db) => {
     const s = db.studySessions.find(
       (x) => x.id === sessionId && x.userId === auth.user.id
     );
@@ -239,7 +239,7 @@ export async function DELETE(req: Request) {
     return NextResponse.json({ error: "sessionId is required" }, { status: 400 });
   }
 
-  const deleted = mutateDb((db) => {
+  const deleted = await mutateDbAsync((db) => {
     const before = db.studySessions.length;
     db.studySessions = db.studySessions.filter(
       (s) => !(s.id === sessionId && s.userId === auth.user.id)

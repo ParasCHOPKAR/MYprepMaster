@@ -2,17 +2,40 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { createSeedData } from "./seed";
+import {
+  commitDbDiffToMongo,
+  hydrateDbFromMongo,
+  isMongoDbConfigured,
+  takeDbSnapshot,
+  SYNCED_COLLECTION_KEYS,
+} from "./mongo-sync";
 import type { DatabaseSchema } from "@/types/domain";
 
 const LOCAL_DATA_DIR = path.join(process.cwd(), ".data");
 const TMP_DATA_DIR = path.join(os.tmpdir(), "mpsc-master-data");
 const DB_FILENAME = "mpsc-master.json";
 const CURRENT_SCHEMA_VERSION = 6;
+const MONGO_CACHE_TTL_MS = 2500;
 
 declare global {
   var _mpscDbCache: DatabaseSchema | undefined;
   var _mpscDbVersion: number | undefined;
   var _mpscResolvedDir: string | null | undefined;
+  var _mpscMongoSyncedAt: number | undefined;
+  var _mpscMongoSyncPromise: Promise<DatabaseSchema> | undefined;
+  var _mpscSeedBaselineIds: Record<string, Set<string>> | undefined;
+}
+
+function getSeedBaselineIds(): Record<string, Set<string>> {
+  if (global._mpscSeedBaselineIds) return global._mpscSeedBaselineIds;
+  const seed = createSeedData();
+  const snap = takeDbSnapshot(seed);
+  const map: Record<string, Set<string>> = {};
+  for (const key of SYNCED_COLLECTION_KEYS) {
+    map[key] = new Set(snap.arrays[key]?.keys() ?? []);
+  }
+  global._mpscSeedBaselineIds = map;
+  return map;
 }
 
 export function resolveWritableDataDir(): string | null {
@@ -265,5 +288,65 @@ export function mutateDb<T>(fn: (db: DatabaseSchema) => T): T {
   const db = readDb();
   const result = fn(db);
   writeDb(db);
+  return result;
+}
+
+/**
+ * Ensures the in-memory DB reflects the latest MongoDB Atlas state when `MONGODB_URI` is configured.
+ * Falls back cleanly to synchronous local/temp file storage when MongoDB is not configured.
+ */
+export async function readDbAsync(forceRefresh = false): Promise<DatabaseSchema> {
+  if (!isMongoDbConfigured()) {
+    return readDb();
+  }
+
+  const now = Date.now();
+  if (
+    !forceRefresh &&
+    global._mpscDbCache &&
+    global._mpscDbVersion === CURRENT_SCHEMA_VERSION &&
+    now - (global._mpscMongoSyncedAt ?? 0) < MONGO_CACHE_TTL_MS
+  ) {
+    return global._mpscDbCache;
+  }
+
+  if (global._mpscMongoSyncPromise && !forceRefresh) {
+    return global._mpscMongoSyncPromise;
+  }
+
+  const syncTask = (async () => {
+    const base = createSeedData();
+    const hydrated = await hydrateDbFromMongo(base);
+    const { db } = hydrateSchemaDefaults(hydrated);
+    global._mpscDbCache = db;
+    global._mpscDbVersion = CURRENT_SCHEMA_VERSION;
+    global._mpscMongoSyncedAt = Date.now();
+    persistToDisk(db);
+    return db;
+  })().finally(() => {
+    global._mpscMongoSyncPromise = undefined;
+  });
+
+  global._mpscMongoSyncPromise = syncTask;
+  return syncTask;
+}
+
+/**
+ * Atomically mutates state and commits changed/added/deleted records to MongoDB Atlas
+ * before resolving, preventing race overwrites across serverless invocations.
+ */
+export async function mutateDbAsync<T>(fn: (db: DatabaseSchema) => T): Promise<T> {
+  if (!isMongoDbConfigured()) {
+    return mutateDb(fn);
+  }
+
+  const db = await readDbAsync(true);
+  const before = takeDbSnapshot(db);
+  const result = fn(db);
+  await commitDbDiffToMongo(before, db, getSeedBaselineIds());
+  global._mpscDbCache = db;
+  global._mpscDbVersion = CURRENT_SCHEMA_VERSION;
+  global._mpscMongoSyncedAt = Date.now();
+  persistToDisk(db);
   return result;
 }

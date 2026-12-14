@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { readDb } from "@/lib/db/store";
+import { readDbAsync } from "@/lib/db/store";
 import { requireAuth } from "@/lib/auth/session";
 import { computeStudentAnalytics } from "@/services/analytics.service";
 import { getStudentCommandCentre } from "@/services/command-centre.service";
@@ -16,7 +16,7 @@ export async function GET() {
     );
   }
 
-  const db = readDb();
+  const db = await readDbAsync();
   const analytics = computeStudentAnalytics(db, auth.user.id);
   const commandCentre = getStudentCommandCentre(db, auth.user.id);
   return NextResponse.json({ analytics, commandCentre });

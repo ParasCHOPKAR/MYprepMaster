@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { apiError, parseJsonBody } from "@/lib/api/response";
-import { mutateDb, readDb } from "@/lib/db/store";
+import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { requireAuth } from "@/lib/auth/session";
 import { generateId } from "@/lib/auth/crypto";
 import { computeStudentAnalytics } from "@/services/analytics.service";
@@ -24,7 +24,7 @@ export async function GET() {
   const auth = await requireAuth();
   if (auth.error) return auth.error;
 
-  const db = readDb();
+  const db = await readDbAsync();
   const analytics = computeStudentAnalytics(db, auth.user.id);
   const commandCentre = getStudentCommandCentre(db, auth.user.id);
   const progressList = db.topicProgress.filter((tp) => tp.userId === auth.user.id);
@@ -50,7 +50,7 @@ export async function PATCH(req: Request) {
     status === "REVISED" ||
     status === "MASTERED";
 
-  const result = mutateDb((db) => {
+  const result = await mutateDbAsync((db) => {
     const topic = db.topics.find((t) => t.id === topicId);
     if (!topic) return { error: "Topic not found", status: 404 };
 

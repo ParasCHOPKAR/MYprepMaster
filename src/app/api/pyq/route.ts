@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { readDb } from "@/lib/db/store";
+import { readDbAsync } from "@/lib/db/store";
 import { requireAuth } from "@/lib/auth/session";
 import { hasPlanFeature } from "@/lib/permissions/entitlements";
 
@@ -20,7 +20,7 @@ export async function GET(req: Request) {
   const examGroup = searchParams.get("examGroup");
   const q = searchParams.get("q")?.toLowerCase().trim();
 
-  const db = readDb();
+  const db = await readDbAsync();
   let pyqs = db.questions.filter(
     (item) => item.publicationStatus === "PUBLISHED" && item.sourceType === "OFFICIAL_PYQ"
   );

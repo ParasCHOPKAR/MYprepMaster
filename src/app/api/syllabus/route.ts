@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { readDb } from "@/lib/db/store";
+import { readDbAsync } from "@/lib/db/store";
 import { getSessionUser } from "@/lib/auth/session";
 import { getTopicApplicabilityMap } from "@/services/planner.service";
 import { isTopicCompletedOrMastered } from "@/services/command-centre.service";
@@ -9,7 +9,7 @@ export async function GET(req: Request) {
   const versionId = searchParams.get("versionId");
   const subjectSlug = searchParams.get("subject");
 
-  const db = readDb();
+  const db = await readDbAsync();
   const user = await getSessionUser();
   const activeGoal = user
     ? db.userGoals.find((g) => g.userId === user.id && g.isActive) ?? null

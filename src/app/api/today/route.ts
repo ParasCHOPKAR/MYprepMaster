@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { mutateDb, readDb } from "@/lib/db/store";
+import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { requireAuth } from "@/lib/auth/session";
 import { generateId } from "@/lib/auth/crypto";
 import { getStudentCommandCentre } from "@/services/command-centre.service";
@@ -10,7 +10,7 @@ export async function GET() {
   const auth = await requireAuth();
   if (auth.error) return auth.error;
 
-  const db = readDb();
+  const db = await readDbAsync();
   const commandCentre = getStudentCommandCentre(db, auth.user.id);
   return NextResponse.json({ commandCentre });
 }
@@ -43,7 +43,7 @@ export async function POST(req: Request) {
 
     const nowIso = new Date().toISOString();
 
-    mutateDb((db) => {
+    await mutateDbAsync((db) => {
       const ses = sessionId
         ? db.studySessions.find((s) => s.id === sessionId && s.userId === auth.user.id)
         : undefined;
@@ -137,7 +137,7 @@ export async function POST(req: Request) {
       }
     });
 
-    const updatedDb = readDb();
+    const updatedDb = await readDbAsync();
     const commandCentre = getStudentCommandCentre(updatedDb, auth.user.id);
     return NextResponse.json({ ok: true, commandCentre });
   } catch {

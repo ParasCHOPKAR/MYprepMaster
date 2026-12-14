@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { mutateDb, readDb } from "@/lib/db/store";
+import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { requireRole } from "@/lib/auth/session";
 import { generateId } from "@/lib/auth/crypto";
 import { recordAuditLog } from "@/services/audit.service";
@@ -8,7 +8,7 @@ export async function GET() {
   const auth = await requireRole(["super_admin", "content_editor"]);
   if (auth.error) return auth.error;
 
-  const db = readDb();
+  const db = await readDbAsync();
   return NextResponse.json({
     exams: db.exams,
     posts: db.posts,
@@ -28,7 +28,7 @@ export async function POST(req: Request) {
   const body = await req.json();
   const { entity, data } = body;
 
-  const outcome = mutateDb((db) => {
+  const outcome = await mutateDbAsync((db) => {
     const nowIso = new Date().toISOString();
 
     if (entity === "POST") {
@@ -303,7 +303,7 @@ export async function PATCH(req: Request) {
     );
   }
 
-  const updated = mutateDb((db) => {
+  const updated = await mutateDbAsync((db) => {
     const nowDate = new Date().toISOString().slice(0, 10);
     if (entity === "TOPIC") {
       const t = db.topics.find((x) => x.id === id);

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { mutateDb, readDb } from "@/lib/db/store";
+import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { requireRole, sanitizeUser } from "@/lib/auth/session";
 import { recordAuditLog } from "@/services/audit.service";
 
@@ -7,7 +7,7 @@ export async function GET() {
   const auth = await requireRole(["super_admin"]);
   if (auth.error) return auth.error;
 
-  const db = readDb();
+  const db = await readDbAsync();
   const users = db.users
     .filter((u) => u.status !== "deleted")
     .map((u) => {
@@ -28,7 +28,7 @@ export async function PATCH(req: Request) {
   const { userId, status, role, planCode } = await req.json();
   if (!userId) return NextResponse.json({ error: "userId required" }, { status: 400 });
 
-  const updated = mutateDb((db) => {
+  const updated = await mutateDbAsync((db) => {
     const u = db.users.find((x) => x.id === userId);
     if (!u) return null;
     if (status && ["active", "suspended"].includes(status)) u.status = status;

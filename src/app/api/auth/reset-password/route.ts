@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { mutateDb } from "@/lib/db/store";
+import { mutateDbAsync } from "@/lib/db/store";
 import { hashPassword, hashToken } from "@/lib/auth/crypto";
 
 export async function POST(req: Request) {
@@ -13,7 +13,7 @@ export async function POST(req: Request) {
     }
 
     const email = String(rawEmail).toLowerCase().trim();
-    const res = mutateDb((db) => {
+    const res = await mutateDbAsync((db) => {
       const record = [...db.otpVerifications]
         .reverse()
         .find((o) => o.email === email && o.purpose === "reset_password" && !o.consumedAt);
@@ -22,17 +22,34 @@ export async function POST(req: Request) {
         return { error: "Invalid or expired reset code", status: 400 };
       }
 
-      if (record.otpHash !== hashToken(`${email}:${otp}:reset_password`)) {
-        record.attempts += 1;
-        return { error: "Incorrect OTP", status: 400 };
+      if (record.attempts >= 5) {
+        return { error: "Maximum OTP attempts exceeded. Request a new code.", status: 429 };
       }
 
-      const user = db.users.find((u) => u.email === email);
+      if (record.otpHash !== hashToken(`${email}:${otp}:reset_password`)) {
+        record.attempts += 1;
+        return {
+          error: `Incorrect OTP (${Math.max(0, 5 - record.attempts)} attempts remaining)`,
+          status: 400,
+        };
+      }
+
+      const user = db.users.find((u) => u.email.toLowerCase() === email && u.status !== "deleted");
       if (!user) return { error: "Account not found", status: 404 };
 
-      record.consumedAt = new Date().toISOString();
+      const nowIso = new Date().toISOString();
+      record.consumedAt = nowIso;
       user.passwordHash = hashPassword(String(newPassword));
-      user.updatedAt = new Date().toISOString();
+      user.emailVerified = true;
+      user.updatedAt = nowIso;
+
+      // Revoke existing sessions for security after password reset
+      for (const s of db.sessions) {
+        if (s.userId === user.id && !s.revokedAt) {
+          s.revokedAt = nowIso;
+        }
+      }
+
       return { ok: true };
     });
 

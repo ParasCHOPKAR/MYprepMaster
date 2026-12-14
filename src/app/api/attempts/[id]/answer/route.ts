@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { apiError, parseJsonBody } from "@/lib/api/response";
-import { mutateDb } from "@/lib/db/store";
+import { mutateDbAsync } from "@/lib/db/store";
 import { requireAuth } from "@/lib/auth/session";
 import type { MistakeType } from "@/types/domain";
 
@@ -29,7 +29,7 @@ export async function POST(
     return apiError("VALIDATION_ERROR", "questionId is required", 400);
   }
 
-  const res = mutateDb((db) => {
+  const res = await mutateDbAsync((db) => {
     const attempt = db.testAttempts.find(
       (a) => a.id === id && a.userId === auth.user.id
     );

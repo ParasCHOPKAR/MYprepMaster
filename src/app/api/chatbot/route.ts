@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { readDb } from "@/lib/db/store";
+import { readDbAsync } from "@/lib/db/store";
 import { getSessionUser } from "@/lib/auth/session";
 import { runFreeChatbot } from "@/services/chatbot.service";
 
@@ -29,7 +29,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const db = readDb();
+    const db = await readDbAsync();
     const user = await getSessionUser();
     const language = parsed.data.language ?? user?.preferredLanguage ?? "BOTH";
 

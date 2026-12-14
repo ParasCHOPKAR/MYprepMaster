@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
-import { mutateDb, readDb } from "@/lib/db/store";
+import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { generateId, generateOtpCode, hashToken } from "@/lib/auth/crypto";
 import { attachSessionCookie, createSessionForUser, sanitizeUser } from "@/lib/auth/session";
 import { apiError } from "@/lib/api/response";
+import { isEmailProviderConfigured, sendOtpEmail } from "@/services/email.service";
 
 export async function POST(req: Request) {
   try {
@@ -16,7 +17,7 @@ export async function POST(req: Request) {
     }
 
     if (action === "request") {
-      const db = readDb();
+      const db = await readDbAsync(true);
       const user = db.users.find(
         (u) =>
           u.status !== "deleted" &&
@@ -26,7 +27,11 @@ export async function POST(req: Request) {
       );
 
       if (!user) {
-        return apiError("ACCOUNT_NOT_FOUND", `No active account found for this ${channel.toLowerCase()}`, 404);
+        return apiError(
+          "ACCOUNT_NOT_FOUND",
+          `No active account found for this ${channel.toLowerCase()}`,
+          404
+        );
       }
 
       const recent = [...db.otpVerifications]
@@ -34,14 +39,23 @@ export async function POST(req: Request) {
         .find((o) => o.email === user.email && o.purpose === "login_otp" && !o.consumedAt);
 
       if (recent && Date.now() - new Date(recent.lastSentAt).getTime() < 45 * 1000) {
-        return apiError("RATE_LIMITED", "Please wait 45 seconds before requesting another OTP", 429);
+        return apiError(
+          "RATE_LIMITED",
+          "Please wait 45 seconds before requesting another OTP",
+          429
+        );
       }
 
       const otp = generateOtpCode();
       const nowIso = new Date().toISOString();
       const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
 
-      mutateDb((draft) => {
+      await mutateDbAsync((draft) => {
+        for (const prev of draft.otpVerifications) {
+          if (prev.email === user.email && prev.purpose === "login_otp" && !prev.consumedAt) {
+            prev.consumedAt = nowIso;
+          }
+        }
         draft.otpVerifications.push({
           id: generateId("otp"),
           email: user.email,
@@ -55,12 +69,25 @@ export async function POST(req: Request) {
         });
       });
 
-      const devOtpPreview = process.env.EMAIL_API_KEY ? undefined : otp;
+      const emailResult = await sendOtpEmail({
+        toEmail: user.email,
+        recipientName: user.fullName,
+        otp,
+        purpose: "login_otp",
+      });
+
+      const allowPreview =
+        !emailResult.sent &&
+        (!isEmailProviderConfigured() || process.env.ALLOW_DEV_OTP_PREVIEW === "true");
+
       return NextResponse.json({
-        message: `OTP sent via ${channel.toLowerCase()}.`,
+        message: emailResult.sent
+          ? `6-digit sign-in OTP sent to ${user.email}.`
+          : `OTP generated for ${channel.toLowerCase()}.`,
         channel,
         email: user.email,
-        devOtpPreview,
+        emailSent: emailResult.sent,
+        devOtpPreview: allowPreview ? otp : undefined,
       });
     }
 
@@ -70,7 +97,7 @@ export async function POST(req: Request) {
         return apiError("INVALID_OTP", "OTP must be 6 digits", 400);
       }
 
-      const outcome = mutateDb((db) => {
+      const outcome = await mutateDbAsync((db) => {
         const user = db.users.find(
           (u) =>
             u.status !== "deleted" &&
@@ -122,8 +149,9 @@ export async function POST(req: Request) {
         return apiError("OTP_ERROR", "OTP verification failed", 400);
       }
 
-      const { cookieValue } = createSessionForUser(outcome.user.id);
-      const hasGoal = readDb().userGoals.some(
+      const { cookieValue } = await createSessionForUser(outcome.user.id);
+      const dbAfter = await readDbAsync();
+      const hasGoal = dbAfter.userGoals.some(
         (g) => g.userId === outcome.user.id && g.isActive
       );
 

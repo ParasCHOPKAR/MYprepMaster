@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { apiError, parseJsonBody } from "@/lib/api/response";
-import { mutateDb } from "@/lib/db/store";
+import { mutateDbAsync } from "@/lib/db/store";
 import { requireAuth } from "@/lib/auth/session";
 import { syncSmartNotificationsForUser } from "@/services/notification.service";
 
@@ -8,7 +8,7 @@ export async function GET() {
   const auth = await requireAuth();
   if (auth.error) return auth.error;
 
-  const { notifications, preferences } = mutateDb((db) => {
+  const { notifications, preferences } = await mutateDbAsync((db) => {
     const synced = syncSmartNotificationsForUser(db, auth.user.id);
     const prefs = db.notificationPreferences.find(
       (p) => p.userId === auth.user.id
@@ -42,7 +42,7 @@ export async function PATCH(req: Request) {
   }>(req);
   if (!body) return apiError("INVALID_JSON", "Invalid JSON payload", 400);
 
-  mutateDb((db) => {
+  await mutateDbAsync((db) => {
     if (body.markAllRead) {
       for (const n of db.notifications) {
         if (n.userId === auth.user.id) n.read = true;

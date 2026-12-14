@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { mutateDb, readDb } from "@/lib/db/store";
+import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { requireRole } from "@/lib/auth/session";
 import { generateId } from "@/lib/auth/crypto";
 import { recordAuditLog } from "@/services/audit.service";
@@ -8,7 +8,7 @@ export async function GET() {
   const auth = await requireRole(["super_admin", "content_editor", "ai_reviewer"]);
   if (auth.error) return auth.error;
 
-  const db = readDb();
+  const db = await readDbAsync();
   return NextResponse.json({
     aiReviews: db.aiContentReviews,
     currentAffairs: db.currentAffairs,
@@ -31,7 +31,7 @@ export async function PATCH(req: Request) {
       return NextResponse.json({ error: "AI Reviewer or Super Admin required" }, { status: 403 });
     }
     const { id, status, reviewNotes } = body;
-    const updated = mutateDb((db) => {
+    const updated = await mutateDbAsync((db) => {
       const item = db.aiContentReviews.find((r) => r.id === id);
       if (!item) return null;
       item.status = status;
@@ -47,7 +47,7 @@ export async function PATCH(req: Request) {
 
   if (body.entity === "CURRENT_AFFAIRS") {
     const d = body.data;
-    const created = mutateDb((db) => {
+    const created = await mutateDbAsync((db) => {
       const ca = {
         id: generateId("ca"),
         titleEn: d.titleEn,
@@ -76,7 +76,7 @@ export async function PATCH(req: Request) {
       return NextResponse.json({ error: "Super Admin required" }, { status: 403 });
     }
     const { id, monthlyPriceInr, annualPriceInr, dailyQuestionLimit, aiMonthlyQuota, isActive } = body;
-    const plan = mutateDb((db) => {
+    const plan = await mutateDbAsync((db) => {
       const p = db.subscriptionPlans.find((x) => x.id === id);
       if (!p) return null;
       if (typeof monthlyPriceInr === "number") p.monthlyPriceInr = monthlyPriceInr;
@@ -94,7 +94,7 @@ export async function PATCH(req: Request) {
     if (auth.user.role !== "super_admin") {
       return NextResponse.json({ error: "Super Admin required" }, { status: 403 });
     }
-    const settings = mutateDb((db) => {
+    const settings = await mutateDbAsync((db) => {
       Object.assign(db.platformSettings, body.data);
       recordAuditLog(db, auth.user, "UPDATE_PLATFORM_SETTINGS", "PlatformSettings", "global", "Updated platform settings");
       return db.platformSettings;
@@ -107,7 +107,7 @@ export async function PATCH(req: Request) {
       return NextResponse.json({ error: "Super Admin required" }, { status: 403 });
     }
     const { key, enabled } = body;
-    const flag = mutateDb((db) => {
+    const flag = await mutateDbAsync((db) => {
       const f = db.featureFlags.find((x) => x.key === key);
       if (!f) return null;
       f.enabled = Boolean(enabled);

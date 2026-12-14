@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { apiError, parseJsonBody } from "@/lib/api/response";
-import { mutateDb, readDb } from "@/lib/db/store";
+import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { requireAuth } from "@/lib/auth/session";
 import { generateId } from "@/lib/auth/crypto";
 
@@ -8,7 +8,7 @@ export async function GET() {
   const auth = await requireAuth();
   if (auth.error) return auth.error;
 
-  const db = readDb();
+  const db = await readDbAsync();
   const subjectMap = new Map(db.subjects.map((s) => [s.id, s.nameEn]));
   const topicMap = new Map(db.topics.map((t) => [t.id, t.titleEn]));
   const mistakes = (db.mistakeLogs || [])
@@ -34,7 +34,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Question and mistake reason are required" }, { status: 400 });
   }
 
-  const entry = mutateDb((db) => {
+  const entry = await mutateDbAsync((db) => {
     if (!Array.isArray(db.mistakeLogs)) db.mistakeLogs = [];
     const created = {
       id: generateId("err"),
@@ -62,7 +62,7 @@ export async function PATCH(req: Request) {
   const body = await parseJsonBody<{ id?: string; resolved?: boolean }>(req);
   if (!body) return apiError("INVALID_JSON", "Invalid JSON payload", 400);
   const { id, resolved } = body;
-  const updated = mutateDb((db) => {
+  const updated = await mutateDbAsync((db) => {
     const item = (db.mistakeLogs || []).find((m) => m.id === id && m.userId === auth.user.id);
     if (!item) return null;
     item.resolved = Boolean(resolved);
@@ -81,7 +81,7 @@ export async function DELETE(req: Request) {
   const id = searchParams.get("id");
   if (!id) return NextResponse.json({ error: "Missing id" }, { status: 400 });
 
-  mutateDb((db) => {
+  await mutateDbAsync((db) => {
     db.mistakeLogs = (db.mistakeLogs || []).filter(
       (m) => !(m.id === id && m.userId === auth.user.id)
     );

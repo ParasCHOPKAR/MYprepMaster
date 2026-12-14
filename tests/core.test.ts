@@ -55,6 +55,10 @@ import {
   isRouteAllowedForPlan,
 } from "../src/lib/permissions/entitlements";
 import { readDb, resolveWritableDataDir } from "../src/lib/db/store";
+import { takeDbSnapshot, SYNCED_COLLECTION_KEYS } from "../src/lib/db/mongo-sync";
+import { isEmailProviderConfigured } from "../src/services/email.service";
+import { isAuthSecretConfigured } from "../src/lib/auth/crypto";
+import { OtpModel, PlatformStoreRecordModel } from "../src/models";
 import { runAiTutor } from "../src/services/ai.service";
 import { runFreeChatbot } from "../src/services/chatbot.service";
 import { MAINS_HISTORY_UNITS, PRELIMS_HISTORY_UNITS } from "../src/lib/content/mpsc-history-syllabus";
@@ -1417,5 +1421,44 @@ test("32. Serverless store fallback resolves writable temp directory when VERCEL
     if (prevVercel !== undefined) process.env.VERCEL = prevVercel;
     else delete process.env.VERCEL;
     global._mpscResolvedDir = prevResolved;
+  }
+});
+
+test("33. MongoDB sync engine snapshots auth/student collections and validates production guards", () => {
+  const db = createSeedData();
+  const snap = takeDbSnapshot(db);
+  for (const requiredKey of ["users", "sessions", "otpVerifications", "userGoals", "studyPlans", "studySessions", "studentNotes"] as const) {
+    assert.ok(SYNCED_COLLECTION_KEYS.includes(requiredKey), `${requiredKey} must be synced to MongoDB`);
+    assert.ok(snap.arrays[requiredKey] instanceof Map, `${requiredKey} snapshot must exist`);
+  }
+  assert.ok(PlatformStoreRecordModel.schema.path("collectionKey"), "PlatformStoreRecord schema exists");
+  assert.ok(PlatformStoreRecordModel.schema.path("recordId"), "PlatformStoreRecord recordId exists");
+  assert.ok(OtpModel.schema.path("purpose"), "OtpModel schema accepts login_otp");
+
+  const prevEmail = process.env.EMAIL_API_KEY;
+  const prevResend = process.env.RESEND_API_KEY;
+  const prevBrevo = process.env.BREVO_API_KEY;
+  const prevSecret = process.env.AUTH_SECRET;
+  try {
+    delete process.env.EMAIL_API_KEY;
+    delete process.env.RESEND_API_KEY;
+    delete process.env.BREVO_API_KEY;
+    assert.equal(isEmailProviderConfigured(), false);
+    process.env.RESEND_API_KEY = "re_test_key";
+    assert.equal(isEmailProviderConfigured(), true);
+
+    process.env.AUTH_SECRET = "change-this-to-a-secure-32-char-random-secret";
+    assert.equal(isAuthSecretConfigured(), false);
+    process.env.AUTH_SECRET = "9f8e7d6c5b4a3210fedcba9876543210";
+    assert.equal(isAuthSecretConfigured(), true);
+  } finally {
+    if (prevEmail !== undefined) process.env.EMAIL_API_KEY = prevEmail;
+    else delete process.env.EMAIL_API_KEY;
+    if (prevResend !== undefined) process.env.RESEND_API_KEY = prevResend;
+    else delete process.env.RESEND_API_KEY;
+    if (prevBrevo !== undefined) process.env.BREVO_API_KEY = prevBrevo;
+    else delete process.env.BREVO_API_KEY;
+    if (prevSecret !== undefined) process.env.AUTH_SECRET = prevSecret;
+    else delete process.env.AUTH_SECRET;
   }
 });

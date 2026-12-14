@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { mutateDb, readDb } from "@/lib/db/store";
+import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { requireAuth } from "@/lib/auth/session";
 import { generateId } from "@/lib/auth/crypto";
 import { hasPlanAccess } from "@/lib/permissions/entitlements";
@@ -12,7 +12,7 @@ export async function POST(
   if (auth.error) return auth.error;
 
   const { id } = await context.params;
-  const db = readDb();
+  const db = await readDbAsync();
   const test = db.tests.find((t) => t.id === id && t.publicationStatus === "PUBLISHED");
   if (!test) {
     return NextResponse.json({ error: "Test not found" }, { status: 404 });
@@ -40,7 +40,7 @@ export async function POST(
 
   const attempt =
     existing ??
-    mutateDb((draft) => {
+    (await mutateDbAsync((draft) => {
       const started = Date.now();
       const created = {
         id: generateId("att"),
@@ -65,7 +65,7 @@ export async function POST(
       };
       draft.testAttempts.push(created);
       return created;
-    });
+    }));
 
   // Never expose correctOptionIds or explanations during an active test
   const safeQuestions = test.questionIds

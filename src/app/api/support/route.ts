@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { mutateDb, readDb } from "@/lib/db/store";
+import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { requireAuth } from "@/lib/auth/session";
 import { generateId } from "@/lib/auth/crypto";
 import { supportTicketSchema } from "@/validators/schemas";
@@ -9,7 +9,7 @@ export async function GET() {
   const auth = await requireAuth();
   if (auth.error) return auth.error;
 
-  const db = readDb();
+  const db = await readDbAsync();
   const isStaff = auth.user.role !== "student";
   const tickets = db.supportTickets
     .filter((t) => isStaff || t.userId === auth.user.id)
@@ -32,7 +32,7 @@ export async function POST(req: Request) {
   }
 
   const nowIso = new Date().toISOString();
-  const ticket = mutateDb((db) => {
+  const ticket = await mutateDbAsync((db) => {
     const rec = {
       id: generateId("tkt"),
       userId: auth.user.id,
@@ -62,7 +62,7 @@ export async function PATCH(req: Request) {
   const isStaff = auth.user.role !== "student";
   const nowIso = new Date().toISOString();
 
-  const updated = mutateDb((db) => {
+  const updated = await mutateDbAsync((db) => {
     const t = db.supportTickets.find((x) => x.id === ticketId);
     if (!t) return null;
     if (!isStaff && t.userId !== auth.user.id) {

@@ -33,6 +33,7 @@ function LoginInner() {
   const [otpCode, setOtpCode] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [devOtpPreview, setDevOtpPreview] = useState("");
+  const [showDemoAccounts, setShowDemoAccounts] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -299,41 +300,50 @@ function LoginInner() {
         )}
 
         <div className="border-t border-slate-200 pt-4 space-y-3">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 text-center">
-            Demo Accounts by Selected Plan
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            {STUDENT_PLAN_DEMOS.map((acc) => (
-              <button
-                key={acc.email}
-                type="button"
-                disabled={loading}
-                onClick={() => doLogin(acc.email, acc.pass, "/dashboard")}
-                className={`px-3 py-2 rounded-xl border text-left transition-colors ${
-                  highlightedPlan === acc.plan
-                    ? "border-[#7a0d27] bg-[#fdf2f4] ring-1 ring-[#7a0d27]"
-                    : "border-[#eadcdf] bg-[#faf6f2] hover:bg-[#fdf2f4] hover:border-[#cda3ae]"
-                }`}
-              >
-                <div className="text-xs font-semibold text-[#1f1216]">{acc.label}</div>
-                <div className="text-[11px] text-[#6e5a60] truncate">{acc.email}</div>
-              </button>
-            ))}
-          </div>
+          <button
+            type="button"
+            onClick={() => setShowDemoAccounts((v) => !v)}
+            className="w-full text-[11px] font-bold uppercase tracking-wider text-slate-500 hover:text-[#7a0d27] text-center py-1 transition"
+          >
+            {showDemoAccounts ? "Hide Demo Quick Accounts ▲" : "Try Demo Student / Admin Accounts ▾"}
+          </button>
 
-          <div className="grid grid-cols-3 gap-1.5">
-            {STAFF_DEMOS.map((acc) => (
-              <button
-                key={acc.email}
-                type="button"
-                disabled={loading}
-                onClick={() => doLogin(acc.email, acc.pass, acc.dest)}
-                className="px-2.5 py-1.5 rounded-xl border border-[#eadcdf] bg-white hover:bg-[#faf6f2] text-left transition-colors"
-              >
-                <div className="text-[11px] font-semibold text-[#3b2329] truncate">{acc.label}</div>
-              </button>
-            ))}
-          </div>
+          {showDemoAccounts && (
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-2">
+                {STUDENT_PLAN_DEMOS.map((acc) => (
+                  <button
+                    key={acc.email}
+                    type="button"
+                    disabled={loading}
+                    onClick={() => doLogin(acc.email, acc.pass, "/dashboard")}
+                    className={`px-3 py-2 rounded-xl border text-left transition-colors ${
+                      highlightedPlan === acc.plan
+                        ? "border-[#7a0d27] bg-[#fdf2f4] ring-1 ring-[#7a0d27]"
+                        : "border-[#eadcdf] bg-[#faf6f2] hover:bg-[#fdf2f4] hover:border-[#cda3ae]"
+                    }`}
+                  >
+                    <div className="text-xs font-semibold text-[#1f1216]">{acc.label}</div>
+                    <div className="text-[11px] text-[#6e5a60] truncate">{acc.email}</div>
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-3 gap-1.5">
+                {STAFF_DEMOS.map((acc) => (
+                  <button
+                    key={acc.email}
+                    type="button"
+                    disabled={loading}
+                    onClick={() => doLogin(acc.email, acc.pass, acc.dest)}
+                    className="px-2.5 py-1.5 rounded-xl border border-[#eadcdf] bg-white hover:bg-[#faf6f2] text-left transition-colors"
+                  >
+                    <div className="text-[11px] font-semibold text-[#3b2329] truncate">{acc.label}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         <p className="text-center text-xs text-[#6e5a60]">

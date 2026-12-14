@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { apiError, parseJsonBody } from "@/lib/api/response";
-import { mutateDb, readDb } from "@/lib/db/store";
+import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { requireAuth } from "@/lib/auth/session";
 import type { MistakeType } from "@/types/domain";
 
@@ -12,7 +12,7 @@ export async function GET(
   if (auth.error) return auth.error;
 
   const { id } = await context.params;
-  const db = readDb();
+  const db = await readDbAsync();
   const attempt = db.testAttempts.find(
     (a) => a.id === id && (a.userId === auth.user.id || auth.user.role === "super_admin")
   );
@@ -71,7 +71,7 @@ export async function PATCH(
     return NextResponse.json({ error: "Invalid mistake classification" }, { status: 400 });
   }
 
-  const ok = mutateDb((db) => {
+  const ok = await mutateDbAsync((db) => {
     const attempt = db.testAttempts.find(
       (a) => a.id === id && a.userId === auth.user.id
     );

@@ -18,7 +18,7 @@ import {
   Target,
   Users,
 } from "lucide-react";
-import { readDb } from "@/lib/db/store";
+import { readDbAsync } from "@/lib/db/store";
 import { getSessionUser, sanitizeUser } from "@/lib/auth/session";
 import { normalizePlanCode } from "@/lib/permissions/entitlements";
 import { PublicFooter, PublicHeader } from "@/components/layout/PublicHeaderFooter";
@@ -29,7 +29,7 @@ import { FreeChatbotWidget } from "@/components/chat/FreeChatbotWidget";
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const db = readDb();
+  const db = await readDbAsync();
   const plans = db.subscriptionPlans.filter((p) => p.isActive);
   const subjects = db.subjects.filter((s) => s.status === "PUBLISHED").slice(0, 8);
   const rawUser = await getSessionUser();

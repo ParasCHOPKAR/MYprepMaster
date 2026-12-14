@@ -1,14 +1,14 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { apiError, parseJsonBody } from "@/lib/api/response";
-import { mutateDb, readDb } from "@/lib/db/store";
+import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { requireAuth } from "@/lib/auth/session";
 import { generateId, verifyHmacSignature } from "@/lib/auth/crypto";
 import { addDaysIso, todayIsoDate } from "@/lib/utils/format";
 import type { PlanCode } from "@/types/domain";
 
 export async function GET() {
-  const db = readDb();
+  const db = await readDbAsync();
   const plans = db.subscriptionPlans.filter((p) => p.isActive);
 
   // Return public plans cleanly; include user subscription/invoices when logged in
@@ -49,7 +49,7 @@ export async function POST(req: Request) {
     const planCode = body.planCode as PlanCode;
     const billingCycle = body.billingCycle === "ANNUAL" ? "ANNUAL" : "MONTHLY";
     const idempotencyKey = body.idempotencyKey ? String(body.idempotencyKey) : undefined;
-    const db = readDb();
+    const db = await readDbAsync();
 
     if (idempotencyKey) {
       const existing = db.payments.find(
@@ -78,7 +78,7 @@ export async function POST(req: Request) {
     const orderId = `order_${generateId("rzp")}`;
     const secret = process.env.RAZORPAY_KEY_SECRET || "mpsc_sandbox_razorpay_secret";
 
-    const payment = mutateDb((draft) => {
+    const payment = await mutateDbAsync((draft) => {
       const rec = {
         id: generateId("pay"),
         userId: auth.user.id,
@@ -138,7 +138,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Payment signature verification failed" }, { status: 400 });
     }
 
-    const outcome = mutateDb((db) => {
+    const outcome = await mutateDbAsync((db) => {
       const payment = db.payments.find(
         (p) => p.orderId === razorpay_order_id && p.userId === auth.user.id
       );
@@ -199,7 +199,7 @@ export async function POST(req: Request) {
   }
 
   if (action === "cancel") {
-    mutateDb((db) => {
+    await mutateDbAsync((db) => {
       const sub = db.subscriptions.find(
         (s) => s.userId === auth.user.id && s.status === "ACTIVE"
       );

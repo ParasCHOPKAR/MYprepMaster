@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import { mutateDb } from "@/lib/db/store";
+import { mutateDbAsync } from "@/lib/db/store";
 import { generateId, generateOtpCode, hashToken } from "@/lib/auth/crypto";
+import { isEmailProviderConfigured, sendOtpEmail } from "@/services/email.service";
 
 export async function POST(req: Request) {
   try {
@@ -12,9 +13,22 @@ export async function POST(req: Request) {
     const otp = generateOtpCode();
     const now = Date.now();
 
-    const found = mutateDb((db) => {
-      const user = db.users.find((u) => u.email === email && u.status === "active");
-      if (!user) return false;
+    const outcome = await mutateDbAsync((db) => {
+      const user = db.users.find((u) => u.email.toLowerCase() === email && u.status === "active");
+      if (!user) return { found: false as const };
+
+      const recent = [...db.otpVerifications]
+        .reverse()
+        .find((o) => o.email === email && o.purpose === "reset_password" && !o.consumedAt);
+
+      if (recent && now - new Date(recent.lastSentAt).getTime() < 45 * 1000) {
+        return { rateLimited: true as const };
+      }
+
+      if (recent) {
+        recent.consumedAt = new Date(now).toISOString();
+      }
+
       db.otpVerifications.push({
         id: generateId("otp"),
         email,
@@ -24,12 +38,36 @@ export async function POST(req: Request) {
         attempts: 0,
         lastSentAt: new Date(now).toISOString(),
       });
-      return true;
+      return { found: true as const, fullName: user.fullName };
     });
 
+    if ("rateLimited" in outcome && outcome.rateLimited) {
+      return NextResponse.json(
+        { error: "Please wait 45 seconds before requesting another reset code." },
+        { status: 429 }
+      );
+    }
+
+    let emailSent = false;
+    if (outcome.found) {
+      const res = await sendOtpEmail({
+        toEmail: email,
+        recipientName: outcome.fullName,
+        otp,
+        purpose: "reset_password",
+      });
+      emailSent = res.sent;
+    }
+
+    const allowPreview =
+      outcome.found &&
+      !emailSent &&
+      (!isEmailProviderConfigured() || process.env.ALLOW_DEV_OTP_PREVIEW === "true");
+
     return NextResponse.json({
-      message: "If an account exists, a password reset code has been sent.",
-      devOtpPreview: found && !process.env.EMAIL_API_KEY ? otp : undefined,
+      message: "If an account exists for that email, a 6-digit password reset code has been sent.",
+      emailSent,
+      devOtpPreview: allowPreview ? otp : undefined,
     });
   } catch {
     return NextResponse.json({ error: "Failed to process request" }, { status: 500 });

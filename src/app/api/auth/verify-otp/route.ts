@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { mutateDb } from "@/lib/db/store";
+import { mutateDbAsync } from "@/lib/db/store";
 import { hashToken } from "@/lib/auth/crypto";
 import { attachSessionCookie, createSessionForUser, sanitizeUser } from "@/lib/auth/session";
 import { verifyOtpSchema } from "@/validators/schemas";
@@ -21,7 +21,7 @@ export async function POST(req: Request) {
     const email = parsed.data.email.toLowerCase().trim();
     const { otp, purpose } = parsed.data;
 
-    const outcome = mutateDb((db) => {
+    const outcome = await mutateDbAsync((db) => {
       const record = [...db.otpVerifications]
         .reverse()
         .find((o) => o.email === email && o.purpose === purpose && !o.consumedAt);
@@ -48,7 +48,7 @@ export async function POST(req: Request) {
       }
 
       record.consumedAt = new Date().toISOString();
-      const user = db.users.find((u) => u.email === email);
+      const user = db.users.find((u) => u.email.toLowerCase() === email && u.status !== "deleted");
       if (!user) {
         return { error: "Account not found", status: 404 };
       }
@@ -62,7 +62,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: outcome.error }, { status: outcome.status });
     }
 
-    const { cookieValue } = createSessionForUser(outcome.user.id);
+    const { cookieValue } = await createSessionForUser(outcome.user.id);
     const res = NextResponse.json({
       message: "Email verified successfully",
       user: sanitizeUser(outcome.user),

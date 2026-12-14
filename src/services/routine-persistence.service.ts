@@ -1,6 +1,6 @@
 import { generateId } from "@/lib/auth/crypto";
 import { connectMongo } from "@/lib/db/mongoose";
-import { mutateDb, readDb } from "@/lib/db/store";
+import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import {
   RoutineActivityModel,
   RoutineTemplateModel,
@@ -125,13 +125,13 @@ async function ensureMongoTemplatesSeeded(): Promise<void> {
   await RoutineTemplateModel.bulkWrite(ops);
 }
 
-function syncRoutineIntoLocalStore(
+async function syncRoutineIntoLocalStore(
   userId: string,
   availability: StudentAvailability,
   commitments: StudentCommitment[],
   recalculatePlan: boolean
 ) {
-  return mutateDb((db) => {
+  return mutateDbAsync((db) => {
     if (!Array.isArray(db.studentAvailabilities)) db.studentAvailabilities = [];
     if (!Array.isArray(db.studentCommitments)) db.studentCommitments = [];
 
@@ -301,7 +301,7 @@ export async function loadStudentRoutineForUser(userId: string): Promise<{
             : new Date().toISOString(),
       };
 
-      syncRoutineIntoLocalStore(userId, availability, commitments, false);
+      await syncRoutineIntoLocalStore(userId, availability, commitments, false);
       return {
         storage: "mongodb",
         hasSavedRoutine: true,
@@ -310,7 +310,7 @@ export async function loadStudentRoutineForUser(userId: string): Promise<{
       };
     }
 
-    const db = readDb();
+    const db = await readDbAsync();
     const fallback = getOrBuildStudentAvailability(db, userId);
     return {
       storage: "mongodb",
@@ -320,7 +320,7 @@ export async function loadStudentRoutineForUser(userId: string): Promise<{
     };
   }
 
-  const db = readDb();
+  const db = await readDbAsync();
   const hasSavedRoutine = Boolean(
     db.studentAvailabilities?.some((a) => a.userId === userId) ||
       db.studentCommitments?.some((c) => c.userId === userId)
@@ -370,7 +370,7 @@ export async function saveStudentRoutineForUser(params: {
     storage = "mongodb";
   }
 
-  const recalculated = syncRoutineIntoLocalStore(
+  const recalculated = await syncRoutineIntoLocalStore(
     userId,
     availability,
     commitments,

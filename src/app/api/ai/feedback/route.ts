@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { mutateDb } from "@/lib/db/store";
+import { mutateDbAsync } from "@/lib/db/store";
 import { requireAuth } from "@/lib/auth/session";
 import { generateId } from "@/lib/auth/crypto";
 import { aiFeedbackSchema } from "@/validators/schemas";
@@ -17,7 +17,7 @@ export async function POST(req: Request) {
     );
   }
 
-  const feedback = mutateDb((db) => {
+  const feedback = await mutateDbAsync((db) => {
     const rec = {
       id: generateId("aifb"),
       userId: auth.user.id,

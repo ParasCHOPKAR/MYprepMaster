@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { apiError, parseJsonBody } from "@/lib/api/response";
-import { mutateDb, readDb } from "@/lib/db/store";
+import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { requireAuth } from "@/lib/auth/session";
 import {
   applyAdaptiveRevisionOutcome,
@@ -22,7 +22,7 @@ export async function GET() {
     );
   }
 
-  const db = readDb();
+  const db = await readDbAsync();
   const today = todayIsoDate();
 
   const items = db.revisionSchedules
@@ -88,7 +88,7 @@ export async function POST(req: Request) {
     if (!topicId) {
       return NextResponse.json({ error: "topicId is required" }, { status: 400 });
     }
-    mutateDb((db) => {
+    await mutateDbAsync((db) => {
       scheduleInitialRevision(db, auth.user.id, topicId, sourceType, sourceRefId);
     });
     return NextResponse.json({ message: "Added to spaced repetition queue" }, { status: 201 });
@@ -99,7 +99,7 @@ export async function POST(req: Request) {
     if (!revisionId || !nextDueDate || !/^\d{4}-\d{2}-\d{2}$/.test(String(nextDueDate))) {
       return NextResponse.json({ error: "revisionId and YYYY-MM-DD nextDueDate required" }, { status: 400 });
     }
-    const updated = mutateDb((db) => {
+    const updated = await mutateDbAsync((db) => {
       const rev = db.revisionSchedules.find(
         (r) => r.id === revisionId && r.userId === auth.user.id
       );
@@ -114,7 +114,7 @@ export async function POST(req: Request) {
 
   if (body.action === "toggle-pause") {
     const { revisionId } = body;
-    const updated = mutateDb((db) => {
+    const updated = await mutateDbAsync((db) => {
       const rev = db.revisionSchedules.find(
         (r) => r.id === revisionId && r.userId === auth.user.id
       );
@@ -144,7 +144,7 @@ export async function POST(req: Request) {
     : undefined;
   const confNum = Math.min(5, Math.max(1, Number(confidence || 3)));
 
-  const updated = mutateDb((db) => {
+  const updated = await mutateDbAsync((db) => {
     const rev = db.revisionSchedules.find(
       (r) => r.id === revisionId && r.userId === auth.user.id
     );

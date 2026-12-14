@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { readDb } from "@/lib/db/store";
+import { readDbAsync } from "@/lib/db/store";
 import { requireRole } from "@/lib/auth/session";
 import { computeAdminProductAnalytics } from "@/services/analytics.service";
 
@@ -7,7 +7,7 @@ export async function GET() {
   const auth = await requireRole(["super_admin", "content_editor", "ai_reviewer"]);
   if (auth.error) return auth.error;
 
-  const db = readDb();
+  const db = await readDbAsync();
   const students = db.users.filter((u) => u.role === "student" && u.status !== "deleted");
   const totalRevenueInr = db.payments
     .filter((p) => p.status === "PAID")

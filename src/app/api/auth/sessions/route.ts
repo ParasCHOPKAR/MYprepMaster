@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { mutateDb, readDb } from "@/lib/db/store";
+import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { requireAuth, SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { verifySessionCookie } from "@/lib/auth/crypto";
 
@@ -12,7 +12,7 @@ export async function GET() {
   const raw = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   const currentSessionId = raw ? verifySessionCookie(raw) : null;
 
-  const db = readDb();
+  const db = await readDbAsync();
   const sessions = db.sessions
     .filter(
       (s) =>
@@ -42,7 +42,7 @@ export async function DELETE(req: Request) {
   const raw = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   const currentSessionId = raw ? verifySessionCookie(raw) : null;
 
-  const revokedCount = mutateDb((db) => {
+  const revokedCount = await mutateDbAsync((db) => {
     let count = 0;
     const nowIso = new Date().toISOString();
     for (const s of db.sessions) {

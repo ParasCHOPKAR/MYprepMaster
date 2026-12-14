@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { apiError } from "@/lib/api/response";
 import { requireAuth } from "@/lib/auth/session";
-import { readDb } from "@/lib/db/store";
+import { readDbAsync } from "@/lib/db/store";
 import {
   calculateFeasibilityReport,
   estimatePreparationBreakdown,
@@ -20,7 +20,7 @@ export async function POST(req: Request) {
 
   try {
     const body = await req.json().catch(() => ({}));
-    const db = readDb();
+    const db = await readDbAsync();
     const existingGoal = db.userGoals.find((g) => g.userId === auth.user.id && g.isActive);
 
     let evalGoal: UserGoal;

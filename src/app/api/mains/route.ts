@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { mutateDb, readDb } from "@/lib/db/store";
+import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { requireAuth } from "@/lib/auth/session";
 import { generateId } from "@/lib/auth/crypto";
 import { checkAndLogAiQuota, evaluateMainsAnswer } from "@/services/ai.service";
@@ -16,7 +16,7 @@ export async function GET() {
     );
   }
 
-  const db = readDb();
+  const db = await readDbAsync();
   const questions = db.mainsQuestions.filter((q) => q.publicationStatus === "PUBLISHED");
   const submissions = db.mainsSubmissions
     .filter((s) => s.userId === auth.user.id)
@@ -44,7 +44,7 @@ export async function POST(req: Request) {
     );
   }
 
-  const outcome = mutateDb((db) => {
+  const outcome = await mutateDbAsync((db) => {
     const q = db.mainsQuestions.find(
       (x) => x.id === questionId && x.publicationStatus === "PUBLISHED"
     );

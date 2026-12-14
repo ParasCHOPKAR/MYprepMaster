@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { apiError, parseJsonBody } from "@/lib/api/response";
-import { mutateDb, readDb } from "@/lib/db/store";
+import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { requireAuth } from "@/lib/auth/session";
 import { generateId } from "@/lib/auth/crypto";
 import { noteSchema } from "@/validators/schemas";
@@ -13,7 +13,7 @@ export async function GET(req: Request) {
   const subjectId = searchParams.get("subjectId");
   const q = searchParams.get("q")?.toLowerCase().trim();
 
-  const db = readDb();
+  const db = await readDbAsync();
   let notes = db.studentNotes.filter((n) => n.userId === auth.user.id);
   if (subjectId && subjectId !== "ALL") notes = notes.filter((n) => n.subjectId === subjectId);
   if (q) {
@@ -39,7 +39,7 @@ export async function POST(req: Request) {
     );
   }
 
-  const note = mutateDb((db) => {
+  const note = await mutateDbAsync((db) => {
     const created = {
       id: generateId("note"),
       userId: auth.user.id,
@@ -67,7 +67,7 @@ export async function PATCH(req: Request) {
   const { id, title, content, language } = body;
   if (!id) return NextResponse.json({ error: "id is required" }, { status: 400 });
 
-  const updated = mutateDb((db) => {
+  const updated = await mutateDbAsync((db) => {
     const note = db.studentNotes.find((n) => n.id === id && n.userId === auth.user.id);
     if (!note) return null;
     if (title) note.title = String(title);
@@ -89,7 +89,7 @@ export async function DELETE(req: Request) {
   const id = searchParams.get("id");
   if (!id) return NextResponse.json({ error: "id is required" }, { status: 400 });
 
-  mutateDb((db) => {
+  await mutateDbAsync((db) => {
     db.studentNotes = db.studentNotes.filter(
       (n) => !(n.id === id && n.userId === auth.user.id)
     );

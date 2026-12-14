@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { mutateDb } from "@/lib/db/store";
+import { mutateDbAsync } from "@/lib/db/store";
 import { requireAuth } from "@/lib/auth/session";
 import { generateId } from "@/lib/auth/crypto";
 import { evaluateAutomaticPlanAdjustments } from "@/services/planner.service";
@@ -19,7 +19,7 @@ export async function POST(
     ? body.answers
     : undefined;
 
-  const result = mutateDb((db) => {
+  const result = await mutateDbAsync((db) => {
     const attempt = db.testAttempts.find(
       (a) => a.id === id && a.userId === auth.user.id
     );

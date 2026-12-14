@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { mutateDb, readDb } from "@/lib/db/store";
+import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { requireRole } from "@/lib/auth/session";
 import { generateId } from "@/lib/auth/crypto";
 import { questionCreateSchema } from "@/validators/schemas";
@@ -9,7 +9,7 @@ export async function GET() {
   const auth = await requireRole(["super_admin", "content_editor", "ai_reviewer"]);
   if (auth.error) return auth.error;
 
-  const db = readDb();
+  const db = await readDbAsync();
   return NextResponse.json({
     questions: db.questions,
     tests: db.tests,
@@ -26,7 +26,7 @@ export async function POST(req: Request) {
 
   if (body.entity === "TEST") {
     const t = body.data;
-    const test = mutateDb((db) => {
+    const test = await mutateDbAsync((db) => {
       const created = {
         id: generateId("test"),
         title: t.title,
@@ -82,7 +82,7 @@ export async function POST(req: Request) {
     }
 
     const nowIso = new Date().toISOString();
-    const count = mutateDb((db) => {
+    const count = await mutateDbAsync((db) => {
       for (const q of validItems) {
         db.questions.unshift({
           id: generateId("q"),
@@ -126,7 +126,7 @@ export async function POST(req: Request) {
     );
   }
 
-  const question = mutateDb((db) => {
+  const question = await mutateDbAsync((db) => {
     const created = {
       id: generateId("q"),
       ...parsed.data,
@@ -152,7 +152,7 @@ export async function PATCH(req: Request) {
   const { id, publicationStatus, correctionSummary, correctOptionIds } = await req.json();
   if (!id) return NextResponse.json({ error: "Question id required" }, { status: 400 });
 
-  const updated = mutateDb((db) => {
+  const updated = await mutateDbAsync((db) => {
     const q = db.questions.find((x) => x.id === id);
     if (!q) return null;
 

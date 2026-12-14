@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { readDb } from "@/lib/db/store";
+import { readDbAsync } from "@/lib/db/store";
 import { requireAuth } from "@/lib/auth/session";
 import { hasPlanFeature } from "@/lib/permissions/entitlements";
 
@@ -18,7 +18,7 @@ export async function GET(req: Request) {
   const category = searchParams.get("category");
   const digestType = searchParams.get("digestType");
 
-  const db = readDb();
+  const db = await readDbAsync();
   let items = db.currentAffairs.filter((c) => c.publicationStatus === "PUBLISHED");
 
   if (category && category !== "ALL") {

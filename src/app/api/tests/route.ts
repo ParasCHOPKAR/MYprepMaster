@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { readDb } from "@/lib/db/store";
+import { readDbAsync } from "@/lib/db/store";
 import { getSessionUser } from "@/lib/auth/session";
 import { hasPlanAccess } from "@/lib/permissions/entitlements";
 
 export async function GET() {
-  const db = readDb();
+  const db = await readDbAsync();
   const user = await getSessionUser();
 
   let tests = db.tests.filter((t) => t.publicationStatus === "PUBLISHED");
