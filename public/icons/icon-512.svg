@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#7a0d27"/>
+  <path d="M256 96 L390 154 L256 212 L122 154 Z" fill="#e5b339"/>
+  <path d="M138 340 C186 308 224 308 256 340 C288 308 326 308 374 340 L374 384 C326 352 288 352 256 384 C224 352 186 352 138 384 Z" fill="#faf6f2"/>
+  <text x="256" y="290" text-anchor="middle" font-family="sans-serif" font-weight="800" font-size="76" fill="#ffffff">MPM</text>
+</svg>

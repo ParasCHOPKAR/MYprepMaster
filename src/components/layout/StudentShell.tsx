@@ -1,0 +1,713 @@
+"use client";
+
+import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  LayoutDashboard,
+  CalendarDays,
+  BookOpen,
+  Clock,
+  RotateCcw,
+  CheckSquare,
+  FileSpreadsheet,
+  Archive,
+  Newspaper,
+  Sparkles,
+  BarChart3,
+  Bookmark,
+  FileText,
+  CreditCard,
+  Settings,
+  Bell,
+  LogOut,
+  Menu,
+  X,
+  PenTool,
+  ShieldCheck,
+  Languages,
+  LifeBuoy,
+  WifiOff,
+  RefreshCw,
+  GraduationCap,
+  Landmark,
+  Globe2,
+  IndianRupee,
+  Atom,
+  Leaf,
+  ScrollText,
+  Scale,
+  Calculator,
+  ChevronDown,
+  ChevronRight,
+  ListChecks,
+  AlertTriangle,
+  SlidersHorizontal,
+} from "lucide-react";
+import { useAppStore } from "@/stores/app-store";
+import { cn } from "@/lib/utils/format";
+import { flushOfflineQueue, getOfflineQueue } from "@/lib/offline/sync";
+import { BrandLogo } from "@/components/ui/BrandLogo";
+import { FreeChatbotWidget } from "@/components/chat/FreeChatbotWidget";
+import { LanguageSwitcher } from "@/components/i18n/SoftwareTranslator";
+import {
+  getRequiredPlanForRoute,
+  isRouteAllowedForPlan,
+  normalizePlanCode,
+} from "@/lib/permissions/entitlements";
+import type { NotificationItem } from "@/types/domain";
+
+const NAV_SECTIONS = [
+  {
+    id: "workspace",
+    titleEn: "Student Command Centre",
+    titleHi: "छात्र कमांड सेंटर",
+    titleMr: "विद्यार्थी कमांड सेंटर",
+    items: [
+      { href: "/dashboard", label: "Overview Dashboard", labelHi: "ओवरव्यू डैशबोर्ड", labelMr: "मुख्य डॅशबोर्ड", icon: LayoutDashboard },
+      { href: "/today", label: "Today's Study", labelHi: "आज का अध्ययन", labelMr: "आजचा अभ्यास", icon: ListChecks },
+      { href: "/my-plan", label: "My Study Plan", labelHi: "मेरी अध्ययन योजना", labelMr: "अभ्यास योजना", icon: CalendarDays },
+      { href: "/learning", label: "Learning Centre", labelHi: "लर्निंग सेंटर", labelMr: "अध्ययन केंद्र", icon: BookOpen },
+      { href: "/syllabus", label: "Syllabus Explorer", labelHi: "पाठ्यक्रम एक्सप्लोरर", labelMr: "अभ्यासक्रम एक्सप्लोरर", icon: BookOpen },
+      { href: "/calendar", label: "Timer & Calendar", labelHi: "टाइमर और कैलेंडर", labelMr: "टायमर व वेळापत्रक", icon: CalendarDays },
+      { href: "/revision", label: "Revision Centre", labelHi: "रिवीजन सेंटर", labelMr: "उजळणी केंद्र", icon: RotateCcw },
+      { href: "/performance", label: "My Performance", labelHi: "मेरा प्रदर्शन", labelMr: "माझी प्रगती", icon: BarChart3 },
+      { href: "/exam-guide", label: "11-Subject Guide & Pattern", labelHi: "11-विषय गाइड और पैटर्न", labelMr: "परीक्षा मार्गदर्शक", icon: GraduationCap },
+    ],
+  },
+  {
+    id: "subjects",
+    titleEn: "MPSC Subject Modules",
+    titleHi: "MPSC विषय मॉड्यूल",
+    titleMr: "विषयनिहाय अभ्यासक्रम",
+    collapsible: true,
+    items: [
+      { href: "/polity", label: "Polity & RTI/RTS (30 Ch)", labelHi: "राजव्यवस्था और RTI/RTS (30 Ch)", labelMr: "राज्यघटना (30 Ch)", icon: Scale },
+      { href: "/history", label: "History (26+29 Ch)", labelHi: "इतिहास (26+29 Ch)", labelMr: "इतिहास (26+29 Ch)", icon: Landmark },
+      { href: "/geography", label: "Geography (40+32 Ch)", labelHi: "भूगोल (40+32 Ch)", labelMr: "भूगोल (40+32 Ch)", icon: Globe2 },
+      { href: "/economy", label: "Economy + STI (44+40 Ch)", labelHi: "अर्थव्यवस्था + STI (44+40 Ch)", labelMr: "अर्थशास्त्र (44+40 Ch)", icon: IndianRupee },
+      { href: "/science", label: "Science & Tech (56 Ch)", labelHi: "विज्ञान और तकनीक (56 Ch)", labelMr: "सामान्य विज्ञान (56 Ch)", icon: Atom },
+      { href: "/environment", label: "Environment (49 Ch)", labelHi: "पर्यावरण (49 Ch)", labelMr: "पर्यावरण (49 Ch)", icon: Leaf },
+      { href: "/aptitude", label: "Maths & Reasoning (34 Ch)", labelHi: "गणित और तर्कशक्ति (34 Ch)", labelMr: "गणित व बुद्धिमत्ता (34 Ch)", icon: Calculator },
+      { href: "/current-affairs", label: "Current Affairs (36 Ch)", labelHi: "करंट अफेयर्स (36 Ch)", labelMr: "चालू घडामोडी (36 Ch)", icon: Newspaper },
+      { href: "/english", label: "English Grammar (26 Ch)", labelHi: "अंग्रेज़ी व्याकरण (26 Ch)", labelMr: "इंग्रजी व्याकरण (26 Ch)", icon: Languages },
+      { href: "/marathi", label: "Marathi Grammar (28 Ch)", labelHi: "मराठी व्याकरण (28 Ch)", labelMr: "मराठी व्याकरण (28 Ch)", icon: ScrollText },
+    ],
+  },
+  {
+    id: "practice",
+    titleEn: "Practice, Tests & AI",
+    titleHi: "अभ्यास, टेस्ट और AI",
+    titleMr: "सराव, परीक्षा व AI",
+    items: [
+      { href: "/practice", label: "Practice & Quiz", labelHi: "अभ्यास और क्विज़", labelMr: "सराव प्रश्न", icon: CheckSquare },
+      { href: "/tests", label: "Mock Tests", labelHi: "मॉक टेस्ट", labelMr: "सराव परीक्षा", icon: FileSpreadsheet },
+      { href: "/pyq", label: "PYQ Archive", labelHi: "पिछले प्रश्नपत्र", labelMr: "मागील प्रश्नपत्रिका", icon: Archive },
+      { href: "/mains", label: "Mains Writing", labelHi: "मुख्य परीक्षा लेखन", labelMr: "मुख्य लेखन", icon: PenTool },
+      { href: "/mistakes", label: "Mistake Notebook", labelHi: "गलती नोटबुक", labelMr: "चूक नोंदवही", icon: AlertTriangle },
+      { href: "/ai-tutor", label: "AI Study Coach", labelHi: "AI स्टडी कोच", labelMr: "AI अभ्यास मार्गदर्शक", icon: Sparkles },
+      { href: "/bookmarks", label: "Bookmarks", labelHi: "बुकमार्क", labelMr: "बुकमार्क्स", icon: Bookmark },
+      { href: "/notes", label: "Personal Notes", labelHi: "व्यक्तिगत नोट्स", labelMr: "वैयक्तिक टिपणे", icon: FileText },
+    ],
+  },
+  {
+    id: "account",
+    titleEn: "Plan & Preferences",
+    titleHi: "योजना और प्राथमिकताएं",
+    titleMr: "सदस्यत्व व प्राधान्ये",
+    items: [
+      { href: "/settings/study", label: "Routine Builder & Prefs", labelHi: "रूटीन बिल्डर और प्राथमिकताएं", labelMr: "दैनंदिन वेळापत्रक व प्राधान्ये", icon: SlidersHorizontal },
+      { href: "/subscription", label: "Subscription", labelHi: "सदस्यता योजना", labelMr: "सदस्यत्व", icon: CreditCard },
+      { href: "/support", label: "Support & Feedback", labelHi: "सहायता और सुझाव", labelMr: "मदत व अभिप्राय", icon: LifeBuoy },
+      { href: "/settings", label: "Settings", labelHi: "सेटिंग्स", labelMr: "सेटिंग्ज", icon: Settings },
+    ],
+  },
+];
+
+const SUBJECT_PATHS = [
+  "/polity",
+  "/history",
+  "/geography",
+  "/economy",
+  "/science",
+  "/environment",
+  "/aptitude",
+  "/current-affairs",
+  "/english",
+  "/marathi",
+];
+
+export function StudentShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const {
+    user,
+    activePlan,
+    lang,
+    setUser,
+    setActivePlan,
+    unreadNotifications,
+    setUnreadNotifications,
+  } = useAppStore();
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [subjectsExpanded, setSubjectsExpanded] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const notifRef = useRef<HTMLDivElement>(null);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [isOnline, setIsOnline] = useState(true);
+  const [pendingSyncCount, setPendingSyncCount] = useState(0);
+  const [timerBadge, setTimerBadge] = useState<{ running: boolean; seconds: number; title: string } | null>(null);
+
+  useEffect(() => {
+    function computeTimerBadge() {
+      try {
+        const raw = window.localStorage.getItem("mpsc_architect_focus_timer_v1");
+        if (!raw) {
+          setTimerBadge(null);
+          return;
+        }
+        const st = JSON.parse(raw) as {
+          running?: boolean;
+          accumulatedSec?: number;
+          startedAtMs?: number | null;
+          title?: string;
+        };
+        const acc = Number(st.accumulatedSec || 0);
+        const liveSec =
+          st.running && st.startedAtMs
+            ? acc + Math.max(0, Math.floor((Date.now() - st.startedAtMs) / 1000))
+            : acc;
+        if (!st.running && liveSec === 0) {
+          setTimerBadge(null);
+          return;
+        }
+        setTimerBadge({
+          running: Boolean(st.running),
+          seconds: liveSec,
+          title: st.title || "Focus Session",
+        });
+      } catch {
+        setTimerBadge(null);
+      }
+    }
+
+    Promise.resolve().then(() => {
+      computeTimerBadge();
+      setIsOnline(typeof navigator !== "undefined" ? navigator.onLine : true);
+      setPendingSyncCount(getOfflineQueue().length);
+    });
+
+    const interval = window.setInterval(computeTimerBadge, 1000);
+    window.addEventListener("storage", computeTimerBadge);
+    window.addEventListener("mpsc_timer_sync", computeTimerBadge);
+
+    async function handleOnline() {
+      setIsOnline(true);
+      const res = await flushOfflineQueue();
+      setPendingSyncCount(res.remaining);
+    }
+    function handleOffline() {
+      setIsOnline(false);
+    }
+    function handleQueueUpdate() {
+      setPendingSyncCount(getOfflineQueue().length);
+    }
+
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    window.addEventListener("mpsc-offline-queue-updated", handleQueueUpdate);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("storage", computeTimerBadge);
+      window.removeEventListener("mpsc_timer_sync", computeTimerBadge);
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("mpsc-offline-queue-updated", handleQueueUpdate);
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    async function loadMe() {
+      const res = await fetch("/api/users/me", { cache: "no-store" });
+      if (res.status === 401) {
+        setUser(null);
+        setActivePlan(null);
+        router.replace("/login");
+        return;
+      }
+      if (res.ok) {
+        const data = await res.json();
+        if (!active) return;
+        setUser(data.user);
+        setActivePlan(data.activePlan ?? null);
+        setUnreadNotifications(data.unreadNotifications ?? 0);
+      }
+      if (active) setAuthChecked(true);
+    }
+    loadMe();
+    return () => {
+      active = false;
+    };
+  }, [router, setActivePlan, setUnreadNotifications, setUser]);
+
+  useEffect(() => {
+    function handleOutsideClick(e: MouseEvent) {
+      if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
+        setNotifOpen(false);
+      }
+    }
+    if (notifOpen) {
+      document.addEventListener("mousedown", handleOutsideClick);
+    }
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, [notifOpen]);
+
+  async function toggleNotif() {
+    const next = !notifOpen;
+    setNotifOpen(next);
+    if (next) {
+      const res = await fetch("/api/notifications", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        setNotifications(data.notifications || []);
+        if (typeof data.unreadCount === "number") {
+          setUnreadNotifications(data.unreadCount);
+        }
+      }
+    }
+  }
+
+  async function markNotificationRead(notificationId: string) {
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === notificationId ? { ...n, read: true } : n))
+    );
+    const nextUnread = Math.max(0, unreadNotifications - 1);
+    setUnreadNotifications(nextUnread);
+    await fetch("/api/notifications", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ notificationId }),
+    }).catch(() => undefined);
+  }
+
+  async function markAllRead() {
+    await fetch("/api/notifications", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ markAllRead: true }),
+    });
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    setUnreadNotifications(0);
+  }
+
+  async function handleLogout() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    setUser(null);
+    setActivePlan(null);
+    setUnreadNotifications(0);
+    router.push("/login");
+    router.refresh();
+  }
+
+  if (!authChecked) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#faf6f2]">
+        <div className="text-center space-y-2">
+          <div className="w-9 h-9 border-4 border-[#7a0d27] border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="text-sm text-[#5a464c] font-medium">Loading MyPrepMaster workspace...</p>
+        </div>
+      </div>
+    );
+  }
+
+  const visibleSections = NAV_SECTIONS.map((sec) => ({
+    ...sec,
+    items: user
+      ? sec.items.filter((item) => isRouteAllowedForPlan(user, item.href))
+      : sec.items,
+  })).filter((sec) => sec.items.length > 0);
+  const routeAllowed = user ? isRouteAllowedForPlan(user, pathname) : true;
+  const requiredPlan = getRequiredPlanForRoute(pathname);
+  const currentPlanLabel = activePlan?.name || normalizePlanCode(user?.planCode).replace("_", " ");
+  const isSubjectRoute = SUBJECT_PATHS.some((p) => pathname.startsWith(p));
+  const showSubjects = subjectsExpanded || isSubjectRoute;
+  const activeNavItem = visibleSections
+    .flatMap((s) => s.items)
+    .find((item) => pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(item.href)));
+
+  return (
+    <div className="min-h-screen flex bg-[#faf6f2] text-[#1f1216] overflow-x-hidden">
+      {/* Desktop Sidebar */}
+      <aside className="hidden lg:flex lg:w-64 xl:w-68 lg:flex-col bg-[#4a0717] text-[#f9eef1] shrink-0 shadow-xl">
+        <div className="h-18 px-4 py-2.5 flex items-center justify-center border-b border-[#630c21]">
+          <Link href="/" className="w-full flex justify-center" title="Go to Home Page">
+            <BrandLogo variant="light-card" />
+          </Link>
+        </div>
+
+        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-4">
+          {visibleSections.map((section) => {
+            const isCollapsible = Boolean(section.collapsible);
+            const open = !isCollapsible || showSubjects;
+            return (
+              <div key={section.id} className="space-y-1">
+                {isCollapsible ? (
+                  <button
+                    type="button"
+                    onClick={() => setSubjectsExpanded((prev) => !prev)}
+                    className="w-full flex items-center justify-between px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-[#e5b339] hover:text-white"
+                  >
+                    <span>
+                      {lang === "MR"
+                        ? section.titleMr
+                        : lang === "HI"
+                        ? section.titleHi
+                        : section.titleEn}
+                    </span>
+                    {open ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                  </button>
+                ) : (
+                  <div className="px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-[#dfb3be]">
+                    {lang === "MR"
+                      ? section.titleMr
+                      : lang === "HI"
+                      ? section.titleHi
+                      : section.titleEn}
+                  </div>
+                )}
+
+                {open && (
+                  <div className="space-y-0.5">
+                    {section.items.map((item) => {
+                      const Icon = item.icon;
+                      const isActive =
+                        pathname === item.href ||
+                        (item.href !== "/dashboard" && pathname.startsWith(item.href));
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          className={cn(
+                            "flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium transition-colors",
+                            isActive
+                              ? "bg-[#7a0d27] text-white font-semibold shadow-xs"
+                              : "text-[#ebd4da] hover:bg-[#620c21] hover:text-white"
+                          )}
+                        >
+                          <Icon className="w-4 h-4 shrink-0" />
+                          <span className="truncate">
+                            {lang === "MR"
+                              ? item.labelMr
+                              : lang === "HI"
+                              ? item.labelHi
+                              : item.label}
+                          </span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+
+          {user && user.role !== "student" && (
+            <Link
+              href="/admin"
+              className="mt-3 flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 border border-amber-500/30"
+            >
+              <ShieldCheck className="w-4 h-4 shrink-0" />
+              <span>Admin Console</span>
+            </Link>
+          )}
+        </nav>
+
+        <div className="p-3 border-t border-[#630c21]">
+          <div className="px-3 py-2 rounded-lg bg-[#3a0512] mb-2">
+            <div className="text-xs font-semibold text-white truncate">{user?.fullName}</div>
+            <div className="text-[11px] text-[#e7ccd2] flex items-center justify-between mt-0.5">
+              <span>{currentPlanLabel} Plan</span>
+              <Link href="/subscription" className="text-[#e5b339] hover:underline font-semibold">
+                Details
+              </Link>
+            </div>
+          </div>
+          <button
+            onClick={handleLogout}
+            className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-[#ebd4da] hover:bg-[#620c21] hover:text-white"
+          >
+            <LogOut className="w-4 h-4" />
+            Sign Out
+          </button>
+        </div>
+      </aside>
+
+      {/* Mobile Drawer */}
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div
+            className="fixed inset-0 bg-[#2b060f]/60"
+            onClick={() => setMobileOpen(false)}
+          />
+          <aside className="relative w-72 max-w-[85vw] bg-[#4a0717] text-white flex flex-col z-10">
+            <div className="h-16 px-4 flex items-center justify-between border-b border-[#630c21]">
+              <Link href="/" onClick={() => setMobileOpen(false)} className="inline-flex" title="Go to Home Page">
+                <BrandLogo variant="light-card" />
+              </Link>
+              <button onClick={() => setMobileOpen(false)} aria-label="Close menu">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <nav className="flex-1 overflow-y-auto p-3 space-y-3">
+              {visibleSections.map((section) => (
+                <div key={section.id} className="space-y-1">
+                  <div className="px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#e5b339]">
+                    {lang === "MR"
+                      ? section.titleMr
+                      : lang === "HI"
+                      ? section.titleHi
+                      : section.titleEn}
+                  </div>
+                  {section.items.map((item) => {
+                    const Icon = item.icon;
+                    const isActive =
+                      pathname === item.href ||
+                      (item.href !== "/dashboard" && pathname.startsWith(item.href));
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        onClick={() => setMobileOpen(false)}
+                        className={cn(
+                          "flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium",
+                          isActive ? "bg-[#7a0d27] text-white border-l-4 border-[#e5b339]" : "text-[#ebd4da] hover:bg-[#620c21]"
+                        )}
+                      >
+                        <Icon className="w-4 h-4 shrink-0" />
+                        <span className="truncate">
+                          {lang === "MR"
+                            ? item.labelMr
+                            : lang === "HI"
+                            ? item.labelHi
+                            : item.label}
+                        </span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              ))}
+            </nav>
+            <div className="p-3 border-t border-[#630c21] space-y-2">
+              <div className="px-3 py-2 rounded-xl bg-[#3a0512]">
+                <div className="text-xs font-semibold text-white truncate">{user?.fullName}</div>
+                <div className="text-[11px] text-[#e7ccd2] flex items-center justify-between mt-0.5">
+                  <span>{currentPlanLabel} Plan</span>
+                  <Link href="/subscription" onClick={() => setMobileOpen(false)} className="text-[#e5b339] hover:underline font-semibold">
+                    Details
+                  </Link>
+                </div>
+              </div>
+              <button
+                onClick={handleLogout}
+                className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-[#ebd4da] hover:bg-[#620c21] hover:text-white"
+              >
+                <LogOut className="w-4 h-4" />
+                Sign Out
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Main Content */}
+      <div className="flex-1 flex flex-col min-w-0 overflow-x-hidden">
+        <header className="h-16 bg-white/95 backdrop-blur border-b border-[#eadcdf] px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 sticky top-0 z-30">
+          <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
+            <button
+              onClick={() => setMobileOpen(true)}
+              className="lg:hidden p-2 rounded-lg border border-[#eadcdf] text-[#7a0d27] shrink-0"
+              aria-label="Open navigation"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+            <div className="hidden sm:flex items-center gap-1.5 text-xs text-[#6e5a60] min-w-0 overflow-hidden">
+              <span className="px-2 py-0.5 rounded-lg bg-[#fdf2f4] border border-[#e7c5ce] text-[#7a0d27] font-extrabold shrink-0">
+                {currentPlanLabel} Plan
+              </span>
+              {activeNavItem && (
+                <>
+                  <span className="text-[#d2bcc2] shrink-0">/</span>
+                  <span className="font-bold text-[#1f1216] truncate">
+                    {lang === "MR"
+                      ? activeNavItem.labelMr
+                      : lang === "HI"
+                      ? activeNavItem.labelHi
+                      : activeNavItem.label}
+                  </span>
+                </>
+              )}
+              <span className="hidden xl:inline text-[#d2bcc2] shrink-0">|</span>
+              <Link
+                href="/exam-guide"
+                className="hidden xl:inline hover:text-[#7a0d27] font-bold text-[#7a0d27] shrink-0"
+              >
+                11 Subjects Hub
+              </Link>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Global Shared Study Timer Pill */}
+            {timerBadge && (
+              <Link
+                href="/calendar"
+                title={`Active Study Timer: ${timerBadge.title}`}
+                className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-[11px] font-mono font-bold transition ${
+                  timerBadge.running
+                    ? "bg-emerald-50 border-emerald-300 text-emerald-800 animate-pulse"
+                    : "bg-[#faf6f2] border-[#eadcdf] text-[#7a0d27]"
+                }`}
+              >
+                <Clock className="w-3.5 h-3.5" />
+                <span>
+                  {String(Math.floor(timerBadge.seconds / 60)).padStart(2, "0")}:
+                  {String(timerBadge.seconds % 60).padStart(2, "0")}
+                </span>
+                <span className="hidden md:inline max-w-[110px] truncate font-sans font-semibold">
+                  • {timerBadge.title}
+                </span>
+              </Link>
+            )}
+
+            {/* Trilingual Software Translator Switcher */}
+            <LanguageSwitcher compact />
+
+            {/* Notification Bell */}
+            <div className="relative" ref={notifRef}>
+              <button
+                onClick={toggleNotif}
+                className="relative p-2 rounded-xl border border-[#eadcdf] hover:bg-[#fdf2f4] text-[#7a0d27] transition"
+                aria-label="Notifications"
+              >
+                <Bell className="w-4 h-4" />
+                {unreadNotifications > 0 && (
+                  <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#7a0d27] text-white text-[10px] font-bold flex items-center justify-center">
+                    {unreadNotifications}
+                  </span>
+                )}
+              </button>
+
+              {notifOpen && (
+                <div className="absolute right-0 mt-2 w-80 bg-white rounded-2xl shadow-xl border border-[#eadcdf] z-40 overflow-hidden">
+                  <div className="px-4 py-2.5 border-b border-[#f1e5e8] flex items-center justify-between">
+                    <span className="text-xs font-bold text-[#1f1216]">Notifications</span>
+                    <button
+                      onClick={markAllRead}
+                      className="text-xs text-[#7a0d27] hover:underline font-semibold"
+                    >
+                      Mark all read
+                    </button>
+                  </div>
+                  <div className="max-h-80 overflow-y-auto divide-y divide-[#f5ebee]">
+                    {notifications.length === 0 ? (
+                      <div className="p-5 text-xs text-[#6e5a60] text-center">
+                        No notifications yet.
+                      </div>
+                    ) : (
+                      notifications.map((n) => (
+                        <Link
+                          key={n.id}
+                          href={n.href || "/dashboard"}
+                          onClick={() => {
+                            if (!n.read) markNotificationRead(n.id);
+                            setNotifOpen(false);
+                          }}
+                          className={cn(
+                            "block px-4 py-3 hover:bg-[#faf6f2]",
+                            !n.read && "bg-[#fdf2f4]/60"
+                          )}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-semibold text-[#1f1216]">{n.title}</span>
+                            {!n.read && <span className="w-2 h-2 rounded-full bg-[#7a0d27] shrink-0" />}
+                          </div>
+                          <div className="text-[11px] text-[#6e5a60] mt-0.5">{n.message}</div>
+                        </Link>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
+
+        {(!isOnline || pendingSyncCount > 0) && (
+          <div className="bg-amber-50 border-b border-amber-200 px-4 lg:px-8 py-2 flex items-center justify-between text-xs text-amber-900">
+            <div className="flex items-center gap-2 font-medium">
+              <WifiOff className="w-3.5 h-3.5 text-amber-700" />
+              {!isOnline
+                ? "Offline mode active — viewing cached study shell. Changes will queue safely."
+                : `${pendingSyncCount} offline update(s) pending sync.`}
+            </div>
+            {isOnline && pendingSyncCount > 0 && (
+              <button
+                onClick={async () => {
+                  const res = await flushOfflineQueue();
+                  setPendingSyncCount(res.remaining);
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-amber-700 text-white font-semibold"
+              >
+                <RefreshCw className="w-3 h-3" /> Sync Now
+              </button>
+            )}
+          </div>
+        )}
+
+        <main className="flex-1 p-4 lg:p-6 xl:p-8 max-w-7xl w-full mx-auto min-w-0 overflow-x-hidden">
+          {routeAllowed ? (
+            children
+          ) : (
+            <div className="max-w-lg mx-auto my-12 bg-white rounded-2xl border border-[#eadcdf] p-8 text-center space-y-4 shadow-sm">
+              <div className="inline-flex px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold">
+                Active Plan: {currentPlanLabel}
+              </div>
+              <h1 className="text-xl font-bold text-[#1f1216]">
+                Feature Not Included in Your Selected Plan
+              </h1>
+              <p className="text-xs text-[#6e5a60] leading-relaxed">
+                Your account is currently using the <b>{currentPlanLabel}</b> plan, so only
+                features included in {currentPlanLabel} are active. This section requires the{" "}
+                <b>{requiredPlan.replace("_", " ")}</b> plan.
+              </p>
+              <div className="flex flex-wrap justify-center gap-3 pt-2">
+                <Link
+                  href="/dashboard"
+                  className="px-4 py-2 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-semibold"
+                >
+                  Back to Dashboard
+                </Link>
+                <Link
+                  href="/subscription"
+                  className="px-4 py-2 rounded-xl border border-[#e3cfd4] text-[#4b232d] text-xs font-semibold hover:bg-[#faf6f2]"
+                >
+                  View My Plan
+                </Link>
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
+
+      {pathname !== "/dashboard" && (
+        <FreeChatbotWidget
+          surface="dashboard"
+          initialLang={lang}
+          userName={user?.fullName}
+        />
+      )}
+    </div>
+  );
+}

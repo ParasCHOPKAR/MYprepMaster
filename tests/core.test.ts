@@ -1,0 +1,1406 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createSeedData } from "../src/lib/db/seed";
+import {
+  adaptPlanOnAvailabilityChange,
+  adaptPlanOnEarlyCompletion,
+  analyzeGoalRequirements,
+  createRecoveryProposal,
+  evaluateAutomaticPlanAdjustments,
+  generateStudyPlanForGoal,
+  getMappedTopicsForGoal,
+  getOverrideForOption,
+  getTopicApplicabilityMap,
+  previewStudyPlanDraft,
+  recommendPlanOptionsForGoal,
+  resolvePlanProposal,
+  scoreTopicPriority,
+} from "../src/services/planner.service";
+import {
+  buildDefault24hRoutineForUser,
+  calculateFeasibilityReport,
+  computeFreeStudyWindowsFrom24h,
+  estimatePreparationBreakdown,
+  ROUTINE_CATEGORY_META,
+  validateAvailabilityConflicts,
+} from "../src/services/availability.service";
+import {
+  instantiateTemplateRoutineForUser,
+  ROUTINE_TEMPLATES,
+} from "../src/services/routine-templates";
+import {
+  buildRoutineActivityDocPayload,
+  buildStudentRoutineDocPayload,
+  isMongoConfigured,
+  mapActivityDocToCommitment,
+} from "../src/services/routine-persistence.service";
+import { parseJsonBody } from "../src/lib/api/request";
+import {
+  RoutineActivityModel,
+  RoutineTemplateModel,
+  StudentRoutineModel,
+} from "../src/models";
+import { commitmentSchema } from "../src/validators/schemas";
+import { syncSmartNotificationsForUser } from "../src/services/notification.service";
+import {
+  applyAdaptiveRevisionOutcome,
+  REVISION_INTERVALS,
+} from "../src/services/revision.service";
+import { computeStudentAnalytics } from "../src/services/analytics.service";
+import {
+  getDailyQuestionLimit,
+  getEffectiveAiMonthlyQuota,
+  hasPlanAccess,
+  hasPlanFeature,
+  isRouteAllowedForPlan,
+} from "../src/lib/permissions/entitlements";
+import { readDb } from "../src/lib/db/store";
+import { runAiTutor } from "../src/services/ai.service";
+import { runFreeChatbot } from "../src/services/chatbot.service";
+import { MAINS_HISTORY_UNITS, PRELIMS_HISTORY_UNITS } from "../src/lib/content/mpsc-history-syllabus";
+import {
+  MAHARASHTRA_MAP_PRACTICE_TOPICS,
+  MAINS_GEOGRAPHY_UNITS,
+  PRELIMS_GEOGRAPHY_UNITS,
+} from "../src/lib/content/mpsc-geography-syllabus";
+import {
+  ECONOMY_FORMULAS_AND_TERMS,
+  KEY_ECONOMIC_INSTITUTIONS,
+  MAINS_ECONOMY_UNITS,
+  PRELIMS_ECONOMY_UNITS,
+} from "../src/lib/content/mpsc-economy-syllabus";
+import {
+  GENERAL_SCIENCE_PILLARS,
+  SCIENCE_EIGHT_WEEK_TIMETABLE,
+  SCIENCE_MINI_TEST_QUESTIONS,
+} from "../src/lib/content/mpsc-science-syllabus";
+import {
+  ENVIRONMENT_ACTS_AND_CONVENTIONS,
+  ENVIRONMENT_MINI_TEST_QUESTIONS,
+  ENVIRONMENT_SECTIONS,
+  MAHARASHTRA_PROTECTED_SITES,
+} from "../src/lib/content/mpsc-environment-syllabus";
+import {
+  CA_DAILY_NOTE_FIELDS,
+  CURRENT_AFFAIRS_MINI_TEST,
+  CURRENT_AFFAIRS_PILLARS,
+} from "../src/lib/content/mpsc-current-affairs-framework";
+import {
+  ENGLISH_30_DAY_TIMETABLE,
+  ENGLISH_MINI_TEST_QUESTIONS,
+  ENGLISH_PARTS,
+} from "../src/lib/content/mpsc-english-syllabus";
+import {
+  MARATHI_30_DAY_TIMETABLE,
+  MARATHI_MINI_TEST_QUESTIONS,
+  MARATHI_PARTS,
+  MARATHI_SANDHI_SAMAS_DRILLS,
+} from "../src/lib/content/mpsc-marathi-syllabus";
+import { POLITY_MINI_TEST_QUESTIONS, POLITY_UNITS } from "../src/lib/content/mpsc-polity-syllabus";
+import { APTITUDE_MINI_TEST_QUESTIONS, APTITUDE_PILLARS } from "../src/lib/content/mpsc-aptitude-syllabus";
+import { MPSC_ALL_11_SUBJECTS } from "../src/lib/content/mpsc-master-subjects";
+import { getExactTranslation, LANGUAGE_OPTIONS, translateLocalFallback } from "../src/lib/i18n/translations";
+import { translateTexts } from "../src/services/translate.service";
+import { noteSchema, translateSchema } from "../src/validators/schemas";
+import { getStudentCommandCentre, isTopicCompletedOrMastered } from "../src/services/command-centre.service";
+
+test("1. Multi-exam topic graph deduplicates shared topics across Group B and C", () => {
+  const db = createSeedData();
+  const goal = {
+    ...db.userGoals[0],
+    examGroup: "BOTH" as const,
+    targetPostIds: ["post_sti", "post_psi", "post_clerk"],
+  };
+
+  const mapped = getMappedTopicsForGoal(db, goal);
+  const uniqueIds = new Set(mapped.map((t) => t.id));
+  assert.equal(mapped.length, uniqueIds.size, "Mapped topics must be deduplicated");
+  assert.ok(mapped.length > 0, "Should return mapped published topics");
+
+  const appMap = getTopicApplicabilityMap(db, goal);
+  assert.ok(appMap.size > 0, "Applicability map should cover syllabus mappings");
+});
+
+test("2. Draft plan preview does not mutate DB and confirm creates new version while keeping completed history", () => {
+  const db = createSeedData();
+  const userId = "usr_student_demo";
+  const initialPlanCount = db.studyPlans.filter((p) => p.userId === userId).length;
+  const completedBefore = db.studySessions.filter(
+    (s) => s.userId === userId && s.status === "COMPLETED"
+  ).length;
+
+  const draft = previewStudyPlanDraft(db, userId, db.userGoals[0]);
+  assert.equal(draft.plan.status, "DRAFT");
+  assert.ok((draft.plan.assumptions?.length ?? 0) > 0);
+  assert.equal(
+    db.studyPlans.filter((p) => p.userId === userId).length,
+    initialPlanCount,
+    "Preview must not persist a plan"
+  );
+
+  const generated = generateStudyPlanForGoal(db, userId, db.userGoals[0]);
+  assert.equal(generated.plan.status, "ACTIVE");
+  assert.equal(generated.plan.version, initialPlanCount + 1);
+
+  const completedAfter = db.studySessions.filter(
+    (s) => s.userId === userId && s.status === "COMPLETED"
+  ).length;
+  assert.equal(completedAfter, completedBefore, "Completed sessions must be preserved");
+});
+
+test("3. Adaptive recovery protects revisions/mocks and requires student approval", () => {
+  const db = createSeedData();
+  const userId = "usr_student_demo";
+  const proposal = createRecoveryProposal(db, userId);
+
+  assert.ok(proposal, "Seeded demo has missed session ses_3");
+  assert.equal(proposal.status, "PENDING");
+  assert.ok(proposal.protectedCount >= 1, "Must protect revision/mock blocks");
+
+  const missedBeforeApproval = db.studySessions.find((s) => s.id === "ses_3");
+  assert.equal(missedBeforeApproval?.status, "MISSED", "Plan must not mutate before approval");
+
+  const resolved = resolvePlanProposal(db, userId, proposal.id, "APPROVED");
+  assert.ok(resolved && resolved.appliedCount >= 1);
+  const afterApproval = db.studySessions.find((s) => s.id === "ses_3");
+  assert.equal(afterApproval?.status, "PENDING", "Approved recovery moves missed item to PENDING");
+});
+
+test("4. Spaced repetition adapts intervals based on recall rating and confidence", () => {
+  const db = createSeedData();
+  const rev = { ...db.revisionSchedules[0], stageIndex: 2, intervalDays: 7 };
+
+  const goodOutcome = applyAdaptiveRevisionOutcome(rev, 90, "EASY", 5);
+  assert.ok(goodOutcome.stageIndex > 2);
+  assert.ok(goodOutcome.intervalDays >= REVISION_INTERVALS[3]);
+  assert.ok((goodOutcome.reviewHistory?.length ?? 0) === 1);
+
+  const failedOutcome = applyAdaptiveRevisionOutcome(goodOutcome, 30, "AGAIN", 1);
+  assert.equal(failedOutcome.stageIndex, 0);
+  assert.equal(failedOutcome.intervalDays, 1);
+});
+
+test("5. Explainable readiness computes WMPD and flags low sample sizes", () => {
+  const db = createSeedData();
+  const analytics = computeStudentAnalytics(db, "usr_student_demo");
+
+  assert.ok(analytics.study.wmpd >= 0 && analytics.study.wmpd <= 7);
+  assert.equal(analytics.readiness.formulaVersion, "v1.1");
+  assert.equal(analytics.readiness.isLowSample, true, "Demo student has 1 test (<2), so low sample flagged");
+  assert.ok(analytics.readiness.disclaimer.includes("not an official MPSC score"));
+});
+
+test("6. Centralized entitlements enforce plan hierarchy and AI quotas", () => {
+  assert.equal(hasPlanAccess({ role: "student", planCode: "FREE" }, "PRO"), false);
+  assert.equal(hasPlanAccess({ role: "student", planCode: "AI_COACH" }, "STARTER"), true);
+  assert.equal(hasPlanAccess({ role: "student", planCode: "PRO" }, "PRO"), true);
+  assert.equal(hasPlanAccess({ role: "content_editor", planCode: "FREE" }, "PRO"), true);
+
+  assert.equal(getEffectiveAiMonthlyQuota("FREE"), 5);
+  assert.equal(getEffectiveAiMonthlyQuota("STARTER"), 25);
+  assert.equal(getEffectiveAiMonthlyQuota("AI_COACH"), 150);
+  assert.equal(getEffectiveAiMonthlyQuota("PRO"), 500);
+});
+
+test("7. AI Tutor guardrail refuses to fabricate official exam dates", async () => {
+  const db = createSeedData();
+  const res = await runAiTutor(
+    db,
+    "When is the exact MPSC Group B exam date and cutoff?",
+    "EN"
+  );
+  assert.ok(res.uncertaintyNotice, "Must emit uncertainty notice for unverified official fact query");
+  assert.ok(
+    res.reply.includes("mpsc.gov.in"),
+    "Must direct student to official MPSC portal"
+  );
+});
+
+test("8. Selected plan scopes visible routes and features strictly to that plan", () => {
+  const freeUser = { role: "student" as const, planCode: "FREE" as const };
+  const starterUser = { role: "student" as const, planCode: "STARTER" as const };
+  const coachUser = { role: "student" as const, planCode: "AI_COACH" as const };
+  const proUser = { role: "student" as const, planCode: "PRO" as const };
+
+  // FREE: only basic syllabus, planner, practice, sample tests
+  assert.equal(isRouteAllowedForPlan(freeUser, "/syllabus"), true);
+  assert.equal(isRouteAllowedForPlan(freeUser, "/practice"), true);
+  assert.equal(isRouteAllowedForPlan(freeUser, "/revision"), false);
+  assert.equal(isRouteAllowedForPlan(freeUser, "/ai-tutor"), false);
+  assert.equal(isRouteAllowedForPlan(freeUser, "/performance"), false);
+  assert.equal(hasPlanFeature(freeUser, "ADAPTIVE_RECOVERY"), false);
+
+  // STARTER: unlocks revision, timer, recovery, current affairs; hides AI Coach & Pro
+  assert.equal(isRouteAllowedForPlan(starterUser, "/revision"), true);
+  assert.equal(isRouteAllowedForPlan(starterUser, "/calendar"), true);
+  assert.equal(isRouteAllowedForPlan(starterUser, "/current-affairs"), true);
+  assert.equal(hasPlanFeature(starterUser, "ADAPTIVE_RECOVERY"), true);
+  assert.equal(isRouteAllowedForPlan(starterUser, "/ai-tutor"), false);
+  assert.equal(isRouteAllowedForPlan(starterUser, "/mains"), false);
+
+  // AI_COACH: unlocks AI Tutor; hides Pro-only PYQ, Mains, Performance
+  assert.equal(isRouteAllowedForPlan(coachUser, "/ai-tutor"), true);
+  assert.equal(isRouteAllowedForPlan(coachUser, "/revision"), true);
+  assert.equal(isRouteAllowedForPlan(coachUser, "/pyq"), false);
+  assert.equal(isRouteAllowedForPlan(coachUser, "/mains"), false);
+  assert.equal(isRouteAllowedForPlan(coachUser, "/performance"), false);
+
+  // PRO: unlocks everything
+  assert.equal(isRouteAllowedForPlan(proUser, "/pyq"), true);
+  assert.equal(isRouteAllowedForPlan(proUser, "/mains"), true);
+  assert.equal(isRouteAllowedForPlan(proUser, "/performance"), true);
+  assert.equal(isRouteAllowedForPlan(proUser, "/ai-tutor"), true);
+});
+
+test("9. Persisted store hydrates all 4 student plan demo accounts with scoped tests and daily limits", () => {
+  const db = readDb();
+  const expectedDemos = [
+    { email: "free@mpscmaster.in", planCode: "FREE", dailyLimit: 15 },
+    { email: "starter@mpscmaster.in", planCode: "STARTER", dailyLimit: 100 },
+    { email: "coach@mpscmaster.in", planCode: "AI_COACH", dailyLimit: 250 },
+    { email: "student@mpscmaster.in", planCode: "PRO", dailyLimit: 1000 },
+  ] as const;
+
+  for (const demo of expectedDemos) {
+    const user = db.users.find((u) => u.email === demo.email);
+    assert.ok(user, `Demo user ${demo.email} must exist in store`);
+    assert.equal(user.planCode, demo.planCode);
+    assert.equal(getDailyQuestionLimit(user.planCode), demo.dailyLimit);
+    assert.ok(
+      db.studySessions.some((s) => s.userId === user.id),
+      `Demo user ${demo.email} must have seeded study sessions`
+    );
+  }
+
+  const publishedTests = db.tests.filter((t) => t.publicationStatus === "PUBLISHED");
+  const freeTests = publishedTests.filter((t) => hasPlanAccess({ role: "student", planCode: "FREE" }, t.accessLevel));
+  const starterTests = publishedTests.filter((t) => hasPlanAccess({ role: "student", planCode: "STARTER" }, t.accessLevel));
+  const coachTests = publishedTests.filter((t) => hasPlanAccess({ role: "student", planCode: "AI_COACH" }, t.accessLevel));
+  const proTests = publishedTests.filter((t) => hasPlanAccess({ role: "student", planCode: "PRO" }, t.accessLevel));
+
+  assert.equal(freeTests.some((t) => t.id === "test_polity_eco_sectional"), false);
+  assert.equal(freeTests.some((t) => t.id === "test_mains_lang"), false);
+  assert.equal(starterTests.some((t) => t.id === "test_polity_eco_sectional"), true);
+  assert.equal(starterTests.some((t) => t.id === "test_mains_lang"), false);
+  assert.equal(coachTests.some((t) => t.id === "test_mains_lang"), false);
+  assert.equal(proTests.some((t) => t.id === "test_mains_lang"), true);
+});
+
+test("10. Free Chatbot gives accurate answers for syllabus, articles, GK, math, dates & general queries", async () => {
+  const db = createSeedData();
+
+  const mathRes = await runFreeChatbot(db, "25% of 480", [], "EN", null);
+  assert.ok(mathRes.reply.includes("120"), "Math query should return computed 120");
+
+  const yearRangeRes = await runFreeChatbot(db, "What happened in 1857-1947?", [], "EN", null);
+  assert.ok(!yearRangeRes.reply.includes("-90"), "Year range must NOT be misread as subtraction");
+
+  const artRes = await runFreeChatbot(db, "What is Article 21?", [], "EN", null);
+  assert.ok(artRes.reply.includes("Protection of Life"), "Article lookup must return Art. 21 directly");
+
+  const factRes = await runFreeChatbot(db, "Who is the father of Indian Constitution?", [], "EN", null);
+  assert.ok(factRes.reply.includes("Ambedkar"), "Fact lookup must return Dr. B. R. Ambedkar");
+
+  const capRes = await runFreeChatbot(db, "What is the capital of India?", [], "EN", null);
+  assert.ok(capRes.reply.includes("New Delhi"), "Must return New Delhi, not unrelated syllabus topic");
+
+  const syllabusRes = await runFreeChatbot(db, "give me the coplete mpsc exam syllabus", [], "BOTH", null);
+  assert.ok(
+    syllabusRes.reply.includes("Complete MPSC Exam Syllabus") &&
+      syllabusRes.reply.includes("Indian Constitution"),
+    "Must handle typos ('coplete') and return complete MPSC syllabus"
+  );
+
+  const topicRes = await runFreeChatbot(db, "Explain Fundamental Rights Articles 12-35", [], "BOTH", null);
+  assert.ok(topicRes.reply.includes("Fundamental Rights"), "Topic query should match syllabus");
+
+  const writsRes = await runFreeChatbot(db, "What are the 5 Constitutional Writs?", [], "EN", null);
+  assert.ok(writsRes.reply.includes("Habeas Corpus"), "Knowledge card should answer writs");
+
+  const dateRes = await runFreeChatbot(db, "When is the next MPSC exam date?", [], "EN", null);
+  assert.ok(dateRes.reply.includes("mpsc.gov.in"), "Official date query must defer to mpsc.gov.in");
+
+  const freeStudent = db.users.find((u) => u.email === "free@mpscmaster.in") || null;
+  const studentRes = await runFreeChatbot(db, "What should I study today?", [], "EN", freeStudent);
+  assert.ok(studentRes.reply.includes("FREE Plan"), "Free student should get personalized plan snapshot");
+
+  const unitRes = await runFreeChatbot(db, "convert 5 km to m", [], "EN", null);
+  assert.ok(unitRes.reply.includes("5000 m"), "mathjs must convert 5 km to 5000 m");
+
+  const workRes = await runFreeChatbot(db, "A completes work in 10 days and B in 15 days", [], "EN", null);
+  assert.ok(workRes.reply.includes("6 days"), "Aptitude solver must solve Time & Work to 6 days");
+
+  const derivRes = await runFreeChatbot(db, "derivative of x^3 + 2*x", [], "EN", null);
+  assert.ok(derivRes.reply.includes("3 * x ^ 2 + 2"), "mathjs must differentiate polynomial");
+
+  const codeRes = await runFreeChatbot(db, "write a python program for prime number", [], "EN", null);
+  assert.ok(codeRes.reply.includes("def is_prime"), "Code assistant must return Python prime code");
+
+  const historyChaptersRes = await runFreeChatbot(db, "give me the history all chapters", [{ role: "assistant", content: syllabusRes.reply }], "BOTH", null);
+  assert.ok(
+    historyChaptersRes.reply.includes("History") &&
+      (historyChaptersRes.reply.includes("1857") || historyChaptersRes.reply.includes("Social Reformers")),
+    "Must list History chapters and topics even after long assistant reply in history"
+  );
+});
+
+test("11. Complete MPSC Guide knowledge, Mains Paper 1/2 & RTI/RTS topics hydrate into DB and chatbot", async () => {
+  const db = readDb();
+  assert.ok(db.topics.some((t) => t.id === "top_pol_rti"), "RTI Act 2005 topic must be hydrated");
+  assert.ok(db.topics.some((t) => t.id === "top_pol_rts"), "Maharashtra RTS Act 2015 topic must be hydrated");
+  assert.ok(db.exams.some((e) => e.id === "exam_gb_mains_p1"), "Group B Mains Paper 1 exam must be hydrated");
+
+  const booksRes = await runFreeChatbot(db, "what books should I study for MPSC?", [], "EN", null);
+  assert.ok(booksRes.reply.includes("Laxmikanth") && booksRes.reply.includes("Spectrum"));
+
+  const typingRes = await runFreeChatbot(db, "what is the typing speed for clerk typist?", [], "EN", null);
+  assert.ok(typingRes.reply.includes("30 WPM") && typingRes.reply.includes("40 WPM"));
+
+  const cycleRes = await runFreeChatbot(db, "what is group c 2026 prelims status?", [], "EN", null);
+  assert.ok(cycleRes.reply.includes("017/2026") && cycleRes.reply.includes("mpsc.gov.in"));
+});
+
+test("12. History Module contains 10 Prelims Units (26 Ch), 6 Mains Units (29 Ch), and Chatbot answers", async () => {
+  const prelimsChaptersCount = PRELIMS_HISTORY_UNITS.reduce((acc, u) => acc + u.chapters.length, 0);
+  const mainsChaptersCount = MAINS_HISTORY_UNITS.reduce((acc, u) => acc + u.chapters.length, 0);
+  assert.equal(PRELIMS_HISTORY_UNITS.length, 10);
+  assert.equal(prelimsChaptersCount, 26);
+  assert.equal(MAINS_HISTORY_UNITS.length, 6);
+  assert.equal(mainsChaptersCount, 29);
+  assert.equal(isRouteAllowedForPlan({ role: "student", planCode: "FREE" }, "/history"), true);
+
+  const db = readDb();
+  const histRes = await runFreeChatbot(db, "give me the history all chapters", [], "BOTH", null);
+  assert.ok(histRes.reply.includes("26 Chapters") && histRes.reply.includes("29 Chapters"));
+
+  const ancientRes = await runFreeChatbot(db, "is ancient history compulsory for MPSC group B?", [], "EN", null);
+  assert.ok(ancientRes.reply.toLowerCase().includes("supplementary"));
+
+  const pplRes = await runFreeChatbot(db, "maharashtra personalities list", [], "EN", null);
+  assert.ok(pplRes.reply.includes("Balshastri Jambhekar") && pplRes.reply.includes("Nana Patil"));
+});
+
+test("13. Geography Module contains 9 Prelims Units (40 Ch), 8 Mains Units (32 Ch), Map Drills & Chatbot", async () => {
+  const prelimsChaptersCount = PRELIMS_GEOGRAPHY_UNITS.reduce((acc, u) => acc + u.chapters.length, 0);
+  const mainsChaptersCount = MAINS_GEOGRAPHY_UNITS.reduce((acc, u) => acc + u.chapters.length, 0);
+  assert.equal(PRELIMS_GEOGRAPHY_UNITS.length, 9);
+  assert.equal(prelimsChaptersCount, 40);
+  assert.equal(MAINS_GEOGRAPHY_UNITS.length, 8);
+  assert.equal(mainsChaptersCount, 32);
+  assert.equal(MAHARASHTRA_MAP_PRACTICE_TOPICS.length, 10);
+  assert.equal(isRouteAllowedForPlan({ role: "student", planCode: "FREE" }, "/geography"), true);
+
+  const db = readDb();
+  const geoRes = await runFreeChatbot(db, "give me the geography all chapters", [], "BOTH", null);
+  assert.ok(geoRes.reply.includes("40 Chapters") && geoRes.reply.includes("32 Chapters"));
+
+  const mapRes = await runFreeChatbot(db, "maharashtra map practice mountain passes", [], "EN", null);
+  assert.ok(mapRes.reply.includes("Thal Ghat") && mapRes.reply.includes("Bhor Ghat"));
+});
+
+test("14. Economy Module contains 11 Prelims Units (44 Ch), 10 Mains/STI Units (40 Ch), Formulas, Institutions & Chatbot", async () => {
+  const prelimsEcoCount = PRELIMS_ECONOMY_UNITS.reduce((acc, u) => acc + u.chapters.length, 0);
+  const mainsEcoCount = MAINS_ECONOMY_UNITS.reduce((acc, u) => acc + u.chapters.length, 0);
+  assert.equal(PRELIMS_ECONOMY_UNITS.length, 11);
+  assert.equal(prelimsEcoCount, 44);
+  assert.equal(MAINS_ECONOMY_UNITS.length, 10);
+  assert.equal(mainsEcoCount, 40);
+  assert.equal(MAINS_ECONOMY_UNITS.some((u) => u.isStiSpecial && u.chapters.length === 4), true);
+  assert.equal(ECONOMY_FORMULAS_AND_TERMS.length, 13);
+  assert.equal(KEY_ECONOMIC_INSTITUTIONS.length, 10);
+  assert.equal(isRouteAllowedForPlan({ role: "student", planCode: "FREE" }, "/economy"), true);
+
+  const db = readDb();
+  const ecoRes = await runFreeChatbot(db, "give me the economy all chapters", [], "BOTH", null);
+  assert.ok(ecoRes.reply.includes("44 Chapters") && ecoRes.reply.includes("40 Chapters"));
+
+  const formulaRes = await runFreeChatbot(db, "fiscal deficit formula and institutions", [], "EN", null);
+  assert.ok(
+    formulaRes.reply.includes("Primary deficit") &&
+      formulaRes.reply.includes("NABARD") &&
+      formulaRes.reply.includes("Goods and Services Tax (GST)")
+  );
+});
+
+test("15. General Science Module contains 6 Pillars (56 Ch: 46 Prelims + 10 Mains Tech), Mini Test & Chatbot", async () => {
+  const totalSciChapters = GENERAL_SCIENCE_PILLARS.reduce((acc, p) => acc + p.chapters.length, 0);
+  const prelimsSciChapters = GENERAL_SCIENCE_PILLARS.filter((p) => p.id !== "technology").reduce(
+    (acc, p) => acc + p.chapters.length,
+    0
+  );
+  assert.equal(GENERAL_SCIENCE_PILLARS.length, 6);
+  assert.equal(prelimsSciChapters, 46);
+  assert.equal(totalSciChapters, 56);
+  assert.equal(SCIENCE_EIGHT_WEEK_TIMETABLE.length, 8);
+  assert.equal(SCIENCE_MINI_TEST_QUESTIONS.length, 5);
+  assert.equal(isRouteAllowedForPlan({ role: "student", planCode: "FREE" }, "/science"), true);
+
+  const db = readDb();
+  const sciRes = await runFreeChatbot(db, "give me the general science all chapters", [], "BOTH", null);
+  assert.ok(
+    sciRes.reply.includes("56 Chapters Total") &&
+      sciRes.reply.includes("Remote Sensing") &&
+      sciRes.reply.includes("Geographic Information System (GIS)")
+  );
+
+  const planRes = await runFreeChatbot(db, "science timetable and remote sensing books", [], "EN", null);
+  assert.ok(planRes.reply.includes("Week 8") && planRes.reply.includes("NCERT Science"));
+});
+
+test("16. Environment Module contains 8 Sections (49 Ch), MH Protected Sites, Acts & Chatbot", async () => {
+  const totalEnvChapters = ENVIRONMENT_SECTIONS.reduce((acc, s) => acc + s.chapters.length, 0);
+  assert.equal(ENVIRONMENT_SECTIONS.length, 8);
+  assert.equal(totalEnvChapters, 49);
+  assert.equal(MAHARASHTRA_PROTECTED_SITES.length, 12);
+  assert.equal(ENVIRONMENT_ACTS_AND_CONVENTIONS.length, 12);
+  assert.equal(ENVIRONMENT_MINI_TEST_QUESTIONS.length, 5);
+  assert.equal(isRouteAllowedForPlan({ role: "student", planCode: "FREE" }, "/environment"), true);
+
+  const db = readDb();
+  const envRes = await runFreeChatbot(db, "give me the environment all chapters", [], "BOTH", null);
+  assert.ok(envRes.reply.includes("49 Chapters Total") && envRes.reply.includes("Biodiversity"));
+
+  const actsRes = await runFreeChatbot(db, "tiger reserves and ramsar maharashtra environmental acts", [], "EN", null);
+  assert.ok(actsRes.reply.includes("Tadoba-Andhari") && actsRes.reply.includes("Wildlife (Protection) Act"));
+});
+
+test("17. Current Affairs Framework contains 6 Pillars (36 Ch), Note Template, Mini Test & Chatbot", async () => {
+  const totalCaChapters = CURRENT_AFFAIRS_PILLARS.reduce((acc, p) => acc + p.chapters.length, 0);
+  assert.equal(CURRENT_AFFAIRS_PILLARS.length, 6);
+  assert.equal(totalCaChapters, 36);
+  assert.equal(CA_DAILY_NOTE_FIELDS.length, 10);
+  assert.equal(CURRENT_AFFAIRS_MINI_TEST.length, 5);
+
+  const db = readDb();
+  const caRes = await runFreeChatbot(db, "give me current affairs all chapters", [], "BOTH", null);
+  assert.ok(caRes.reply.includes("36 Chapters Total") && caRes.reply.includes("Maharashtra Current Affairs"));
+
+  const stratRes = await runFreeChatbot(db, "how much current affairs strategy and note template", [], "EN", null);
+  assert.ok(stratRes.reply.includes("12–18 months") && stratRes.reply.includes("Static connection"));
+});
+
+test("18. English Grammar Module contains 3 Parts (26 Ch), Flashcards, 30-Day Plan, Mini Test & Chatbot", async () => {
+  const totalEngChapters = ENGLISH_PARTS.reduce((acc, p) => acc + p.chapters.length, 0);
+  assert.equal(ENGLISH_PARTS.length, 3);
+  assert.equal(totalEngChapters, 26);
+  assert.equal(ENGLISH_30_DAY_TIMETABLE.length, 13);
+  assert.equal(ENGLISH_MINI_TEST_QUESTIONS.length, 5);
+  assert.equal(isRouteAllowedForPlan({ role: "student", planCode: "FREE" }, "/english"), true);
+
+  const db = readDb();
+  const engRes = await runFreeChatbot(db, "give me english grammar all chapters", [], "BOTH", null);
+  assert.ok(engRes.reply.includes("26 Bilingual Chapters Total") && engRes.reply.includes("Active and Passive Voice"));
+
+  const vocabRes = await runFreeChatbot(db, "idioms and phrases one word substitution english books", [], "EN", null);
+  assert.ok(vocabRes.reply.includes("Bibliophile") && vocabRes.reply.includes("S.P. Bakshi"));
+});
+
+test("19. Marathi Grammar Module contains 4 Parts (28 Ch), Proverbs/Idioms, Sandhi/Samas Lab, 30-Day Plan, Mini Test & Chatbot", async () => {
+  const totalMarChapters = MARATHI_PARTS.reduce((acc, p) => acc + p.chapters.length, 0);
+  const totalSubtopics = MARATHI_PARTS.reduce(
+    (acc, p) => acc + p.chapters.reduce((s, ch) => s + ch.topics.length, 0),
+    0
+  );
+  assert.equal(MARATHI_PARTS.length, 4);
+  assert.equal(totalMarChapters, 28);
+  assert.ok(totalSubtopics >= 270);
+  assert.equal(MARATHI_SANDHI_SAMAS_DRILLS.length, 4);
+  assert.equal(MARATHI_30_DAY_TIMETABLE.length, 12);
+  assert.equal(MARATHI_MINI_TEST_QUESTIONS.length, 5);
+  assert.equal(isRouteAllowedForPlan({ role: "student", planCode: "FREE" }, "/marathi"), true);
+
+  const db = readDb();
+  const marRes = await runFreeChatbot(db, "give me marathi grammar all chapters", [], "BOTH", null);
+  assert.ok(marRes.reply.includes("28 Chapters Total") && marRes.reply.includes("वर्णविचार"));
+
+  const mhaniRes = await runFreeChatbot(db, "marathi mhani vakprachar walimbe books", [], "BOTH", null);
+  assert.ok(mhaniRes.reply.includes("अति तिथे माती") && mhaniRes.reply.includes("मो. रा. वाळिंबे"));
+});
+
+test("20. Complete Master 11-Subject Hub + Polity (30 Ch) + Maths/Reasoning (34 Ch) + Chatbot", async () => {
+  const polChapters = POLITY_UNITS.reduce((acc, u) => acc + u.chapters.length, 0);
+  const aptChapters = APTITUDE_PILLARS.reduce((acc, p) => acc + p.chapters.length, 0);
+  assert.equal(MPSC_ALL_11_SUBJECTS.length, 11);
+  assert.equal(POLITY_UNITS.length, 6);
+  assert.equal(polChapters, 30);
+  assert.equal(APTITUDE_PILLARS.length, 2);
+  assert.equal(aptChapters, 34);
+  assert.equal(POLITY_MINI_TEST_QUESTIONS.length, 5);
+  assert.equal(APTITUDE_MINI_TEST_QUESTIONS.length, 5);
+  assert.equal(isRouteAllowedForPlan({ role: "student", planCode: "FREE" }, "/polity"), true);
+  assert.equal(isRouteAllowedForPlan({ role: "student", planCode: "FREE" }, "/aptitude"), true);
+
+  const db = readDb();
+  const polRes = await runFreeChatbot(db, "give me polity all chapters", [], "BOTH", null);
+  assert.ok(polRes.reply.includes("30 Chapters Total") && polRes.reply.includes("Fundamental Rights"));
+
+  const aptRes = await runFreeChatbot(db, "give me maths and reasoning all chapters", [], "EN", null);
+  assert.ok(aptRes.reply.includes("34 Chapters") && aptRes.reply.includes("Clocks & Calendar"));
+
+  const allRes = await runFreeChatbot(db, "show all 11 mpsc subjects prelims and mains", [], "EN", null);
+  assert.ok(allRes.reply.includes("Master Subjects Directory") && allRes.reply.includes("/polity") && allRes.reply.includes("/aptitude"));
+});
+
+test("21. AI Study Architect: 5-Plan System, 5-Factor Priority, Work-Shift Scheduling & Feasibility Checks", () => {
+  const db = createSeedData();
+  const userId = "usr_student_demo";
+  const baseGoal = db.userGoals.find((g) => g.userId === userId) || db.userGoals[0];
+  const appMap = getTopicApplicabilityMap(db, baseGoal);
+  const topics = getMappedTopicsForGoal(db, baseGoal);
+  assert.ok(topics.length >= 10);
+
+  // A. 5-factor formula checks on weak/high-weightage vs completed/low-weightage topics
+  const sampleTopic = topics[0];
+  const highUrgencyGoal = {
+    ...baseGoal,
+    subjectConfidence: { ...baseGoal.subjectConfidence, [sampleTopic.subjectId]: 1 },
+    subjectRatings: { [sampleTopic.subjectId]: "WEAK" as const },
+  };
+  const urgentScore = scoreTopicPriority(db, userId, sampleTopic, highUrgencyGoal, appMap, 30);
+  const relaxedGoal = {
+    ...baseGoal,
+    subjectConfidence: { ...baseGoal.subjectConfidence, [sampleTopic.subjectId]: 5 },
+    subjectRatings: { [sampleTopic.subjectId]: "GOOD" as const },
+  };
+  const relaxedScore = scoreTopicPriority(db, userId, sampleTopic, relaxedGoal, appMap, 365);
+  assert.ok(urgentScore.score > relaxedScore.score, "Weak + 30-day urgent topic must score strictly higher");
+  assert.ok(urgentScore.reason.includes("P="), "Priority reason explains P=0.30W+0.25G+0.20D+0.15R+0.10U");
+
+  // B. Persona: Beginner with 2 hours/day vs Beginner with 7 hours/day for 3 months
+  const goal2h = {
+    ...baseGoal,
+    id: "goal_2h",
+    dailyHours: 2,
+    durationMonths: 3,
+    targetExamDate: undefined,
+    preparationLevel: "BEGINNER" as const,
+    weeklyAvailability: undefined,
+    architectProfile: {
+      targetStages: ["PRELIMS", "MAINS"],
+      appearedPreviously: false,
+      wakeUpTime: "06:30",
+      sleepTime: "22:30",
+      currentlyWorking: false,
+    },
+  };
+  const { plan: plan2h } = generateStudyPlanForGoal(db, userId, goal2h);
+  const r2h = plan2h.architectReport!;
+  assert.ok(r2h.plan1CourseRoadmap.phases.length === 8, "Must build 8 course roadmap phases");
+  assert.equal(r2h.plan2ExamRoadmap.length, 3, "Must build 3-stage Exam Stage Roadmap");
+  assert.ok(r2h.plan3MonthlyTargets.length >= 1, "Must build Monthly Targets");
+  assert.equal(r2h.plan4WeeklyTimetable.length, 7, "Weekly timetable covers all 7 days");
+  assert.ok(r2h.plan5DailyTemplate.length >= 1, "Daily conflict-free template generated");
+  assert.equal(
+    r2h.plan1CourseRoadmap.isFeasibleWithinWindow,
+    false,
+    "2h/day for 3 months over full MPSC syllabus must flag honest feasibility risk"
+  );
+
+  const goal7h = {
+    ...goal2h,
+    id: "goal_7h",
+    dailyHours: 7,
+  };
+  const { plan: plan7h } = generateStudyPlanForGoal(db, userId, goal7h);
+  assert.equal(
+    plan7h.architectReport!.plan1CourseRoadmap.isFeasibleWithinWindow,
+    true,
+    "7h/day for 3 months increases weekly capacity cleanly into feasible range"
+  );
+
+  // C. Working student with 09:30–18:00 shift + 45m commute + 4h/day outside work hours
+  const workingGoal = {
+    ...baseGoal,
+    id: "goal_work",
+    dailyHours: 4,
+    durationMonths: 9,
+    workSituation: "FULL_TIME_JOB" as const,
+    commuteMinutes: 45,
+    architectProfile: {
+      targetStages: ["PRELIMS", "MAINS"],
+      appearedPreviously: false,
+      wakeUpTime: "05:30",
+      sleepTime: "22:30",
+      currentlyWorking: true,
+      workHoursStart: "09:30",
+      workHoursEnd: "18:00",
+    },
+  };
+  const { plan: workPlan } = generateStudyPlanForGoal(db, userId, workingGoal);
+  const workDaily = workPlan.architectReport!.plan5DailyTemplate;
+  assert.ok(workDaily.length >= 2, "Working student gets morning + evening study blocks");
+  const hasOfficeCollision = workDaily.some(
+    (slot) => slot.timeSlot.includes("11:") || slot.timeSlot.includes("02:") || slot.timeSlot.includes("03:")
+  );
+  assert.equal(hasOfficeCollision, false, "No daily block may overlap 9:30 AM – 6:00 PM work shift");
+
+  // D. Unknown exam date labels roadmap stages as tentative estimates (never fake official dates)
+  const unknownDateGoal = {
+    ...baseGoal,
+    id: "goal_unknown_date",
+    dailyHours: 5,
+    durationMonths: 6,
+    targetExamDate: undefined,
+    isConfirmedOfficialDate: false,
+    architectProfile: {
+      targetStages: ["PRELIMS", "MAINS"],
+      appearedPreviously: false,
+    },
+  };
+  const { plan: tentativePlan } = generateStudyPlanForGoal(db, userId, unknownDateGoal);
+  assert.ok(
+    tentativePlan.architectReport!.plan2ExamRoadmap.some((s) => s.isTentative),
+    "Unknown exam date marks exam timeline milestones as tentative"
+  );
+  assert.ok(
+    tentativePlan.architectReport!.honestFeedbackSummary.toLowerCase().includes("no") ||
+      tentativePlan.architectReport!.distinctions.aiEstimates.some((d) =>
+        d.toLowerCase().includes("guarantee") || d.toLowerCase().includes("estimate")
+      ),
+    "Includes explicit honest disclaimer against fake selection guarantees"
+  );
+});
+
+test("22. AI Study Architect: Confidence-Accuracy Gap, 70% Revision Priority, Recovery Log & Honest Weekly Analytics", () => {
+  const db = createSeedData();
+  const userId = "usr_student_demo";
+  const goal = db.userGoals.find((g) => g.userId === userId) || db.userGoals[0];
+
+  // A. Student claims 5/5 confidence in Polity & Economy, but baseline diagnostic reveals poor accuracy (25%)
+  db.preparationAssessments = [
+    {
+      id: "diag_test_1",
+      userId,
+      examGroup: "GROUP_B",
+      targetPostIds: goal.targetPostIds,
+      totalQuestions: 8,
+      correctAnswers: 2,
+      incorrectAnswers: 6,
+      unattempted: 0,
+      accuracyPct: 25,
+      timeSpentSeconds: 320,
+      subjectBreakdown: [
+        {
+          subjectId: "sub_pol",
+          subjectName: "Indian Polity",
+          correct: 1,
+          total: 4,
+          accuracyPct: 25,
+          selfConfidenceRating: 5,
+          confidenceGapNote: "Overconfidence gap — high self-rating (5/5) vs 25% accuracy.",
+        },
+        {
+          subjectId: "sub_econ",
+          subjectName: "Economy",
+          correct: 1,
+          total: 4,
+          accuracyPct: 25,
+          selfConfidenceRating: 4,
+          confidenceGapNote: "Overconfidence gap — needs concept + PYQ revision.",
+        },
+      ],
+      weakTopicIds: [],
+      createdAt: new Date().toISOString(),
+    },
+  ];
+  goal.latestAssessmentId = "diag_test_1";
+  goal.subjectConfidence = { ...goal.subjectConfidence, sub_pol: 5, sub_econ: 4 };
+
+  // Also test 70% syllabus completion with due revisions -> revisions protected & prioritized
+  const topics = getMappedTopicsForGoal(db, goal);
+  const completedCount = Math.floor(topics.length * 0.7);
+  db.topicProgress = topics.map((t, i) => ({
+    id: `tp_70_${i}`,
+    userId,
+    topicId: t.id,
+    chapterId: t.chapterId,
+    subjectId: t.subjectId,
+    status: i < completedCount ? ("COMPLETED" as const) : ("IN_PROGRESS" as const),
+    timeSpentMinutes: i < completedCount ? 90 : 20,
+    lastActivityAt: new Date().toISOString(),
+    completedAt: i < completedCount ? new Date().toISOString() : undefined,
+  }));
+
+  const { plan } = generateStudyPlanForGoal(db, userId, goal);
+  assert.ok((db.planAdjustmentLogs || []).length >= 1, "Plan generation writes PlanAdjustmentLog");
+  assert.ok(plan.architectReport!.plan1CourseRoadmap.completedTopics >= completedCount);
+
+  // B. Missed-week adaptive recovery proposal -> resolve APPROVED -> appends audit adjustment log
+  db.planProposals = db.planProposals.filter((p) => p.userId !== userId);
+  const userSessions = db.studySessions.filter((s) => s.userId === userId && s.status === "PENDING");
+  userSessions.slice(0, 4).forEach((s) => {
+    s.status = "MISSED";
+  });
+  const prop = createRecoveryProposal(db, userId);
+  assert.ok(prop, "Missed sessions trigger explicit recovery proposal");
+  const resolved = resolvePlanProposal(db, userId, prop!.id, "APPROVED");
+  assert.ok(resolved && resolved.appliedCount >= 1);
+  assert.ok(
+    (db.planAdjustmentLogs || []).some((l) => l.triggerReason.includes("Approved by Student")),
+    "Approving recovery logs an Adaptive Recovery PlanAdjustmentLog entry"
+  );
+
+  // C. Weekly analytics computes structured study logs + honest recommendations
+  db.studySessions.push({
+    id: "sess_struct_test",
+    planId: plan.id,
+    userId,
+    subjectId: "sub_pol",
+    title: "Polity Parliament Structured Drill",
+    chapterLabel: "Parliament & Committees",
+    sessionType: "PRACTICE",
+    date: new Date().toISOString().slice(0, 10),
+    scheduledMinutes: 60,
+    actualMinutes: 55,
+    status: "COMPLETED",
+    completionOutcome: "YES",
+    understandingRating: 2,
+    questionsAttempted: 20,
+    correctAnswers: 7,
+    incorrectAnswers: 13,
+    revisionRequired: true,
+    difficultyNotes: "Money bill vs Financial bill article confusion",
+    nextStudyFocus: "Revise Articles 109-117 + solve 25 PYQs",
+    clientSessionToken: "tok_struct_22",
+  });
+
+  const analytics = computeStudentAnalytics(db, userId);
+  assert.ok(analytics.dailySummary.mcqsAttempted >= 20, "Daily summary aggregates structured MCQs");
+  assert.ok(analytics.dailySummary.reviewNeededCount >= 1, "Daily summary counts review flags");
+  assert.ok(analytics.weeklyReport.subjects.length >= 1, "Weekly subject report populated");
+  assert.ok(
+    analytics.honestCoachMessage.length > 20,
+    "Analytics emits honest evidence-based coach feedback"
+  );
+  assert.equal(analytics.latestAssessment?.id, "diag_test_1");
+});
+
+test("23. Software-Wide Trilingual Translator (English, Hindi & Marathi) + Hindi Chatbot Support", async () => {
+  assert.deepEqual(
+    LANGUAGE_OPTIONS.map((o) => o.code),
+    ["EN", "HI", "MR", "BOTH"]
+  );
+
+  // Bidirectional curated MPSC & UI dictionary + parenthetical count preservation
+  assert.equal(getExactTranslation("Dashboard", "HI"), "डैशबोर्ड");
+  assert.equal(getExactTranslation("Dashboard", "MR"), "डॅशबोर्ड");
+  assert.equal(getExactTranslation("डैशबोर्ड", "EN"), "Dashboard");
+  assert.equal(
+    getExactTranslation("Polity & RTI/RTS (30 Ch)", "HI"),
+    "राजव्यवस्था और RTI/RTS (30 Ch)"
+  );
+  assert.equal(
+    getExactTranslation("History (26+29 Ch)", "MR"),
+    "इतिहास (26+29 Ch)"
+  );
+  assert.equal(
+    getExactTranslation("Indian Polity, Constitution & Governance", "HI"),
+    "भारतीय राजव्यवस्था, संविधान और शासन"
+  );
+  assert.equal(getExactTranslation("Syllabus Progress", "HI"), "पाठ्यक्रम प्रगति");
+  assert.equal(getExactTranslation("Syllabus Progress", "MR"), "अभ्यासक्रम प्रगती");
+  assert.equal(getExactTranslation("Daily Goal: 8 hrs/day • Duration: 6 months", "HI"), "दैनिक लक्ष्य: 8 घंटे/दिन • अवधि: 6 महीने");
+  assert.ok(getExactTranslation("6 Units • 30 Chapters", "HI")?.includes("इकाइयाँ") && getExactTranslation("6 Units • 30 Chapters", "HI")?.includes("अध्याय"));
+  assert.ok(getExactTranslation("10 Prelims Units (26 Ch) + 6 Mains Units (29 Ch)", "MR")?.includes("पूर्व घटक"));
+
+  // Offline MPSC glossary fallback translates domain terms cleanly
+  const hiGlossary = translateLocalFallback("Indian Constitution Fundamental Rights Revision", "HI");
+  assert.ok(hiGlossary.includes("भारतीय संविधान") && hiGlossary.includes("मौलिक अधिकार"));
+  const mrGlossary = translateLocalFallback("Indian Constitution Fundamental Rights Revision", "MR");
+  assert.ok(mrGlossary.includes("भारतीय संविधान") && mrGlossary.includes("मूलभूत हक्क"));
+
+  // Translation service preserves order, whitespace, and supports HI & MR batches
+  const batchRes = await translateTexts({
+    texts: [" My Study Plan ", "Mock Tests"],
+    from: "EN",
+    to: "HI",
+  });
+  assert.equal(batchRes.translations[0], " मेरी अध्ययन योजना ");
+  assert.equal(batchRes.translations[1], "मॉक टेस्ट");
+
+  // Zod schemas accept HI alongside EN, MR, BOTH
+  assert.equal(translateSchema.safeParse({ text: "Dashboard", to: "HI" }).success, true);
+  assert.equal(
+    noteSchema.safeParse({ title: "Polity Note", content: "Article 21 notes", language: "HI" }).success,
+    true
+  );
+
+  // Chatbot supports native Hindi greeting and Constitutional Article answers
+  const db = createSeedData();
+  const hiGreet = await runFreeChatbot(db, "hello", [], "HI", null);
+  assert.ok(hiGreet.reply.includes("AI सहायक") || hiGreet.reply.includes("हिंदी"));
+
+  const hiArt21 = await runFreeChatbot(db, "अनुच्छेद 21", [], "HI", null);
+  assert.equal(hiArt21.language, "HI");
+  assert.ok(hiArt21.reply.length > 10);
+});
+
+test("24. Onboarding End-to-End Integration: Every Section Field Shapes Plan & Daily Performance Targets", () => {
+  const db = createSeedData();
+  const userId = "usr_student_demo";
+  const baseGoal = db.userGoals.find((g) => g.userId === userId) || db.userGoals[0];
+
+  const customGoal = {
+    ...baseGoal,
+    id: "goal_full_wired",
+    dailyHours: 5,
+    durationMonths: 6,
+    preferredSessionMinutes: 40,
+    architectProfile: {
+      targetYear: 2027,
+      attemptNumber: "SECOND" as const,
+      targetStages: ["PRELIMS", "MAINS_1", "MAINS_2"],
+      mainPreparationGoal: "REVISION" as const,
+      syllabusCompletedBefore: "YES" as const,
+      pyqFrequency: "NEVER" as const,
+      averageMockScore: 48,
+      maintainsHandwrittenNotes: true,
+      biggestProblems: ["Difficulty in mathematics", "Poor revision"],
+      wakeUpTime: "06:00",
+      sleepTime: "22:30",
+      householdMinutes: 45,
+      preferredBreaksCount: 3,
+      weekendAvailability: "NO" as const,
+      dailyMcqTarget: 45,
+      targetScoreBenchmark: 72,
+      consistentDaysPerWeek: 6,
+      preferredRestDay: "Saturday & Sunday",
+      missSessionCause: "Evening fatigue",
+      priorityFocus: "REVISION" as const,
+      wantsWeeklyMockTests: false,
+      customResources: [{ title: "Personal Polity Notebook", verificationStatus: "STUDENT_ADDED_UNVERIFIED" as const }],
+    },
+  };
+
+  const { plan, sessions } = generateStudyPlanForGoal(db, userId, customGoal);
+  const report = plan.architectReport!;
+
+  // 1. Custom resources, bottlenecks, rest day & daily MCQ target flow into Plan distinctions & sessions
+  assert.ok(
+    report.distinctions.studentReported.some((line) => line.includes("Personal Polity Notebook") && line.includes("Unverified")),
+    "Custom student resources appear clearly marked Unverified in report"
+  );
+  assert.ok(
+    report.distinctions.studentReported.some((line) => line.includes("Difficulty in mathematics") && line.includes("Evening fatigue")),
+    "Bottlenecks and missSessionCause surface directly in plan distinctions"
+  );
+  assert.ok(
+    sessions.some((s) => s.title.includes("45 MCQ") || s.title.includes("PYQ Archive")),
+    "Daily MCQ target (45) and PYQ catch-up reflect in generated practice blocks"
+  );
+  assert.equal(
+    sessions.some((s) => s.sessionType === "MOCK"),
+    false,
+    "wantsWeeklyMockTests: false respects user preference and skips Sunday mock"
+  );
+  // 2. Weekend unavailability ("NO") skips Sat/Sun sessions
+  const weekendSession = sessions.find((s) => {
+    const dow = new Date(`${s.date}T00:00:00.000Z`).getUTCDay();
+    return dow === 0 || dow === 6;
+  });
+  assert.equal(weekendSession, undefined, "weekendAvailability: NO skips Saturday & Sunday");
+
+  // 3. Daily performance tracker analytics integrates targetMcqs, targetScorePct & consistentDaysPerWeek
+  const analytics = computeStudentAnalytics(db, userId);
+  assert.ok(analytics.dailySummary.targetMcqs >= 30);
+  assert.ok(analytics.dailySummary.targetScorePct >= 50);
+  assert.ok(analytics.dailySummary.targetConsistencyDays >= 1);
+});
+
+test("25. Student Command Centre: Single Source of Truth, 5 Login Answers, 11-Field Tasks, Mastery Stages & New Routes", () => {
+  const db = createSeedData();
+  const userId = "usr_student_demo";
+
+  // Reading a lesson ("LEARNING_COMPLETED") must NOT equate to Mastered / Completed
+  assert.equal(isTopicCompletedOrMastered("LEARNING_COMPLETED"), false);
+  assert.equal(isTopicCompletedOrMastered("PRACTICE_COMPLETED"), true);
+  assert.equal(isTopicCompletedOrMastered("REVISED"), true);
+  assert.equal(isTopicCompletedOrMastered("MASTERED"), true);
+
+  // Add a live mistake entry & compute Command Centre single source of truth
+  db.mistakeLogs = [
+    {
+      id: "err_demo_1",
+      userId,
+      subjectId: "sub_pol",
+      questionText: "Money Bill Article?",
+      wrongAnswer: "Art. 112",
+      correctAnswer: "Art. 110",
+      reason: "Confused Annual Financial Statement with Money Bill",
+      resolved: false,
+      createdAt: new Date().toISOString(),
+    },
+  ];
+
+  const cc = getStudentCommandCentre(db, userId);
+  assert.ok(cc.fiveQuestions.targetExamLabel.length > 0);
+  assert.ok(cc.fiveQuestions.dailyMcqTarget >= 15);
+  assert.ok(cc.planOverview.totalTopics >= 5);
+  assert.ok(cc.planOverview.subjectAllocations.length >= 1);
+  assert.ok(cc.planOverview.chapterDeadlines.length >= 1);
+  assert.ok(cc.examGuideMatrix.length >= 4);
+  assert.equal(cc.performanceDeepDive.unresolvedMistakesCount, 1);
+  assert.ok(
+    cc.guidanceActions.some((g) => g.trigger === "Repeated mistakes" && g.href === "/mistakes"),
+    "Unresolved mistake triggers automatic Mistake Notebook guidance"
+  );
+
+  // Verify today's tasks carry all 11 actionable fields
+  if (cc.todayTasks.length > 0) {
+    const t = cc.todayTasks[0];
+    assert.ok(t.subjectName.length > 0 && t.chapterName.length > 0 && t.topicTitle.length > 0);
+    assert.ok(t.learningObjective.length > 0 && t.checklistSteps.length >= 2);
+    assert.ok(t.practiceTargetMcqs >= 5 && t.completionCriteria.length > 0);
+  }
+
+  // Verify new command centre route entitlements cleanly preserve FREE vs PRO scope
+  const freeUser = { role: "student" as const, planCode: "FREE" as const };
+  assert.equal(isRouteAllowedForPlan(freeUser, "/today"), true);
+  assert.equal(isRouteAllowedForPlan(freeUser, "/learning"), true);
+  assert.equal(isRouteAllowedForPlan(freeUser, "/mistakes"), true);
+  assert.equal(isRouteAllowedForPlan(freeUser, "/mock-tests"), true);
+  assert.equal(isRouteAllowedForPlan(freeUser, "/my-notes"), true);
+  assert.equal(isRouteAllowedForPlan(freeUser, "/settings/study"), true);
+  assert.equal(isRouteAllowedForPlan(freeUser, "/ai-coach"), false);
+  assert.equal(isRouteAllowedForPlan({ role: "student", planCode: "AI_COACH" }, "/ai-coach"), true);
+});
+
+test("26. Goal filter analysis calculates system-recommended hours independently and generates 4 selectable plans", () => {
+  const db = createSeedData();
+  const student = db.users.find((u) => u.role === "student")!;
+  const goal = db.userGoals.find((g) => g.userId === student.id && g.isActive)!;
+
+  // User guesses only 2h/day despite large syllabus & 80%+ goal -> analyzer must recommend independently > 2h
+  const lowGuessScore80Goal = {
+    ...goal,
+    dailyHours: 2,
+    durationMonths: 6,
+    goalFilter: "SCORE_80_PLUS" as const,
+    targetAccuracyPct: 82,
+    workSituation: "FULL_TIME_PREP" as const,
+  };
+
+  const score80Analysis = analyzeGoalRequirements(db, student.id, lowGuessScore80Goal);
+  assert.ok(
+    score80Analysis.systemRecommendedDailyHours >= 4.5,
+    `System recommended hours (${score80Analysis.systemRecommendedDailyHours}) should reflect workload instead of user's 2h guess`
+  );
+  assert.ok(
+    score80Analysis.systemRecommendedDailyHours <= score80Analysis.maxSafeFreeHoursPerDay,
+    "Recommended hours must never exceed awake conflict-free ceiling"
+  );
+  assert.equal(score80Analysis.targetAccuracyPct, 82);
+  assert.ok(score80Analysis.analysisReasons.length >= 3);
+
+  const fastTrackAnalysis = analyzeGoalRequirements(db, student.id, {
+    ...lowGuessScore80Goal,
+    goalFilter: "FAST_TRACK_REVISION" as const,
+    targetAccuracyPct: 75,
+  });
+  assert.notEqual(
+    score80Analysis.estimatedRequiredTotalHours,
+    fastTrackAnalysis.estimatedRequiredTotalHours,
+    "Different goal filters must yield distinct workload estimates"
+  );
+
+  // Recommend 5 curated selectable plans (4–5 options)
+  const { planOptions } = recommendPlanOptionsForGoal(db, student.id, lowGuessScore80Goal);
+  assert.equal(planOptions.length, 5, "Must return 5 distinct curated study plan options");
+
+  const optionKeys = new Set(planOptions.map((o) => o.optionKey));
+  assert.equal(optionKeys.size, 5, "All 5 plan option keys must be unique");
+
+  for (const opt of planOptions) {
+    assert.ok(opt.recommendedDailyHours >= 2.5);
+    assert.ok(opt.recommendedDurationMonths >= 2);
+    assert.ok(opt.dailyMcqTarget >= 25);
+    assert.ok(opt.sessionsCount > 0);
+    assert.ok(opt.plan.architectReport && opt.plan.architectReport.plan5DailyTemplate.length >= 3);
+    assert.equal(
+      opt.allocationSplit.learnPct + opt.allocationSplit.revisePct + opt.allocationSplit.practicePct,
+      100
+    );
+  }
+
+  // Verify user selecting ACCURACY_MOCK_HEAVY activates and persists planOptionKey & goalFilter
+  const pickedOverride = getOverrideForOption(lowGuessScore80Goal, "ACCURACY_MOCK_HEAVY", score80Analysis);
+  const { plan: activatedPlan } = generateStudyPlanForGoal(
+    db,
+    student.id,
+    {
+      ...lowGuessScore80Goal,
+      goalFilter: "SCORE_80_PLUS",
+      selectedPlanOptionKey: "ACCURACY_MOCK_HEAVY",
+      dailyHours: pickedOverride.dailyHoursOverride ?? score80Analysis.systemRecommendedDailyHours,
+      durationMonths: pickedOverride.durationMonthsOverride ?? score80Analysis.recommendedDurationMonths,
+    },
+    [],
+    pickedOverride
+  );
+  assert.equal(activatedPlan.planOptionKey, "ACCURACY_MOCK_HEAVY");
+  assert.equal(activatedPlan.goalFilter, "SCORE_80_PLUS");
+  assert.equal(
+    activatedPlan.dailyTargetMinutes,
+    Math.round((pickedOverride.dailyHoursOverride ?? score80Analysis.systemRecommendedDailyHours) * 60)
+  );
+});
+
+test("27. Phases 1-4: Automatic plan adjustments, monthly reports & smart deduplicated notifications", () => {
+  const db = createSeedData();
+  const student = db.users.find((u) => u.role === "student")!;
+  const goal = db.userGoals.find((g) => g.userId === student.id && g.isActive)!;
+  goal.targetAccuracyPct = 78;
+
+  // Clear any seeded missed sessions first via recovery, then verify accuracy drop triggers AI_COACH remediation
+  const firstProp = evaluateAutomaticPlanAdjustments(db, student.id);
+  if (firstProp) {
+    assert.equal(firstProp.kind, "RECOVERY");
+    resolvePlanProposal(db, student.id, firstProp.id, "APPROVED");
+  }
+
+  // Trigger automatic adjustment proposal from low mock subject accuracy
+  const proposal = evaluateAutomaticPlanAdjustments(db, student.id, {
+    latestAccuracy: 52,
+    subjectBreakdown: [
+      { subjectId: "sub_pol", subjectName: "Indian Polity", accuracy: 48, total: 10 },
+      { subjectId: "sub_hist", subjectName: "History", accuracy: 82, total: 10 },
+    ],
+  });
+  assert.ok(proposal, "Low accuracy below targetAccuracyPct must create remediation proposal");
+  assert.equal(proposal.kind, "AI_SUGGESTION");
+  assert.ok(proposal.proposedChanges.length >= 1);
+
+  const beforeLogs = (db.planAdjustmentLogs || []).length;
+  const resolved = resolvePlanProposal(db, student.id, proposal.id, "APPROVED");
+  assert.ok(resolved && resolved.appliedCount >= 1);
+  assert.equal((db.planAdjustmentLogs || []).length, beforeLogs + 1);
+
+  // Verify 30-day monthly report calculation in analytics
+  const analytics = computeStudentAnalytics(db, student.id);
+  assert.ok(analytics.monthlyReport);
+  assert.equal(analytics.monthlyReport.weeklyBreakdown.length, 4);
+  assert.ok(analytics.monthlyReport.summaryNote.includes("30 days"));
+  assert.ok(analytics.monthlyReport.plannedHours > 0);
+
+  // Verify smart contextual notifications sync idempotently without duplicating daily entries
+  const firstSync = syncSmartNotificationsForUser(db, student.id);
+  const countAfterFirst = firstSync.length;
+  const secondSync = syncSmartNotificationsForUser(db, student.id);
+  assert.equal(secondSync.length, countAfterFirst, "Smart notifications must deduplicate per day");
+});
+
+test("28. 24h daily routine, overlap validation, 9-part estimate, 4-tier feasibility & adaptive rescheduling", () => {
+  const db = createSeedData();
+  const student = db.users.find((u) => u.role === "student")!;
+  const goal = db.userGoals.find((g) => g.userId === student.id && g.isActive)!;
+
+  // Build 24h daily activities: Sleep, Fresh/Bath, Breakfast, Work, Lunch, Gym, Cooking, Dinner
+  const { availability, commitments } = buildDefault24hRoutineForUser(student.id, "FULL_TIME_JOB", goal);
+  const monCalc = computeFreeStudyWindowsFrom24h("mon", commitments, 6);
+  assert.ok(monCalc.blockedMinutes >= 12 * 60, "Full-time routine should block >= 12h/day cleanly");
+  assert.ok(monCalc.freeSlots.length >= 2, "Must auto-extract conflict-free study windows around daily routine");
+
+  // Detect overlapping commitment conflicts strictly
+  const overlapErr = validateAvailabilityConflicts({
+    commitments: [
+      ...commitments,
+      {
+        id: "cmt_overlap",
+        userId: student.id,
+        title: "Overlapping Evening Errand",
+        category: "OTHER",
+        days: ["mon"],
+        startHm: "18:15",
+        endHm: "19:00",
+        isRecurring: true,
+        createdAt: new Date().toISOString(),
+      },
+    ],
+  });
+  assert.ok(overlapErr && overlapErr.includes("MON"), "Overlapping activity on Monday must return conflict message");
+
+  // Deterministic 9-part estimation & 4-tier feasibility check
+  const mappedTopics = getMappedTopicsForGoal(db, goal);
+  const breakdown = estimatePreparationBreakdown(db, student.id, goal, mappedTopics);
+  assert.ok(breakdown.conceptLearningHours > 0);
+  assert.ok(breakdown.chapterCompletionHours > 0);
+  assert.ok(breakdown.practiceQuestionsHours > 0);
+  assert.ok(breakdown.previousYearQuestionsHours > 0);
+  assert.ok(breakdown.revisionHours > 0);
+  assert.ok(breakdown.mockTestsHours > 0);
+  assert.ok(breakdown.mockTestAnalysisHours > 0);
+  assert.ok(breakdown.weakTopicImprovementHours > 0);
+  assert.ok(breakdown.bufferHours > 0);
+
+  const shortGoal = { ...goal, durationMonths: 1, dailyHours: 2, targetExamDate: undefined };
+  const deficitReport = calculateFeasibilityReport(db, student.id, shortGoal, availability, breakdown, mappedTopics);
+  assert.equal(deficitReport.status, "NOT_CURRENTLY_FEASIBLE");
+  assert.ok(deficitReport.timeDeficitHours > 0 && deficitReport.additionalHoursNeededPerWeek > 0);
+  assert.ok(deficitReport.alternativeStrategies.length >= 2);
+
+  // Adaptive availability recalculation preserves completed sessions and updates plannedTimeSlots
+  db.studentAvailabilities = [availability];
+  db.studentCommitments = commitments;
+  const completedCountBefore = db.studySessions.filter(
+    (s) => s.userId === student.id && s.status === "COMPLETED"
+  ).length;
+  const recalc = adaptPlanOnAvailabilityChange(db, student.id);
+  assert.ok(recalc && recalc.sessionsCount > 0);
+  const completedCountAfter = db.studySessions.filter(
+    (s) => s.userId === student.id && s.status === "COMPLETED"
+  ).length;
+  assert.equal(completedCountAfter, completedCountBefore, "Completed sessions must never be deleted on recalculation");
+
+  const nextStudy = db.studySessions.find(
+    (s) => s.userId === student.id && s.status === "PENDING" && s.sessionType === "STUDY" && s.topicId
+  );
+  if (nextStudy?.topicId) {
+    const promoted = adaptPlanOnEarlyCompletion(db, student.id, nextStudy.topicId);
+    assert.ok(promoted >= 1, "Finishing a topic early promotes next priority topic into freed slot");
+  }
+});
+
+test("29. Five routine templates, all 22 activity categories, unallocatedUsagePct guard & 5-plan schedule splits", () => {
+  const db = createSeedData();
+  const student = db.users.find((u) => u.role === "student")!;
+  const goal = db.userGoals.find((g) => g.userId === student.id && g.isActive)!;
+
+  // 1. All 22 predefined activity categories must validate cleanly in ROUTINE_CATEGORY_META + Zod
+  const categories = ROUTINE_CATEGORY_META.map((m) => m.category);
+  assert.equal(categories.length, 22, "Routine builder must define all 22 predefined activity categories");
+  for (const cat of categories) {
+    const parsed = commitmentSchema.safeParse({
+      title: `Routine Item ${cat}`,
+      category: cat,
+      days: ["mon"],
+      startHm: "07:00",
+      endHm: "07:30",
+      flexibility: "FIXED",
+      recurrence: "DAILY",
+      customCategory: cat === "OTHER" ? "Custom Meditation" : undefined,
+      description: "Routine validation check",
+    });
+    assert.equal(parsed.success, true, `Category ${cat} must pass commitmentSchema`);
+  }
+
+  // 2. All 5 Ready-Made Routine Templates must instantiate conflict-free weekly routines
+  assert.equal(ROUTINE_TEMPLATES.length, 5);
+  for (const tpl of ROUTINE_TEMPLATES) {
+    const instantiated = instantiateTemplateRoutineForUser(student.id, tpl.id);
+    assert.equal(instantiated.availability.selectedTemplateId, tpl.id);
+    assert.ok(instantiated.commitments.length >= 6, `Template ${tpl.id} must define full daily activities`);
+    const err = validateAvailabilityConflicts({ commitments: instantiated.commitments });
+    assert.equal(err, null, `Template ${tpl.id} commitments must never overlap: ${err}`);
+
+    // Verify unallocatedUsagePct guard separates confirmed STUDY_LEARNING from raw unassigned time
+    const zeroUnalloc = computeFreeStudyWindowsFrom24h("mon", instantiated.commitments, tpl.maxDailyHours, 0);
+    const fullUnalloc = computeFreeStudyWindowsFrom24h("mon", instantiated.commitments, tpl.maxDailyHours, 100);
+    assert.ok(
+      zeroUnalloc.confirmedStudyMinutes > 0,
+      `Template ${tpl.id} must explicitly schedule confirmed study blocks`
+    );
+    assert.ok(
+      fullUnalloc.cappedStudyMinutes >= zeroUnalloc.confirmedStudyMinutes || zeroUnalloc.cappedStudyMinutes > 0,
+      `Template ${tpl.id} must honor unallocatedUsagePct guard cleanly`
+    );
+    assert.ok(
+      zeroUnalloc.fixedMinutes + zeroUnalloc.flexibleMinutes + zeroUnalloc.confirmedStudyMinutes > 0
+    );
+  }
+
+  // 3. Apply WORKING_PRO template and verify Plan Options include AM/Afternoon/Evening, est date, advantages & trade-offs
+  const workingInst = instantiateTemplateRoutineForUser(student.id, "WORKING_PRO");
+  db.studentAvailabilities = [workingInst.availability];
+  db.studentCommitments = workingInst.commitments;
+
+  const reco = recommendPlanOptionsForGoal(db, student.id, {
+    ...goal,
+    goalFilter: "BALANCED_EXAM_READY",
+  });
+  assert.equal(reco.planOptions.length, 5);
+  for (const opt of reco.planOptions) {
+    assert.ok(opt.estimatedCompletionDate && /^\d{4}-\d{2}-\d{2}$/.test(opt.estimatedCompletionDate));
+    assert.ok(opt.feasibilityStatus);
+    assert.ok(Array.isArray(opt.advantages) && opt.advantages.length > 0);
+    assert.ok(Array.isArray(opt.tradeOffs) && opt.tradeOffs.length > 0);
+    assert.ok(
+      (opt.morningHoursPerWeek ?? 0) +
+        (opt.afternoonHoursPerWeek ?? 0) +
+        (opt.eveningHoursPerWeek ?? 0) >
+        0,
+      "Each recommended plan must surface AM/Afternoon/Evening weekly distribution"
+    );
+  }
+
+  // 4. Command Centre must surface selectedRoutineLabel, todayAvailableHours & nextAvailableSlot
+  const cc = getStudentCommandCentre(db, student.id);
+  assert.ok(cc.availabilityOverview.selectedRoutineLabel.includes("Working Professional"));
+  assert.ok(cc.availabilityOverview.todayAvailableHours >= 0);
+  assert.ok(cc.availabilityOverview.nextAvailableSlot.length > 0);
+});
+
+test("30. Phase 1 Routine Builder: MongoDB Mongoose models, round-trip mapping, midnight overlaps & zero-duration guard", async () => {
+  const userId = "usr_routine_mongo_test";
+  const inst = instantiateTemplateRoutineForUser(userId, "EARLY_BIRD");
+
+  // 1. Validate StudentRoutineModel with Mongoose schema
+  const routineDocPayload = buildStudentRoutineDocPayload(inst.availability);
+  const routineModel = new StudentRoutineModel(routineDocPayload);
+  await routineModel.validate();
+
+  // 2. Validate RoutineActivityModel + lossless round-trip mapping
+  for (const act of inst.commitments) {
+    const actPayload = buildRoutineActivityDocPayload(userId, act);
+    const actModel = new RoutineActivityModel(actPayload);
+    await actModel.validate();
+
+    const restored = mapActivityDocToCommitment(actPayload);
+    assert.equal(restored.id, act.id);
+    assert.equal(restored.title, act.title);
+    assert.equal(restored.category, act.category);
+    assert.equal(restored.startHm, act.startHm);
+    assert.equal(restored.endHm, act.endHm);
+    assert.equal(restored.flexibility, act.flexibility);
+    assert.deepEqual(restored.days, act.days);
+  }
+
+  // 3. Validate all 5 templates match RoutineTemplateModel schema cleanly
+  for (const tpl of ROUTINE_TEMPLATES) {
+    const tplModel = new RoutineTemplateModel({
+      templateKey: tpl.id,
+      name: tpl.name,
+      badge: tpl.badge,
+      tagline: tpl.tagline,
+      studyHoursPerDay: tpl.studyHoursPerDay,
+      weeklyStudyHours: tpl.weeklyStudyHours,
+      availableSlotsSummary: tpl.availableSlotsSummary,
+      restDaysLabel: tpl.restDaysLabel,
+      learningRevisionDistribution: tpl.learningRevisionDistribution,
+      preferredSessionMinutes: tpl.preferredSessionMinutes,
+      breakMinutes: tpl.breakMinutes,
+      maxDailyHours: tpl.maxDailyHours,
+      unallocatedUsagePct: tpl.unallocatedUsagePct,
+    });
+    await tplModel.validate();
+  }
+
+  // 4. Reject identical start/end time & detect overlaps across midnight boundaries
+  const equalErr = validateAvailabilityConflicts({
+    commitments: [
+      {
+        id: "c_eq",
+        userId,
+        title: "Zero Duration Block",
+        category: "OTHER",
+        days: ["mon"],
+        startHm: "09:00",
+        endHm: "09:00",
+        flexibility: "FIXED",
+        isRecurring: true,
+        createdAt: new Date().toISOString(),
+      },
+    ],
+  });
+  assert.ok(equalErr && equalErr.includes("cannot be the same"));
+
+  const midnightConflict = validateAvailabilityConflicts({
+    commitments: [
+      {
+        id: "c_sleep",
+        userId,
+        title: "Overnight Sleep",
+        category: "SLEEP",
+        days: ["mon"],
+        startHm: "23:00",
+        endHm: "06:00",
+        flexibility: "FIXED",
+        isRecurring: true,
+        createdAt: new Date().toISOString(),
+      },
+      {
+        id: "c_early_conflict",
+        userId,
+        title: "Too Early Jog",
+        category: "EXERCISE",
+        days: ["mon"],
+        startHm: "05:30",
+        endHm: "06:30",
+        flexibility: "FLEXIBLE",
+        isRecurring: true,
+        createdAt: new Date().toISOString(),
+      },
+    ],
+  });
+  assert.ok(
+    midnightConflict && midnightConflict.includes("Overnight Sleep"),
+    "Morning activity at 05:30 must conflict with overnight sleep ending at 06:00"
+  );
+
+  const adjacentMidnightOk = validateAvailabilityConflicts({
+    commitments: [
+      {
+        id: "c_sleep_ok",
+        userId,
+        title: "Overnight Sleep",
+        category: "SLEEP",
+        days: ["mon"],
+        startHm: "23:00",
+        endHm: "06:00",
+        flexibility: "FIXED",
+        isRecurring: true,
+        createdAt: new Date().toISOString(),
+      },
+      {
+        id: "c_wake_ok",
+        userId,
+        title: "Morning Walk",
+        category: "EXERCISE",
+        days: ["mon"],
+        startHm: "06:00",
+        endHm: "06:45",
+        flexibility: "FLEXIBLE",
+        isRecurring: true,
+        createdAt: new Date().toISOString(),
+      },
+    ],
+  });
+  assert.equal(adjacentMidnightOk, null, "Activity starting exactly at 06:00 after sleep must be valid");
+});
+
+test("31. Security & robustness guards: safe JSON parsing, Mongo config detection & entitlement consistency", async () => {
+  const validReq = new Request("http://localhost/api/test", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ hello: "world", count: 3 }),
+  });
+  const parsedValid = await parseJsonBody<{ hello: string; count: number }>(validReq);
+  assert.deepEqual(parsedValid, { hello: "world", count: 3 });
+
+  const invalidReq = new Request("http://localhost/api/test", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{ malformed json",
+  });
+  const parsedInvalid = await parseJsonBody(invalidReq);
+  assert.equal(parsedInvalid, null, "Malformed JSON must return null cleanly without throwing");
+
+  const emptyReq = new Request("http://localhost/api/test", {
+    method: "POST",
+    body: "",
+  });
+  assert.equal(await parseJsonBody(emptyReq), null);
+
+  const prevUri = process.env.MONGODB_URI;
+  delete process.env.MONGODB_URI;
+  assert.equal(isMongoConfigured(), false);
+  process.env.MONGODB_URI = "mongodb+srv://demo.example.mongodb.net/mpsc";
+  assert.equal(isMongoConfigured(), true);
+  if (prevUri !== undefined) process.env.MONGODB_URI = prevUri;
+  else delete process.env.MONGODB_URI;
+
+  const db = createSeedData();
+  const freeUser = db.users.find((u) => u.planCode === "FREE")!;
+  const starterUser = db.users.find((u) => u.planCode === "STARTER")!;
+  assert.equal(hasPlanFeature(freeUser, "ADAPTIVE_RECOVERY"), false);
+  assert.equal(hasPlanFeature(starterUser, "ADAPTIVE_RECOVERY"), true);
+});

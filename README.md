@@ -1,36 +1,25 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# MPSC MASTER
 
-## Getting Started
+**Bilingual (English & Marathi) MPSC Group B & Group C Examination Preparation Platform (Next.js App Router + TypeScript + Tailwind CSS + Mongoose/MongoDB + PWA)**
 
-First, run the development server:
+## Documentation (Zero to Last)
+- [00. Master Plan & Technical Architecture](./docs/00-MASTER-PLAN-AND-ARCHITECTURE.md)
+- [01. Modules Specification (Part 1: Modules 1–12)](./docs/01-MODULES-SPECIFICATION-PART1.md)
+- [02. Modules Specification (Part 2: Modules 13–25)](./docs/02-MODULES-SPECIFICATION-PART2.md)
+- [03. Database Schema & REST API Contract](./docs/03-DATABASE-AND-API-CONTRACT.md)
+- [04. QA, Deployment & Acceptance Checklist](./docs/04-QA-DEPLOYMENT-AND-CHECKLIST.md)
 
+## Quick Start
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
+Open `http://localhost:3000`.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### Pre-Seeded Demo Accounts
+- **Student (AI Premium):** `student@mpscmaster.in` / `Student@123`
+- **Super Admin:** `admin@mpscmaster.in` / `Admin@123`
+- **Content Editor:** `editor@mpscmaster.in` / `Editor@123`
+- **AI Reviewer:** `reviewer@mpscmaster.in` / `Reviewer@123`
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Local development runs out-of-the-box with persistent file storage (`.data/mpsc-master.json`), dev OTP preview, grounded syllabus AI assistant, and Razorpay sandbox signature verification. Configure `.env.local` (see `.env.example`) for MongoDB Atlas, email provider, live Gemini/AI API, and Razorpay production keys.

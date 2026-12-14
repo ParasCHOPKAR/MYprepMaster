@@ -1,0 +1,353 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  ArrowRight,
+  BookOpen,
+  CheckCircle2,
+  Clock,
+  Layers,
+  ListChecks,
+  PlayCircle,
+  RotateCcw,
+  Target,
+} from "lucide-react";
+import { StudentShell } from "@/components/layout/StudentShell";
+import { Badge } from "@/components/ui/Badge";
+import { launchGlobalStudyTimer } from "@/lib/utils/timer";
+import type { StudentCommandCentrePayload, TodayTaskItem } from "@/services/command-centre.service";
+
+const STATUS_BADGE: Record<
+  TodayTaskItem["status"],
+  { label: string; tone: "green" | "blue" | "amber" | "slate" }
+> = {
+  NOT_STARTED: { label: "Not Started", tone: "slate" },
+  IN_PROGRESS: { label: "Studying Now", tone: "blue" },
+  LEARNING_COMPLETED: { label: "Reading Done", tone: "amber" },
+  PRACTICE_COMPLETED: { label: "Practice Done", tone: "green" },
+  MASTERED: { label: "Mastered", tone: "green" },
+};
+
+const SESSION_TYPE_LABEL: Record<TodayTaskItem["sessionType"], string> = {
+  STUDY: "Concept Study",
+  REVISION: "Revision",
+  PRACTICE: "MCQ Practice",
+  MOCK: "Mock Test",
+};
+
+export default function TodayStudyPage() {
+  const [data, setData] = useState<StudentCommandCentrePayload | null>(null);
+  const [busyId, setBusyId] = useState<string>("");
+  const [message, setMessage] = useState<string>("");
+
+  async function loadToday() {
+    const res = await fetch("/api/today", { cache: "no-store" });
+    if (res.ok) {
+      const json = await res.json();
+      setData(json.commandCentre);
+    }
+  }
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/today", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (active && json?.commandCentre) setData(json.commandCentre);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function runTaskAction(
+    action: "start-task" | "complete-learning" | "complete-practice" | "mark-mastered",
+    task: TodayTaskItem
+  ) {
+    if (action === "start-task") {
+      launchGlobalStudyTimer({
+        title: task.topicTitle,
+        chapterLabel: task.chapterName,
+      });
+    }
+    setBusyId(task.sessionId);
+    setMessage("");
+    const res = await fetch("/api/today", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action,
+        sessionId: task.sessionId,
+        topicId: task.topicId,
+        addMinutes: action === "start-task" ? 10 : 20,
+        mcqsAttempted:
+          action === "complete-practice" || action === "mark-mastered"
+            ? task.practiceTargetMcqs
+            : 0,
+        correctAnswers:
+          action === "complete-practice" || action === "mark-mastered"
+            ? Math.round(task.practiceTargetMcqs * 0.8)
+            : 0,
+        understandingRating: action === "mark-mastered" ? 5 : 4,
+      }),
+    });
+    setBusyId("");
+    if (res.ok) {
+      const json = await res.json();
+      setData(json.commandCentre);
+      setMessage(
+        action === "complete-learning"
+          ? `Lesson completed for "${task.topicTitle}". Next step: solve ${task.practiceTargetMcqs} MCQs to complete practice criteria!`
+          : action === "complete-practice"
+          ? `Practice completed & spaced revision queued for "${task.topicTitle}"!`
+          : action === "mark-mastered"
+          ? `Marked "${task.topicTitle}" as Mastered across Today, Syllabus Explorer, and My Plan!`
+          : `Started "${task.topicTitle}".`
+      );
+    } else {
+      loadToday();
+    }
+  }
+
+  const fq = data?.fiveQuestions;
+  const tasks = data?.todayTasks ?? [];
+
+  return (
+    <StudentShell>
+      <div className="space-y-6">
+        {/* Hero */}
+        <div className="bg-gradient-to-r from-[#5a081c] via-[#7a0d27] to-[#490616] text-white rounded-2xl p-6 shadow-md flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-[#e5b339] text-[#2b1016] text-[10px] font-extrabold uppercase tracking-wider">
+              Today&apos;s Study • {tasks.length} Task{tasks.length === 1 ? "" : "s"}
+            </div>
+            <h1 className="text-2xl font-extrabold">
+              Your Study Tasks for Today ({fq?.tasksCompletedCount ?? 0}/{fq?.tasksTotalCount ?? 0} Done)
+            </h1>
+            <p className="text-xs text-[#f6dce2]">
+              Simple 4-step flow for every topic: 1. Read Lesson → 2. Mark Reading Done → 3. Solve MCQs → 4. Mark Mastered.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="/calendar"
+              className="px-4 py-2 rounded-xl bg-[#e5b339] hover:bg-[#d49a24] text-[#2b1016] text-xs font-extrabold flex items-center gap-1.5"
+            >
+              <Clock className="w-4 h-4" /> Start Study Timer
+            </Link>
+            <Link
+              href="/my-plan"
+              className="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold"
+            >
+              Full Study Plan →
+            </Link>
+          </div>
+        </div>
+
+        {message && (
+          <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 font-semibold">
+            {message}
+          </div>
+        )}
+
+        {/* Guidance Alerts */}
+        {data && data.guidanceActions.length > 0 && (
+          <div className="grid md:grid-cols-2 gap-3">
+            {data.guidanceActions.slice(0, 2).map((ga) => (
+              <div
+                key={ga.id}
+                className="bg-white rounded-2xl border border-[#eadcdf] p-4 shadow-sm flex items-center justify-between gap-3"
+              >
+                <div className="space-y-1">
+                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#7a0d27]">
+                    Automatic Guidance • {ga.trigger}
+                  </div>
+                  <div className="text-xs font-bold text-[#1f1216]">{ga.title}</div>
+                  <div className="text-[11px] text-[#6e5a60]">{ga.description}</div>
+                </div>
+                <Link
+                  href={ga.href}
+                  className="px-3 py-1.5 rounded-lg bg-[#fdf2f4] border border-[#e7c5ce] text-[#7a0d27] text-xs font-bold shrink-0 hover:bg-[#7a0d27] hover:text-white transition"
+                >
+                  {ga.actionLabel} →
+                </Link>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Actionable Daily Tasks List */}
+        {tasks.length === 0 ? (
+          <div className="bg-white rounded-2xl border border-[#eadcdf] p-8 text-center space-y-3">
+            <ListChecks className="w-8 h-8 text-[#7a0d27] mx-auto" />
+            <h2 className="text-base font-bold text-[#1f1216]">No tasks scheduled for today yet</h2>
+            <p className="text-xs text-[#6e5a60]">
+              Generate or regenerate your AI Study Architect schedule to populate today&apos;s step-by-step tasks.
+            </p>
+            <Link
+              href="/onboarding"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#7a0d27] text-white text-xs font-bold"
+            >
+              Configure Study Plan <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+        ) : (
+          <div className="space-y-5">
+            {tasks.map((task, idx) => {
+              const badge = STATUS_BADGE[task.status];
+              const isBusy = busyId === task.sessionId;
+              return (
+                <div
+                  key={task.sessionId}
+                  className="bg-white rounded-2xl border border-[#eadcdf] p-6 shadow-sm space-y-4"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#f3e8eb] pb-3">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-extrabold text-[#7a0d27] uppercase">
+                          Task {idx + 1} – {task.subjectName}
+                        </span>
+                        <Badge tone={badge.tone}>{badge.label}</Badge>
+                        <span className="text-[11px] font-semibold text-[#6e5a60]">
+                          {task.timeSlotLabel}
+                        </span>
+                      </div>
+                      <h2 className="text-lg font-extrabold text-[#1f1216]">{task.topicTitle}</h2>
+                      <div className="text-xs text-[#6e5a60]">
+                        {task.chapterName} &bull; {SESSION_TYPE_LABEL[task.sessionType] ?? task.sessionType}
+                      </div>
+                    </div>
+
+                    <div className="text-right text-xs">
+                      <div className="font-bold text-[#1f1216]">
+                        Planned: {task.plannedMinutes} min
+                      </div>
+                      <div className="text-[#6e5a60]">Completed: {task.completedMinutes} min</div>
+                    </div>
+                  </div>
+
+                  {/* Checklist ("What you need to do") */}
+                  <div className="grid lg:grid-cols-12 gap-4">
+                    <div className="lg:col-span-6 p-4 rounded-xl bg-[#faf6f2] border border-[#eadcdf] space-y-2">
+                      <div className="text-xs font-extrabold text-[#7a0d27] flex items-center gap-1.5">
+                        <ListChecks className="w-4 h-4" /> What you need to do
+                      </div>
+                      <ul className="space-y-1.5 text-xs text-[#3b2329] list-disc pl-4">
+                        {task.checklistSteps.map((stepTxt) => (
+                          <li key={stepTxt}>{stepTxt}</li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    {/* Structured 11-Field Specification Table */}
+                    <div className="lg:col-span-6 grid sm:grid-cols-2 gap-2 text-xs">
+                      <div className="p-2.5 rounded-lg border border-[#eadcdf]">
+                        <div className="text-[10px] font-bold text-[#6e5a60] uppercase">
+                          Learning Objective
+                        </div>
+                        <div className="text-[#1f1216] font-medium mt-0.5">
+                          {task.learningObjective}
+                        </div>
+                      </div>
+                      <div className="p-2.5 rounded-lg border border-[#eadcdf]">
+                        <div className="text-[10px] font-bold text-[#6e5a60] uppercase">
+                          Study Material
+                        </div>
+                        <div className="text-[#1f1216] font-medium mt-0.5">
+                          {task.studyMaterial.length > 0
+                            ? task.studyMaterial.join(", ")
+                            : "MyPrepMaster Lesson Notes & Syllabus"}
+                        </div>
+                      </div>
+                      <div className="p-2.5 rounded-lg border border-[#eadcdf]">
+                        <div className="text-[10px] font-bold text-[#6e5a60] uppercase">
+                          Practice Target &amp; Revision
+                        </div>
+                        <div className="text-[#1f1216] font-medium mt-0.5">
+                          {task.practiceTargetMcqs} MCQs &bull; {task.revisionNote}
+                        </div>
+                      </div>
+                      <div className="p-2.5 rounded-lg border border-[#eadcdf]">
+                        <div className="text-[10px] font-bold text-[#6e5a60] uppercase">
+                          Performance &amp; Criteria
+                        </div>
+                        <div className="text-[#1f1216] font-medium mt-0.5">
+                          {task.performanceSummary}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Action Controls */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#f3e8eb]">
+                    <div className="text-[11px] font-semibold text-[#5d4249]">
+                      <Layers className="w-3.5 h-3.5 inline mr-1 text-[#7a0d27]" />
+                      Next Action: <b className="text-[#1f1216]">{task.nextAction}</b>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {task.topicId && (
+                        <Link
+                          href={`/study/${task.topicId}`}
+                          className="px-3 py-1.5 rounded-lg border border-[#e3cfd4] bg-white hover:bg-[#faf6f2] text-xs font-bold text-[#1f1216] flex items-center gap-1"
+                        >
+                          <BookOpen className="w-3.5 h-3.5 text-[#7a0d27]" /> View Lesson Details
+                        </Link>
+                      )}
+                      {task.status === "NOT_STARTED" && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => runTaskAction("start-task", task)}
+                          className="px-3.5 py-1.5 rounded-lg bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-bold flex items-center gap-1"
+                        >
+                          <PlayCircle className="w-3.5 h-3.5" /> Start This Task
+                        </button>
+                      )}
+                      {(task.status === "NOT_STARTED" || task.status === "IN_PROGRESS") && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => runTaskAction("complete-learning", task)}
+                          className="px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold"
+                        >
+                          Mark Learning Completed
+                        </button>
+                      )}
+                      <Link
+                        href={task.topicId ? `/practice?topicId=${task.topicId}` : "/practice"}
+                        className="px-3.5 py-1.5 rounded-xl bg-[#4a0717] hover:bg-[#7a0d27] text-white text-xs font-bold flex items-center gap-1 transition-colors"
+                      >
+                        <Target className="w-3.5 h-3.5" /> Solve {task.practiceTargetMcqs} MCQs
+                      </Link>
+                      {task.status !== "PRACTICE_COMPLETED" && task.status !== "MASTERED" && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => runTaskAction("complete-practice", task)}
+                          className="px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-1"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" /> Complete Practice
+                        </button>
+                      )}
+                      {task.status === "PRACTICE_COMPLETED" && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => runTaskAction("mark-mastered", task)}
+                          className="px-3.5 py-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-bold flex items-center gap-1"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" /> Mark Mastered
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </StudentShell>
+  );
+}

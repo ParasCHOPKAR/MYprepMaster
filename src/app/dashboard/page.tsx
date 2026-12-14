@@ -1,0 +1,834 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  BookOpen,
+  CalendarDays,
+  CheckCircle2,
+  Clock,
+  Flame,
+  Sparkles,
+  Target,
+  TrendingUp,
+  AlertTriangle,
+  ArrowRight,
+} from "lucide-react";
+import { StudentShell } from "@/components/layout/StudentShell";
+import { Badge } from "@/components/ui/Badge";
+import { DashboardFreeChatbotCard } from "@/components/chat/FreeChatbotWidget";
+import { MPSC_ALL_11_SUBJECTS } from "@/lib/content/mpsc-master-subjects";
+import { useAppStore } from "@/stores/app-store";
+import { formatMinutes } from "@/lib/utils/format";
+import { launchGlobalStudyTimer } from "@/lib/utils/timer";
+import { enqueueOfflineAction } from "@/lib/offline/sync";
+import { hasPlanFeature } from "@/lib/permissions/entitlements";
+import type { StudentCommandCentrePayload } from "@/services/command-centre.service";
+import type { EveningCheckin, PlanProposal, StudySession, UserGoal } from "@/types/domain";
+
+interface AnalyticsData {
+  syllabus: {
+    totalTopics: number;
+    completedTopics: number;
+    inProgressTopics: number;
+    pendingTopics: number;
+    coveragePct: number;
+    subjectProgress: Array<{
+      subjectId: string;
+      nameEn: string;
+      nameMr: string;
+      color: string;
+      totalTopics: number;
+      completedTopics: number;
+      progressPct: number;
+    }>;
+  };
+  study: {
+    totalStudyHours: number;
+    weeklyStudyHours: number;
+    wmpd: number;
+    streakDays: number;
+    weeklyHoursChart: Array<{ date: string; label: string; hours: number }>;
+  };
+  tests: {
+    totalTests: number;
+    averageAccuracy: number;
+    averageScorePct: number;
+    scoreTrend: Array<{ attemptId: string; label: string; score: number; maxScore: number; accuracy: number }>;
+  };
+  revisions: {
+    dueTodayCount: number;
+    overdueCount: number;
+    consistencyPct: number;
+  };
+  weakTopics: Array<{ topicId: string; titleEn: string; subjectName: string; reason: string }>;
+  readiness: {
+    score: number;
+    formulaVersion: string;
+    formula: string;
+    evidenceVolume: number;
+    isLowSample: boolean;
+    uncertaintyNote: string;
+    disclaimer: string;
+  };
+}
+
+export default function DashboardPage() {
+  const { user, lang } = useAppStore();
+  const canTimer = user ? hasPlanFeature(user, "STUDY_TIMER") : false;
+  const canRecovery = user ? hasPlanFeature(user, "ADAPTIVE_RECOVERY") : false;
+  const canRevision = user ? hasPlanFeature(user, "SPACED_REVISION") : false;
+  const canAiCoach = user ? hasPlanFeature(user, "AI_COACH") : false;
+  const canProAnalytics = user ? hasPlanFeature(user, "ADVANCED_ANALYTICS") : false;
+  const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
+  const [commandCentre, setCommandCentre] = useState<StudentCommandCentrePayload | null>(null);
+  const [goal, setGoal] = useState<UserGoal | null>(null);
+  const [todaySessions, setTodaySessions] = useState<StudySession[]>([]);
+  const [missedCount, setMissedCount] = useState(0);
+  const [pendingProposals, setPendingProposals] = useState<PlanProposal[]>([]);
+  const [todayCheckin, setTodayCheckin] = useState<EveningCheckin | null>(null);
+  const [energyLevel, setEnergyLevel] = useState<1 | 2 | 3 | 4 | 5>(4);
+  const [blocker, setBlocker] = useState("");
+  const [coachTips, setCoachTips] = useState<string[]>([]);
+  const [actionMsg, setActionMsg] = useState("");
+
+  async function loadDashboard() {
+    const [progRes, planRes, goalRes] = await Promise.all([
+      fetch("/api/progress", { cache: "no-store" }),
+      fetch("/api/plans", { cache: "no-store" }),
+      fetch("/api/goals", { cache: "no-store" }),
+    ]);
+    if (progRes.ok) {
+      const p = await progRes.json();
+      setAnalytics(p.analytics);
+      if (p.commandCentre) setCommandCentre(p.commandCentre);
+    }
+    if (planRes.ok) {
+      const pl = await planRes.json();
+      setTodaySessions(pl.todaySessions || []);
+      setMissedCount(pl.missedCount || 0);
+      setPendingProposals(pl.pendingProposals || []);
+      setTodayCheckin(pl.todayCheckin || null);
+    }
+    if (goalRes.ok) {
+      const g = await goalRes.json();
+      setGoal(g.activeGoal);
+    }
+  }
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      fetch("/api/progress", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/plans", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/goals", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
+    ]).then(([p, pl, g]) => {
+      if (!active) return;
+      if (p) {
+        setAnalytics(p.analytics);
+        if (p.commandCentre) setCommandCentre(p.commandCentre);
+      }
+      if (pl) {
+        setTodaySessions(pl.todaySessions || []);
+        setMissedCount(pl.missedCount || 0);
+        setPendingProposals(pl.pendingProposals || []);
+        setTodayCheckin(pl.todayCheckin || null);
+      }
+      if (g) setGoal(g.activeGoal);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function toggleSessionDone(s: StudySession) {
+    const nextStatus = s.status === "COMPLETED" ? "PENDING" : "COMPLETED";
+    const payload = {
+      sessionId: s.id,
+      status: nextStatus,
+      actualMinutes: nextStatus === "COMPLETED" ? s.scheduledMinutes : 0,
+    };
+
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      enqueueOfflineAction({
+        endpoint: "/api/sessions",
+        method: "PATCH",
+        body: payload,
+        label: `Session: ${s.title}`,
+      });
+      setTodaySessions((prev) =>
+        prev.map((x) => (x.id === s.id ? { ...x, status: nextStatus } : x))
+      );
+      setActionMsg("Saved offline — will sync automatically when online.");
+      return;
+    }
+
+    await fetch("/api/sessions", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    loadDashboard();
+  }
+
+  async function resolveProposal(proposalId: string, decision: "APPROVED" | "DECLINED") {
+    const res = await fetch("/api/plans", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "resolve-proposal", proposalId, decision }),
+    });
+    if (res.ok) {
+      const d = await res.json();
+      setActionMsg(d.message || "Proposal updated.");
+      loadDashboard();
+    }
+  }
+
+  async function submitCheckin(e: React.FormEvent) {
+    e.preventDefault();
+    const res = await fetch("/api/plans", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "evening-checkin", energyLevel, blocker }),
+    });
+    if (res.ok) {
+      const d = await res.json();
+      setTodayCheckin(d.checkin);
+      setActionMsg("Evening check-in saved!");
+      loadDashboard();
+    }
+  }
+
+  async function loadAiCoach() {
+    const res = await fetch("/api/ai", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "COACH", proposePlanChange: true }),
+    });
+    if (res.ok) {
+      const d = await res.json();
+      setCoachTips(d.recommendations || []);
+      if (d.proposal) loadDashboard();
+    }
+  }
+
+  return (
+    <StudentShell>
+      <div className="space-y-6">
+        {/* A. Clean Greeting Banner */}
+        <div className="bg-gradient-to-r from-[#5a081c] via-[#7a0d27] to-[#490616] rounded-2xl p-5 sm:p-6 text-white shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="px-2.5 py-0.5 rounded-full bg-emerald-400 text-[#102616] text-[11px] font-extrabold uppercase tracking-wider">
+                {commandCentre?.fiveQuestions.paceStatus || "On track"}
+              </span>
+              <Badge tone="gold" className="bg-[#e5b339] text-[#2b1016] border-[#f0c966] font-bold">
+                {commandCentre?.fiveQuestions.targetYear || 2027} target &bull;{" "}
+                {commandCentre?.fiveQuestions.targetExamLabel ||
+                  (goal?.examGroup === "GROUP_C"
+                    ? "MPSC Group C"
+                    : goal?.examGroup === "BOTH"
+                    ? "Group B & C Combined"
+                    : "MPSC STI (Group B)")}
+              </Badge>
+              {goal?.preparationLevel && (
+                <span className="px-2.5 py-0.5 rounded-full bg-white/15 text-white text-[11px] font-semibold">
+                  {goal.preparationLevel}
+                </span>
+              )}
+            </div>
+            <h1 className="text-xl sm:text-2xl font-bold">
+              {lang === "MR" ? (
+                <>
+                  <span>स्वागत आहे, </span>
+                  <span data-no-translate="true">{user?.fullName || "Aspirant"}</span>
+                </>
+              ) : lang === "HI" ? (
+                <>
+                  <span>वापसी पर स्वागत है, </span>
+                  <span data-no-translate="true">{user?.fullName || "Aspirant"}</span>
+                </>
+              ) : (
+                <>
+                  <span>Welcome back, </span>
+                  <span data-no-translate="true">{user?.fullName || "Aspirant"}</span>
+                </>
+              )}
+            </h1>
+            <p className="text-xs text-[#f6dce2]">
+              {commandCentre?.fiveQuestions.targetPostLabel || "MPSC Combined Target"} &bull;{" "}
+              {goal
+                ? `Daily Goal: ${goal.dailyHours} hrs/day • ${goal.durationMonths} months`
+                : "Set up your weekly routine to personalize your schedule."}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="/today"
+              className="px-4 py-2 rounded-xl bg-[#e5b339] hover:bg-[#d49a24] text-[#2b1016] text-xs font-extrabold flex items-center gap-1.5 transition"
+            >
+              <Target className="w-4 h-4" /> Open Today&apos;s Study
+            </Link>
+            <Link
+              href="/settings/study"
+              className="px-4 py-2 rounded-xl bg-white text-[#7a0d27] hover:bg-[#fdf2f4] text-xs font-bold flex items-center gap-1.5 transition"
+            >
+              <CalendarDays className="w-4 h-4" /> Edit 24h Routine
+            </Link>
+            {canTimer && (
+              <Link
+                href="/calendar"
+                className="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-semibold flex items-center gap-1.5 transition"
+              >
+                <Clock className="w-4 h-4" /> Study Timer
+              </Link>
+            )}
+          </div>
+        </div>
+
+        {/* B. 4 Unified Key Metrics (Zero Duplication) */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <Link
+            href="/today"
+            className="bg-white rounded-2xl border border-[#eadcdf] hover:border-[#7a0d27]/40 p-4 shadow-xs transition space-y-1.5"
+          >
+            <div className="flex items-center justify-between text-xs text-[#5d4249] font-semibold">
+              <span>Today&apos;s Study</span>
+              <span className="w-7 h-7 rounded-lg bg-[#fdf2f4] text-[#7a0d27] flex items-center justify-center">
+                <Clock className="w-4 h-4" />
+              </span>
+            </div>
+            <div className="text-2xl font-extrabold text-[#1f1216]">
+              {formatMinutes(commandCentre?.fiveQuestions.studyTimeTodayMinutes ?? 0)}
+            </div>
+            <div className="text-[11px] text-[#6e5a60]">
+              {commandCentre?.fiveQuestions.tasksCompletedCount ?? 0}/
+              {commandCentre?.fiveQuestions.tasksTotalCount ?? todaySessions.length} tasks done today
+            </div>
+          </Link>
+
+          <Link
+            href="/settings/study"
+            className="bg-white rounded-2xl border border-[#eadcdf] hover:border-[#7a0d27]/40 p-4 shadow-xs transition space-y-1.5"
+          >
+            <div className="flex items-center justify-between text-xs text-[#5d4249] font-semibold">
+              <span>Weekly Routine</span>
+              <span className="w-7 h-7 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center">
+                <CalendarDays className="w-4 h-4" />
+              </span>
+            </div>
+            <div className="text-2xl font-extrabold text-[#1f1216]">
+              {commandCentre?.availabilityOverview?.availableHoursPerWeek ?? 0}h/wk
+            </div>
+            <div className="text-[11px] text-[#6e5a60] truncate">
+              {commandCentre?.availabilityOverview?.selectedRoutineLabel || "Custom Routine"} &bull; Next: {commandCentre?.availabilityOverview?.nextAvailableSlot || "Check routine"}
+            </div>
+          </Link>
+
+          <Link
+            href="/syllabus"
+            className="bg-white rounded-2xl border border-[#eadcdf] hover:border-[#7a0d27]/40 p-4 shadow-xs transition space-y-1.5"
+          >
+            <div className="flex items-center justify-between text-xs text-[#5d4249] font-semibold">
+              <span>Syllabus Coverage</span>
+              <span className="w-7 h-7 rounded-lg bg-[#fdf2f4] text-[#7a0d27] flex items-center justify-center">
+                <BookOpen className="w-4 h-4" />
+              </span>
+            </div>
+            <div className="text-2xl font-extrabold text-[#1f1216]">
+              {commandCentre?.fiveQuestions.preparationProgressPct ?? analytics?.syllabus.coveragePct ?? 0}%
+            </div>
+            <div className="h-1.5 rounded-full bg-[#f3e8eb] overflow-hidden">
+              <div
+                className="h-full rounded-full bg-[#7a0d27]"
+                style={{ width: `${commandCentre?.fiveQuestions.preparationProgressPct ?? analytics?.syllabus.coveragePct ?? 0}%` }}
+              />
+            </div>
+            <div className="text-[11px] text-[#6e5a60]">
+              {analytics?.syllabus.completedTopics ?? 0} of {analytics?.syllabus.totalTopics ?? 0} core topics
+            </div>
+          </Link>
+
+          <Link
+            href={canRevision ? "/revision" : "/performance"}
+            className="bg-white rounded-2xl border border-[#eadcdf] hover:border-[#7a0d27]/40 p-4 shadow-xs transition space-y-1.5"
+          >
+            <div className="flex items-center justify-between text-xs text-[#5d4249] font-semibold">
+              <span>Accuracy &amp; Streak</span>
+              <span className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center">
+                <Flame className="w-4 h-4" />
+              </span>
+            </div>
+            <div className="text-2xl font-extrabold text-[#1f1216]">
+              {commandCentre?.fiveQuestions.practiceAccuracyPct ?? analytics?.tests.averageAccuracy ?? 0}%
+            </div>
+            <div className="text-[11px] text-[#6e5a60]">
+              {commandCentre?.fiveQuestions.studyStreakDays ?? analytics?.study.streakDays ?? 0}d streak
+              {canRevision ? ` • ${analytics?.revisions.dueTodayCount ?? 0} revisions due` : ""}
+            </div>
+          </Link>
+        </div>
+
+        {/* C. Compact Routine Feasibility Strip */}
+        {commandCentre?.availabilityOverview && commandCentre.availabilityOverview.estimatedRequiredHours > 0 && (
+          <div className="bg-white rounded-2xl border border-[#eadcdf] px-4 py-3.5 shadow-xs flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+              <div>
+                <span className="text-[#6e5a60]">Free Today: </span>
+                <strong className="text-[#1f1216]">{commandCentre.availabilityOverview.todayAvailableHours} hrs</strong>
+              </div>
+              <div>
+                <span className="text-[#6e5a60]">Syllabus Effort Left: </span>
+                <strong className="text-[#1f1216]">{commandCentre.availabilityOverview.remainingHours} hrs of {commandCentre.availabilityOverview.estimatedRequiredHours} hrs</strong>
+              </div>
+              <div>
+                <span className="text-[#6e5a60]">Expected Finish: </span>
+                <strong className="text-[#1f1216]">{commandCentre.planOverview.estimatedCompletionDate}</strong>
+              </div>
+              <Badge
+                tone={
+                  commandCentre.availabilityOverview.feasibilityReport?.status === "ACHIEVABLE"
+                    ? "green"
+                    : commandCentre.availabilityOverview.feasibilityReport?.status === "ACHIEVABLE_WITH_ADJUSTMENTS"
+                    ? "amber"
+                    : "red"
+                }
+              >
+                {commandCentre.availabilityOverview.feasibilityReport?.label || "Calculated"}
+              </Badge>
+            </div>
+            <div className="flex items-center gap-2">
+              <Link
+                href="/onboarding"
+                className="px-3 py-1.5 rounded-xl border border-[#e3cfd4] hover:bg-[#faf6f2] text-[#7a0d27] font-bold"
+              >
+                Change Routine
+              </Link>
+              <Link
+                href="/my-plan"
+                className="px-3 py-1.5 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white font-bold"
+              >
+                Open Full Plan
+              </Link>
+            </div>
+          </div>
+        )}
+
+        {actionMsg && (
+          <div className="p-3.5 rounded-xl bg-[#fdf4f6] border border-[#ebd2d8] text-xs text-[#7a0d27] font-semibold">
+            {actionMsg}
+          </div>
+        )}
+
+        {/* Pending Plan Change Proposals (Starter+ Adaptive Recovery & AI Coach) */}
+        {canRecovery && pendingProposals.length > 0 && (
+          <div className="space-y-3">
+            {pendingProposals.map((prop) => (
+              <div
+                key={prop.id}
+                className="bg-amber-50 border border-amber-200 rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+              >
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <Badge tone="amber">
+                      {prop.kind === "RECOVERY" ? "Adaptive Recovery Proposal" : "AI Coach Suggestion"}
+                    </Badge>
+                    <span className="text-xs font-bold text-[#1f1216]">{prop.title}</span>
+                  </div>
+                  <p className="text-xs text-[#4b383d]">{prop.summary}</p>
+                  <div className="text-[11px] text-amber-900">
+                    {prop.tradeOffs.map((t) => (
+                      <span key={t} className="mr-3">
+                        • {t}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    onClick={() => resolveProposal(prop.id, "APPROVED")}
+                    className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold"
+                  >
+                    Approve &amp; Apply
+                  </button>
+                  <button
+                    onClick={() => resolveProposal(prop.id, "DECLINED")}
+                    className="px-3.5 py-2 rounded-xl border border-amber-300 bg-white text-xs font-semibold text-[#3b2329]"
+                  >
+                    Decline
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* D. Unified Today's Study & Guidance Grid */}
+        <div className="grid lg:grid-cols-3 gap-6">
+          <div
+            className={`${
+              canAiCoach || canRecovery || canProAnalytics ? "lg:col-span-2" : "lg:col-span-3"
+            } bg-white rounded-2xl border border-[#eadcdf] p-5 shadow-xs space-y-4`}
+          >
+            {/* Recommended Next Action */}
+            {commandCentre && (
+              <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-900">
+                    Recommended Next Task
+                  </div>
+                  <div className="text-sm font-extrabold text-[#1f1216]">
+                    {commandCentre.fiveQuestions.nextTaskSubject} —{" "}
+                    {commandCentre.fiveQuestions.nextTaskTitle}
+                  </div>
+                  <p className="text-xs text-amber-900">
+                    Planned: {commandCentre.fiveQuestions.nextTaskMinutes} min &bull; Daily MCQs:{" "}
+                    {commandCentre.fiveQuestions.mcqsTodayCount}/{commandCentre.fiveQuestions.dailyMcqTarget}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2 shrink-0">
+                  <Link
+                    href="/today"
+                    className="px-3.5 py-2 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-bold"
+                  >
+                    Start Task →
+                  </Link>
+                  {canTimer && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        launchGlobalStudyTimer({
+                          title: commandCentre.fiveQuestions.nextTaskTitle,
+                          chapterLabel: commandCentre.fiveQuestions.nextTaskSubject,
+                        });
+                        setActionMsg(
+                          `Focus timer started for "${commandCentre.fiveQuestions.nextTaskTitle}" — live in your header!`
+                        );
+                      }}
+                      className="px-3 py-2 rounded-xl bg-[#e5b339] hover:bg-[#d49a24] text-[#2b1016] text-xs font-extrabold flex items-center gap-1"
+                    >
+                      <Clock className="w-3.5 h-3.5" /> Start Timer
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center justify-between pt-1">
+              <div>
+                <h2 className="font-extrabold text-[#1f1216] flex items-center gap-2 text-sm">
+                  <CalendarDays className="w-4 h-4 text-[#7a0d27]" />
+                  Today&apos;s Study Checklist
+                </h2>
+                <p className="text-xs text-[#6e5a60]">
+                  {missedCount > 0 && canRecovery
+                    ? `${missedCount} missed session(s) detected — reschedule safely in My Study Plan.`
+                    : "Mark sessions complete as you progress through today's blocks."}
+                </p>
+              </div>
+              <Link href="/today" className="text-xs font-bold text-[#7a0d27] hover:underline">
+                Detailed View →
+              </Link>
+            </div>
+
+            {todaySessions.length === 0 ? (
+              <div className="p-6 rounded-xl bg-[#faf6f2] border border-[#eadcdf] text-center text-xs text-[#6e5a60]">
+                No study sessions scheduled for today yet. Configure your routine or open{" "}
+                <Link href="/my-plan" className="text-[#7a0d27] font-bold underline">
+                  My Study Plan
+                </Link>
+                .
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {todaySessions.map((s) => (
+                  <div
+                    key={s.id}
+                    className="flex items-center justify-between p-3 rounded-xl border border-[#eadcdf] hover:bg-[#faf6f2] transition"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <button
+                        onClick={() => toggleSessionDone(s)}
+                        className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition ${
+                          s.status === "COMPLETED"
+                            ? "bg-emerald-600 border-emerald-600 text-white"
+                            : "border-[#d8b8c0] text-transparent hover:border-[#7a0d27]"
+                        }`}
+                        aria-label="Toggle session completion"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                      </button>
+                      <div className="min-w-0">
+                        <div
+                          className={`text-sm font-semibold truncate ${
+                            s.status === "COMPLETED" ? "line-through text-slate-400" : "text-[#1f1216]"
+                          }`}
+                        >
+                          {s.title}
+                        </div>
+                        <div className="text-[11px] text-[#6e5a60] flex flex-wrap items-center gap-2">
+                          <span>
+                            {s.sessionType === "STUDY"
+                              ? "Concept Study"
+                              : s.sessionType === "REVISION"
+                              ? "Revision"
+                              : s.sessionType === "PRACTICE"
+                              ? "MCQ Practice"
+                              : "Mock Test"}
+                          </span>
+                          <span>•</span>
+                          <span>{formatMinutes(s.scheduledMinutes)}</span>
+                          {s.plannedTimeSlot && (
+                            <>
+                              <span>•</span>
+                              <span>{s.plannedTimeSlot}</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      {s.topicId && (
+                        <Link
+                          href={`/study/${s.topicId}`}
+                          className="text-xs font-bold text-[#7a0d27] hover:underline px-2 py-1"
+                        >
+                          Read Topic
+                        </Link>
+                      )}
+                      <Badge tone={s.status === "COMPLETED" ? "green" : s.status === "MISSED" ? "red" : "amber"}>
+                        {s.status === "COMPLETED" ? "Done" : s.status === "MISSED" ? "Missed" : "To Do"}
+                      </Badge>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* D & G. Revision + AI Coach (Plan-Scoped) */}
+          {(canAiCoach || canRecovery || canProAnalytics) && (
+            <div className="space-y-6">
+              {canAiCoach && (
+                <div className="bg-white rounded-2xl border border-[#eadcdf] p-5 shadow-sm space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-extrabold text-[#1f1216] text-sm flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-[#7a0d27]" />
+                      AI Revision Coach
+                    </h2>
+                    <button
+                      onClick={loadAiCoach}
+                      className="text-xs font-bold text-[#7a0d27] hover:underline"
+                    >
+                      Refresh Insights
+                    </button>
+                  </div>
+                  {coachTips.length > 0 ? (
+                    <ul className="space-y-2 text-xs text-[#4a373c]">
+                      {coachTips.map((tip, i) => (
+                        <li key={i} className="p-2.5 rounded-lg bg-[#fdf4f6] border border-[#ebd2d8]">
+                          {tip}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-xs text-[#5d4249]">
+                      Click &ldquo;Refresh Insights&rdquo; to analyse your overdue revisions, weak topics, and study consistency.
+                    </p>
+                  )}
+                  <Link
+                    href="/ai-tutor"
+                    className="inline-flex items-center gap-1 text-xs font-extrabold text-[#7a0d27] hover:underline"
+                  >
+                    Open AI Tutor &amp; Generators <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              )}
+
+              {/* Evening Check-in (Starter+) */}
+              {canRecovery && (
+                <div className="bg-white rounded-2xl border border-[#eadcdf] p-5 shadow-sm space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-extrabold text-[#1f1216] text-sm">Evening Check-in</h2>
+                    {todayCheckin && <Badge tone="green">Logged Today</Badge>}
+                  </div>
+                  {todayCheckin ? (
+                    <div className="text-xs text-[#4a373c] space-y-1">
+                      <div>
+                        Energy: {todayCheckin.energyLevel}/5 • Completed: {todayCheckin.completedCount} •
+                        Remaining: {todayCheckin.missedCount}
+                      </div>
+                      {todayCheckin.blocker && (
+                        <div className="text-amber-800">Blocker: {todayCheckin.blocker}</div>
+                      )}
+                    </div>
+                  ) : (
+                    <form onSubmit={submitCheckin} className="space-y-2.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-[#5d4249] font-medium">Focus &amp; Energy:</span>
+                        <div className="flex gap-1">
+                          {([1, 2, 3, 4, 5] as const).map((lvl) => (
+                            <button
+                              key={lvl}
+                              type="button"
+                              onClick={() => setEnergyLevel(lvl)}
+                              className={`w-6 h-6 rounded text-xs font-bold ${
+                                energyLevel === lvl
+                                  ? "bg-[#7a0d27] text-white"
+                                  : "bg-[#faf6f2] border border-[#eadcdf] text-[#5e3942]"
+                              }`}
+                            >
+                              {lvl}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <input
+                        value={blocker}
+                        onChange={(e) => setBlocker(e.target.value)}
+                        placeholder="Any blocker today? (e.g., extra shift, tricky topic)"
+                        className="w-full px-3 py-1.5 rounded-lg border border-[#e3cfd4] text-xs"
+                      />
+                      <button
+                        type="submit"
+                        className="w-full py-2 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-bold"
+                      >
+                        Submit Check-in &amp; Check Recovery
+                      </button>
+                    </form>
+                  )}
+                </div>
+              )}
+
+              {/* E. Weak Topics (Pro) */}
+              {canProAnalytics && (
+                <div className="bg-white rounded-2xl border border-[#eadcdf] p-5 shadow-sm space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-extrabold text-[#1f1216] text-sm flex items-center gap-2">
+                      <AlertTriangle className="w-4 h-4 text-amber-600" />
+                      Weak Topics Detected
+                    </h2>
+                    <Link href="/practice" className="text-xs text-[#7a0d27] font-bold hover:underline">
+                      Practise
+                    </Link>
+                  </div>
+                  {analytics?.weakTopics.length ? (
+                    <div className="space-y-2">
+                      {analytics.weakTopics.slice(0, 4).map((wt) => (
+                        <Link
+                          key={wt.topicId}
+                          href={`/study/${wt.topicId}`}
+                          className="block p-2.5 rounded-lg bg-amber-50/70 border border-amber-200 hover:bg-amber-50"
+                        >
+                          <div className="text-xs font-semibold text-[#1f1216]">{wt.titleEn}</div>
+                          <div className="text-[11px] text-amber-800">{wt.reason}</div>
+                        </Link>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-[#6e5a60]">
+                      No weak topics flagged right now. Keep practising quizzes!
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* E. Performance & Subject Progress Overview */}
+        <div className="grid lg:grid-cols-2 gap-6">
+          <div className="bg-white rounded-2xl border border-[#eadcdf] p-5 shadow-xs space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="font-extrabold text-[#1f1216] text-sm flex items-center gap-2">
+                <TrendingUp className="w-4 h-4 text-[#7a0d27]" />
+                Subject-Wise Syllabus Coverage
+              </h2>
+              <Link href="/exam-guide" className="text-xs text-[#7a0d27] font-bold hover:underline">
+                All 11 Subjects →
+              </Link>
+            </div>
+            <div className="space-y-3">
+              {analytics?.syllabus.subjectProgress.slice(0, 6).map((sub) => (
+                <div key={sub.subjectId}>
+                  <div className="flex items-center justify-between text-xs mb-1">
+                    <span className="font-semibold text-[#1f1216]">
+                      {lang === "MR" ? sub.nameMr : sub.nameEn}
+                    </span>
+                    <span className="text-[#6e5a60] font-medium">
+                      {sub.completedTopics}/{sub.totalTopics} ({sub.progressPct}%)
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-[#faf6f2] border border-[#f1e5e8] overflow-hidden">
+                    <div
+                      className="h-full rounded-full transition-all"
+                      style={{
+                        width: `${sub.progressPct}%`,
+                        backgroundColor: sub.color || "#7a0d27",
+                      }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-1.5 pt-2 border-t border-[#f3e8eb]">
+              {MPSC_ALL_11_SUBJECTS.map((sub) => (
+                <Link
+                  key={sub.id}
+                  href={sub.href}
+                  className="px-2.5 py-1 rounded-lg bg-[#faf6f2] hover:bg-[#fdf2f4] border border-[#eadcdf] text-[11px] font-semibold text-[#4b232d] transition"
+                >
+                  {lang === "MR" ? sub.nameMr : sub.nameEn}
+                </Link>
+              ))}
+            </div>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-[#eadcdf] p-5 shadow-xs space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="font-extrabold text-[#1f1216] text-sm">
+                7-Day Study Consistency
+              </h2>
+              {canProAnalytics && (
+                <Link href="/performance" className="text-xs text-[#7a0d27] font-bold hover:underline">
+                  Analytics →
+                </Link>
+              )}
+            </div>
+            <div className="grid grid-cols-7 gap-2 items-end h-28 pt-2">
+              {analytics?.study.weeklyHoursChart.map((d) => (
+                <div key={d.date} className="flex flex-col items-center gap-1 h-full justify-end">
+                  <div className="text-[10px] text-[#6e5a60] font-semibold">{d.hours}h</div>
+                  <div
+                    className="w-full rounded-t-md bg-[#7a0d27]/85 min-h-[4px]"
+                    style={{ height: `${Math.min(100, Math.max(6, d.hours * 16))}%` }}
+                  />
+                  <div className="text-[10px] text-[#6e5a60]">{d.label}</div>
+                </div>
+              ))}
+            </div>
+            {canProAnalytics && (
+              <div className="p-3 rounded-xl bg-[#faf6f2] border border-[#eadcdf] flex items-center justify-between">
+                <div>
+                  <div className="text-xs font-bold text-[#1f1216]">
+                    Preparation Readiness Indicator: {analytics?.readiness.score ?? 0}/100
+                  </div>
+                  <div className="text-[11px] text-[#6e5a60]">
+                    {analytics?.readiness.disclaimer}
+                  </div>
+                </div>
+                <span className="px-2.5 py-0.5 rounded-full bg-[#e5b339] text-[#2b1016] text-[10px] font-extrabold">
+                  Estimate
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* F. Free Exam & Doubt Assistant */}
+        <DashboardFreeChatbotCard userName={user?.fullName} initialLang={lang} />
+      </div>
+    </StudentShell>
+  );
+}

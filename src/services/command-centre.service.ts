@@ -1,0 +1,651 @@
+import { addDaysIso, todayIsoDate } from "@/lib/utils/format";
+import { computeStudentAnalytics } from "./analytics.service";
+import {
+  calculateFeasibilityReport,
+  estimatePreparationBreakdown,
+  getOrBuildStudentAvailability,
+  hmToMinutes,
+} from "./availability.service";
+import { getMappedTopicsForGoal } from "./planner.service";
+import { ROUTINE_TEMPLATES } from "./routine-templates";
+import type {
+  DatabaseSchema,
+  FeasibilityReport,
+  PreparationTimeBreakdown,
+  TopicMasteryStatus,
+} from "@/types/domain";
+
+export type DailyTaskWorkflowStatus =
+  | "NOT_STARTED"
+  | "IN_PROGRESS"
+  | "LEARNING_COMPLETED"
+  | "PRACTICE_COMPLETED"
+  | "MASTERED";
+
+export interface TodayTaskItem {
+  sessionId: string;
+  timeSlotLabel: string;
+  sessionType: "STUDY" | "REVISION" | "PRACTICE" | "MOCK";
+  subjectId: string;
+  subjectName: string;
+  chapterName: string;
+  topicId?: string;
+  topicTitle: string;
+  learningObjective: string;
+  studyMaterial: string[];
+  plannedMinutes: number;
+  completedMinutes: number;
+  practiceTargetMcqs: number;
+  mcqsAttemptedToday: number;
+  revisionNote: string;
+  completionCriteria: string;
+  performanceSummary: string;
+  nextAction: string;
+  nextHref: string;
+  checklistSteps: string[];
+  status: DailyTaskWorkflowStatus;
+  priorityScore: number;
+  priorityReason: string;
+}
+
+export interface GuidanceRuleAction {
+  id: string;
+  severity: "critical" | "high" | "info";
+  trigger: string;
+  title: string;
+  description: string;
+  actionLabel: string;
+  href: string;
+}
+
+export interface StudentCommandCentrePayload {
+  fiveQuestions: {
+    targetExamLabel: string;
+    targetPostLabel: string;
+    targetYear: number;
+    paceStatus: "On track" | "Needs focus" | "Recovery needed";
+    preparationProgressPct: number;
+    studyTimeTodayMinutes: number;
+    studyPlannedTodayMinutes: number;
+    tasksCompletedCount: number;
+    tasksTotalCount: number;
+    practiceAccuracyPct: number;
+    studyStreakDays: number;
+    dueRevisionsCount: number;
+    missedBacklogCount: number;
+    dailyMcqTarget: number;
+    mcqsTodayCount: number;
+    nextTaskTitle: string;
+    nextTaskSubject: string;
+    nextTaskMinutes: number;
+    nextTaskHref: string;
+    nextWeeklyMilestone: string;
+  };
+  todayTasks: TodayTaskItem[];
+  guidanceActions: GuidanceRuleAction[];
+  planOverview: {
+    planVersion: number;
+    planStatus: string;
+    startDate: string;
+    targetExamDate: string;
+    totalTopics: number;
+    completedTopics: number;
+    remainingTopics: number;
+    currentPhase: string;
+    nextMilestone: string;
+    estimatedCompletionDate: string;
+    assumptions: string[];
+    subjectAllocations: Array<{
+      subjectId: string;
+      subjectName: string;
+      weeklyHours: number;
+      completionPct: number;
+      topicsCount: number;
+    }>;
+    chapterDeadlines: Array<{
+      chapterId: string;
+      chapterTitle: string;
+      subjectName: string;
+      plannedDate: string;
+      status: string;
+    }>;
+  };
+  examGuideMatrix: Array<{
+    subjectId: string;
+    subjectName: string;
+    subjectNameMr: string;
+    chaptersCount: number;
+    topicsCount: number;
+    completionPct: number;
+    practiceQuestionsCount: number;
+    pyqCount: number;
+    revisionStatus: "Up to date" | "Revision due" | "Not started";
+  }>;
+  performanceDeepDive: {
+    totalStudyHours: number;
+    totalQuestionsAttempted: number;
+    overallAccuracyPct: number;
+    syllabusCoveragePct: number;
+    avgSecondsPerQuestion: number;
+    revisionEffectivenessPct: number;
+    unresolvedMistakesCount: number;
+    effortVsPerformanceNote: string;
+    chapterPerformance: Array<{
+      chapterId: string;
+      chapterTitle: string;
+      subjectName: string;
+      completionPct: number;
+      masteryLabel: string;
+    }>;
+  };
+  availabilityOverview: {
+    routineMode: "DETAILED_24H" | "QUICK_CURATED";
+    selectedRoutineLabel: string;
+    todayAvailableHours: number;
+    nextAvailableSlot: string;
+    availableHoursPerWeek: number;
+    totalAvailableHours: number;
+    estimatedRequiredHours: number;
+    remainingHours: number;
+    loggedHours: number;
+    timeBreakdown: PreparationTimeBreakdown | null;
+    feasibilityReport: FeasibilityReport | null;
+  };
+}
+
+export function isTopicCompletedOrMastered(status?: TopicMasteryStatus | string): boolean {
+  return (
+    status === "COMPLETED" ||
+    status === "PRACTICE_COMPLETED" ||
+    status === "REVISED" ||
+    status === "MASTERED"
+  );
+}
+
+export function mapProgressToTaskStatus(
+  sessionStatus: "PENDING" | "COMPLETED" | "MISSED",
+  sessionTaskStatus?: DailyTaskWorkflowStatus,
+  topicStatus?: TopicMasteryStatus
+): DailyTaskWorkflowStatus {
+  if (sessionTaskStatus) return sessionTaskStatus;
+  if (topicStatus === "MASTERED") return "MASTERED";
+  if (topicStatus === "PRACTICE_COMPLETED" || topicStatus === "COMPLETED") {
+    return sessionStatus === "COMPLETED" ? "PRACTICE_COMPLETED" : "LEARNING_COMPLETED";
+  }
+  if (topicStatus === "LEARNING_COMPLETED") return "LEARNING_COMPLETED";
+  if (topicStatus === "IN_PROGRESS") return "IN_PROGRESS";
+  return sessionStatus === "COMPLETED" ? "PRACTICE_COMPLETED" : "NOT_STARTED";
+}
+
+export function getStudentCommandCentre(
+  db: DatabaseSchema,
+  userId: string
+): StudentCommandCentrePayload {
+  const today = todayIsoDate();
+  const analytics = computeStudentAnalytics(db, userId);
+  const activeGoal = db.userGoals.find((g) => g.userId === userId && g.isActive);
+  const activePlan = db.studyPlans.find((p) => p.userId === userId && p.status === "ACTIVE");
+  const arch = activeGoal?.architectProfile;
+
+  const subjectMap = new Map(db.subjects.map((s) => [s.id, s]));
+  const chapterMap = new Map(db.chapters.map((c) => [c.id, c]));
+  const topicMap = new Map(db.topics.map((t) => [t.id, t]));
+  const progressByTopic = new Map(
+    db.topicProgress.filter((tp) => tp.userId === userId).map((tp) => [tp.topicId, tp])
+  );
+  const revByTopic = new Map(
+    db.revisionSchedules.filter((r) => r.userId === userId).map((r) => [r.topicId, r])
+  );
+
+  // Selected Exam Label
+  const selectedPosts = db.posts.filter((p) => activeGoal?.targetPostIds?.includes(p.id));
+  const primaryPost = selectedPosts[0];
+  const targetExamLabel =
+    selectedPosts.length > 0
+      ? selectedPosts.map((p) => `MPSC ${p.code}`).join(" + ")
+      : activeGoal?.examGroup === "GROUP_C"
+      ? "MPSC Group C"
+      : "MPSC STI (Group B)";
+  const targetPostLabel = primaryPost
+    ? `${primaryPost.name} • ${primaryPost.examGroup === "GROUP_B" ? "Group B" : "Group C"}`
+    : "Combined Prelims + Mains Target";
+  const targetYear = arch?.targetYear ?? new Date().getFullYear() + 1;
+
+  // Today's sessions & fallback tasks if none generated yet
+  const dailyTemplate = activePlan?.architectReport?.plan5DailyTemplate ?? [];
+  const todaySessions = db.studySessions
+    .filter((s) => s.userId === userId && s.date === today)
+    .sort((a, b) => (b.priorityScore ?? 50) - (a.priorityScore ?? 50));
+
+  const customResNote = arch?.customResources?.length
+    ? arch.customResources.map((r) => `${r.title} [Student-Added Unverified]`)
+    : [];
+
+  const todayTasks: TodayTaskItem[] = todaySessions.map((ses, idx) => {
+    const topic = ses.topicId ? topicMap.get(ses.topicId) : undefined;
+    const subject =
+      (ses.subjectId ? subjectMap.get(ses.subjectId) : undefined) ||
+      (topic ? subjectMap.get(topic.subjectId) : undefined);
+    const chapter = topic ? chapterMap.get(topic.chapterId) : undefined;
+    const prog = topic ? progressByTopic.get(topic.id) : undefined;
+    const rev = topic ? revByTopic.get(topic.id) : undefined;
+    const relatedResources = db.resources
+      .filter((r) => (topic && r.topicId === topic.id) || (subject && r.subjectId === subject.id))
+      .slice(0, 3)
+      .map((r) => r.title);
+
+    const status = mapProgressToTaskStatus(ses.status, ses.taskStatus, prog?.status);
+    const practiceTarget = ses.targetMcqs ?? (ses.sessionType === "REVISION" ? 10 : arch?.dailyMcqTarget ? Math.max(15, Math.round(arch.dailyMcqTarget / 2)) : 15);
+    const slotLabel =
+      ses.plannedTimeSlot ||
+      dailyTemplate[idx]?.timeSlot ||
+      ["06:00 AM", "08:30 AM", "11:00 AM", "04:00 PM", "08:00 PM"][idx % 5];
+
+    const checklistSteps: string[] = [];
+    if (topic) {
+      checklistSteps.push(`Read concept notes & summary: ${topic.titleEn}`);
+      if (topic.objectivesEn[0]) checklistSteps.push(`Understand: ${topic.objectivesEn[0]}`);
+      if (topic.importantFactsEn[0]) checklistSteps.push(`Review key fact: ${topic.importantFactsEn[0]}`);
+      checklistSteps.push(`Solve ${practiceTarget} topic-wise MCQs & review wrong answers`);
+    } else if (ses.sessionType === "REVISION") {
+      checklistSteps.push("Recall previously studied high-weightage concepts without notes");
+      checklistSteps.push("Review unresolved mistake notebook items");
+    } else {
+      checklistSteps.push(`Complete ${practiceTarget} timed MCQs with negative-marking awareness`);
+      checklistSteps.push("Log accuracy and weak areas in Mistake Notebook");
+    }
+
+    const perfSummary =
+      ses.questionsAttempted && ses.questionsAttempted > 0
+        ? `Accuracy: ${Math.round(((ses.correctAnswers ?? 0) / ses.questionsAttempted) * 100)}% • Understanding: ${ses.understandingRating ?? 4}/5`
+        : prog?.practiceAccuracyPct !== undefined
+        ? `Recent Topic Accuracy: ${prog.practiceAccuracyPct}%`
+        : "Not attempted yet — start focus timer & solve MCQs";
+
+    const nextAction =
+      status === "MASTERED"
+        ? "Mastered — continue to next priority topic"
+        : status === "PRACTICE_COMPLETED"
+        ? "Schedule spaced recall & mark Mastered"
+        : status === "LEARNING_COMPLETED"
+        ? `Solve ${practiceTarget} MCQs to complete practice criteria`
+        : status === "IN_PROGRESS"
+        ? "Resume lesson & complete concept objectives"
+        : "Start this study task";
+
+    const nextHref =
+      status === "LEARNING_COMPLETED" && topic
+        ? `/practice?topicId=${topic.id}`
+        : topic
+        ? `/study/${topic.id}`
+        : ses.sessionType === "MOCK"
+        ? "/tests"
+        : "/practice";
+
+    return {
+      sessionId: ses.id,
+      timeSlotLabel: slotLabel,
+      sessionType: ses.sessionType,
+      subjectId: subject?.id || ses.subjectId || "sub_pol",
+      subjectName: subject?.nameEn || ses.chapterLabel || "General Studies",
+      chapterName: chapter?.titleEn || ses.chapterLabel || "Core Module",
+      topicId: topic?.id,
+      topicTitle: topic?.titleEn || ses.title,
+      learningObjective:
+        topic?.objectivesEn?.[0] ||
+        topic?.summaryEn ||
+        "Build clear conceptual accuracy and apply in MPSC MCQs.",
+      studyMaterial: [...relatedResources, ...customResNote].slice(0, 4),
+      plannedMinutes: ses.scheduledMinutes,
+      completedMinutes: ses.actualMinutes,
+      practiceTargetMcqs: practiceTarget,
+      mcqsAttemptedToday: ses.questionsAttempted ?? 0,
+      revisionNote:
+        rev && rev.nextDueDate <= today
+          ? `Revision due today (Stage ${rev.stageIndex + 1})`
+          : "Spaced recall protects retention",
+      completionCriteria: "Lesson objectives reviewed + practice MCQs completed",
+      performanceSummary: perfSummary,
+      nextAction,
+      nextHref,
+      checklistSteps,
+      status,
+      priorityScore: ses.priorityScore ?? 75,
+      priorityReason: ses.priorityReason || "Aligned with syllabus priority",
+    };
+  });
+
+  const tasksCompletedCount = todayTasks.filter(
+    (t) =>
+      t.status === "LEARNING_COMPLETED" ||
+      t.status === "PRACTICE_COMPLETED" ||
+      t.status === "MASTERED"
+  ).length;
+  const nextTask =
+    todayTasks.find((t) => t.status === "NOT_STARTED" || t.status === "IN_PROGRESS") ||
+    todayTasks.find((t) => t.status === "LEARNING_COMPLETED") ||
+    todayTasks[0];
+
+  const studyTimeTodayMinutes = analytics.dailySummary.actualMinutes;
+  const studyPlannedTodayMinutes = analytics.dailySummary.plannedMinutes;
+  const dueRevisionsCount = analytics.revisions.dueTodayCount;
+  const missedBacklogCount = analytics.dailySummary.missedSessionsCount;
+  const unresolvedMistakes = (db.mistakeLogs || []).filter(
+    (m) => m.userId === userId && !m.resolved
+  );
+
+  const paceStatus: "On track" | "Needs focus" | "Recovery needed" =
+    missedBacklogCount >= 3
+      ? "Recovery needed"
+      : analytics.tests.averageAccuracy > 0 && analytics.tests.averageAccuracy < 50
+      ? "Needs focus"
+      : "On track";
+
+  // 11-Scenario Automatic Guidance Rule Engine
+  const guidanceActions: GuidanceRuleAction[] = [];
+  if (dueRevisionsCount > 0) {
+    guidanceActions.push({
+      id: "guid_rev",
+      severity: "critical",
+      trigger: "Revision due today",
+      title: `${dueRevisionsCount} Spaced Revision item(s) due today`,
+      description: "Complete due recalls before starting new chapters to lock long-term retention.",
+      actionLabel: "Open Revision Centre",
+      href: "/revision",
+    });
+  }
+  if (nextTask) {
+    guidanceActions.push({
+      id: "guid_next",
+      severity: "critical",
+      trigger: "Unfinished task today",
+      title: `Next Task: ${nextTask.subjectName} — ${nextTask.topicTitle}`,
+      description: `${nextTask.nextAction} (${nextTask.plannedMinutes} min planned).`,
+      actionLabel: nextTask.status === "LEARNING_COMPLETED" ? "Practise Topic MCQs" : "Open Today's Study",
+      href: nextTask.status === "LEARNING_COMPLETED" ? nextTask.nextHref : "/today",
+    });
+  }
+  if (missedBacklogCount > 0) {
+    guidanceActions.push({
+      id: "guid_missed",
+      severity: "high",
+      trigger: "Missed session detected",
+      title: `${missedBacklogCount} missed session(s) in backlog`,
+      description: "Recalculate upcoming spare slots safely without losing revisions or mocks.",
+      actionLabel: "Open Backlog Recovery",
+      href: "/my-plan",
+    });
+  }
+  if (unresolvedMistakes.length > 0) {
+    guidanceActions.push({
+      id: "guid_mistakes",
+      severity: "high",
+      trigger: "Repeated mistakes",
+      title: `${unresolvedMistakes.length} unresolved mistake(s) logged`,
+      description: "Review your Personal Mistake Notebook and clear repeated errors.",
+      actionLabel: "Review Mistake Notebook",
+      href: "/mistakes",
+    });
+  }
+  if (analytics.tests.averageAccuracy > 0 && analytics.tests.averageAccuracy < 55) {
+    guidanceActions.push({
+      id: "guid_low_acc",
+      severity: "high",
+      trigger: "Low measured accuracy",
+      title: `Measured accuracy is ${analytics.tests.averageAccuracy}%`,
+      description: "Revisit weak concept notes before attempting timed full mocks.",
+      actionLabel: "Revise Weak Topics",
+      href: "/performance",
+    });
+  } else if (analytics.tests.averageAccuracy >= 80 && analytics.tests.totalTests >= 2) {
+    guidanceActions.push({
+      id: "guid_level_up",
+      severity: "info",
+      trigger: "Consistent high accuracy",
+      title: `Strong accuracy (${analytics.tests.averageAccuracy}%)`,
+      description: "Ready to progress to Hard PYQ drills & full-length timed mock tests.",
+      actionLabel: "Attempt Timed Mock",
+      href: "/tests",
+    });
+  }
+
+  // Plan Overview + Subject Allocations + Chapter Deadlines
+  const mappedTopics = activeGoal
+    ? getMappedTopicsForGoal(db, activeGoal)
+    : db.topics.filter((t) => t.status === "PUBLISHED");
+  const completedMappedCount = mappedTopics.filter((t) =>
+    isTopicCompletedOrMastered(progressByTopic.get(t.id)?.status)
+  ).length;
+  const roadmap = activePlan?.architectReport?.plan1CourseRoadmap;
+  const phases = roadmap?.phases ?? [];
+  const pct = mappedTopics.length > 0 ? completedMappedCount / mappedTopics.length : 0;
+  const currentPhase =
+    phases[Math.min(phases.length - 1, Math.floor(pct * phases.length))]?.title ||
+    "Phase 1 – Exam Pattern & Foundation";
+
+  const weeklyHrsTotal = activePlan?.weeklyHours ?? (activeGoal?.dailyHours ?? 5) * 7;
+  const subjectAllocations = analytics.syllabus.subjectProgress.map((sp) => {
+    const share = sp.totalTopics / Math.max(1, mappedTopics.length);
+    return {
+      subjectId: sp.subjectId,
+      subjectName: sp.nameEn,
+      weeklyHours: Number(Math.max(1.5, weeklyHrsTotal * share).toFixed(1)),
+      completionPct: sp.progressPct,
+      topicsCount: sp.totalTopics,
+    };
+  });
+
+  const chapterDeadlines = db.chapters
+    .filter((c) => c.status === "PUBLISHED")
+    .slice(0, 10)
+    .map((ch, idx) => {
+      const chTopics = mappedTopics.filter((t) => t.chapterId === ch.id);
+      const done = chTopics.filter((t) => isTopicCompletedOrMastered(progressByTopic.get(t.id)?.status)).length;
+      return {
+        chapterId: ch.id,
+        chapterTitle: ch.titleEn,
+        subjectName: subjectMap.get(ch.subjectId)?.nameEn || "GS",
+        plannedDate: addDaysIso(today, (idx + 1) * 5),
+        status:
+          chTopics.length > 0 && done === chTopics.length
+            ? "Mastered"
+            : done > 0
+            ? "In Progress"
+            : "Scheduled",
+      };
+    });
+
+  // Exam Guide Matrix
+  const examGuideMatrix = db.subjects
+    .filter((s) => s.status === "PUBLISHED")
+    .map((sub) => {
+      const subTopics = db.topics.filter((t) => t.subjectId === sub.id && t.status === "PUBLISHED");
+      const subDone = subTopics.filter((t) => isTopicCompletedOrMastered(progressByTopic.get(t.id)?.status)).length;
+      const subQs = db.questions.filter((q) => q.subjectId === sub.id && q.publicationStatus === "PUBLISHED");
+      const pyqCount = subQs.filter((q) => q.sourceType === "OFFICIAL_PYQ").length;
+      const subDue = db.revisionSchedules.some(
+        (r) =>
+          r.userId === userId &&
+          topicMap.get(r.topicId)?.subjectId === sub.id &&
+          r.nextDueDate <= today &&
+          r.status !== "COMPLETED"
+      );
+      return {
+        subjectId: sub.id,
+        subjectName: sub.nameEn,
+        subjectNameMr: sub.nameMr,
+        chaptersCount: db.chapters.filter((c) => c.subjectId === sub.id).length,
+        topicsCount: subTopics.length,
+        completionPct: subTopics.length > 0 ? Math.round((subDone / subTopics.length) * 100) : 0,
+        practiceQuestionsCount: subQs.length,
+        pyqCount,
+        revisionStatus: (subDone === 0 ? "Not started" : subDue ? "Revision due" : "Up to date") as
+          | "Not started"
+          | "Revision due"
+          | "Up to date",
+      };
+    });
+
+  // Performance Deep Dive
+  const attempts = db.testAttempts.filter((a) => a.userId === userId && a.status !== "IN_PROGRESS");
+  const totalTimeSec = attempts.reduce((acc, a) => {
+    const ansSum = a.answers.reduce((s, ans) => s + (ans.timeSpentSec || 0), 0);
+    if (ansSum > 0) return acc + ansSum;
+    if (a.submittedAt && a.startedAt) {
+      return acc + Math.max(0, Math.round((new Date(a.submittedAt).getTime() - new Date(a.startedAt).getTime()) / 1000));
+    }
+    return acc;
+  }, 0);
+  const totalAttemptedQs = analytics.tests.totalQuestionAttempts;
+  const avgSecondsPerQuestion =
+    totalAttemptedQs > 0 && totalTimeSec > 0 ? Math.round(totalTimeSec / totalAttemptedQs) : 42;
+
+  const chapterPerformance = db.chapters
+    .filter((c) => c.status === "PUBLISHED")
+    .slice(0, 12)
+    .map((ch) => {
+      const chTopics = db.topics.filter((t) => t.chapterId === ch.id && t.status === "PUBLISHED");
+      const mastered = chTopics.filter((t) => progressByTopic.get(t.id)?.status === "MASTERED" || progressByTopic.get(t.id)?.status === "COMPLETED").length;
+      const practiced = chTopics.filter((t) => progressByTopic.get(t.id)?.status === "PRACTICE_COMPLETED" || progressByTopic.get(t.id)?.status === "REVISED").length;
+      const learned = chTopics.filter((t) => progressByTopic.get(t.id)?.status === "LEARNING_COMPLETED").length;
+      const pctCh = chTopics.length > 0 ? Math.round(((mastered + practiced) / chTopics.length) * 100) : 0;
+      const masteryLabel =
+        chTopics.length > 0 && mastered === chTopics.length
+          ? "Mastered"
+          : practiced > 0
+          ? "Practised"
+          : learned > 0
+          ? "Learned (Needs Practice)"
+          : "Not started";
+      return {
+        chapterId: ch.id,
+        chapterTitle: ch.titleEn,
+        subjectName: subjectMap.get(ch.subjectId)?.nameEn || "GS",
+        completionPct: pctCh,
+        masteryLabel,
+      };
+    });
+
+  return {
+    fiveQuestions: {
+      targetExamLabel,
+      targetPostLabel,
+      targetYear,
+      paceStatus,
+      preparationProgressPct: analytics.syllabus.coveragePct,
+      studyTimeTodayMinutes,
+      studyPlannedTodayMinutes,
+      tasksCompletedCount,
+      tasksTotalCount: todayTasks.length,
+      practiceAccuracyPct: analytics.tests.averageAccuracy,
+      studyStreakDays: analytics.study.streakDays,
+      dueRevisionsCount,
+      missedBacklogCount,
+      dailyMcqTarget: analytics.dailySummary.targetMcqs ?? 30,
+      mcqsTodayCount: analytics.dailySummary.mcqsAttempted,
+      nextTaskTitle: nextTask?.topicTitle || "Review Weekly Syllabus",
+      nextTaskSubject: nextTask?.subjectName || "General Studies",
+      nextTaskMinutes: nextTask?.plannedMinutes || 45,
+      nextTaskHref: nextTask?.nextHref || "/today",
+      nextWeeklyMilestone:
+        activePlan?.architectReport?.plan2ExamRoadmap?.[0]?.milestone ||
+        "Complete this week's priority syllabus & Sunday mock",
+    },
+    todayTasks,
+    guidanceActions,
+    planOverview: {
+      planVersion: activePlan?.version ?? 1,
+      planStatus: activePlan?.status ?? "ACTIVE",
+      startDate: activePlan?.startDate || today,
+      targetExamDate: activeGoal?.targetExamDate || roadmap?.estimatedCompletionDate || addDaysIso(today, 180),
+      totalTopics: mappedTopics.length,
+      completedTopics: completedMappedCount,
+      remainingTopics: Math.max(0, mappedTopics.length - completedMappedCount),
+      currentPhase,
+      nextMilestone:
+        activePlan?.architectReport?.plan3MonthlyTargets?.[0]?.label
+          ? `${activePlan.architectReport.plan3MonthlyTargets[0].label}: ${activePlan.architectReport.plan3MonthlyTargets[0].targetChapters} chapters + ${activePlan.architectReport.plan3MonthlyTargets[0].mockCount} mocks`
+          : "Complete foundational priority modules + weekly mocks",
+      estimatedCompletionDate: roadmap?.estimatedCompletionDate || addDaysIso(today, 120),
+      assumptions: activePlan?.assumptions ?? [
+        "Calculated from active daily availability, topic difficulty, and revision spacing.",
+      ],
+      subjectAllocations,
+      chapterDeadlines,
+    },
+    examGuideMatrix,
+    performanceDeepDive: {
+      totalStudyHours: analytics.study.totalStudyHours,
+      totalQuestionsAttempted: totalAttemptedQs,
+      overallAccuracyPct: analytics.tests.averageAccuracy,
+      syllabusCoveragePct: analytics.syllabus.coveragePct,
+      avgSecondsPerQuestion,
+      revisionEffectivenessPct: analytics.revisions.consistencyPct,
+      unresolvedMistakesCount: unresolvedMistakes.length,
+      effortVsPerformanceNote:
+        analytics.study.totalStudyHours > 0 && analytics.tests.averageAccuracy < 60
+          ? `Study hours logged (${analytics.study.totalStudyHours}h) show strong effort, while measured MCQ accuracy (${analytics.tests.averageAccuracy}%) indicates reading needs to pair with active recall & mistake analysis.`
+          : `Study effort (${analytics.study.totalStudyHours}h) and test accuracy (${analytics.tests.averageAccuracy}%) are tracked separately so passive reading is never mistaken for mastery.`,
+      chapterPerformance,
+    },
+    availabilityOverview: (() => {
+      if (!activeGoal) {
+        return {
+          routineMode: "DETAILED_24H" as const,
+          selectedRoutineLabel: "Not Configured",
+          todayAvailableHours: 0,
+          nextAvailableSlot: "Configure availability",
+          availableHoursPerWeek: 0,
+          totalAvailableHours: 0,
+          estimatedRequiredHours: 0,
+          remainingHours: 0,
+          loggedHours: analytics.study.totalStudyHours,
+          timeBreakdown: null,
+          feasibilityReport: null,
+        };
+      }
+      const { availability } = getOrBuildStudentAvailability(db, userId);
+      const timeBreakdown =
+        activePlan?.timeBreakdown ??
+        estimatePreparationBreakdown(db, userId, activeGoal, mappedTopics);
+      const feasibilityReport =
+        activePlan?.feasibilityReport ??
+        calculateFeasibilityReport(db, userId, activeGoal, availability, timeBreakdown, mappedTopics);
+      const availWeeklyMins = Object.values(availability.weeklySlots).reduce(
+        (sum, arr) =>
+          sum + arr.reduce((a, s) => a + Math.max(0, hmToMinutes(s.endHm) - hmToMinutes(s.startHm)), 0),
+        0
+      );
+      const jsDow = new Date(`${today}T00:00:00.000Z`).getUTCDay();
+      const dayKey = (["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const)[jsDow];
+      const todaySlots = availability.weeklySlots[dayKey] || [];
+      const todayAvailMins = todaySlots.reduce(
+        (a, s) => a + Math.max(0, hmToMinutes(s.endHm) - hmToMinutes(s.startHm)),
+        0
+      );
+      const nextAvailableSlot = todaySlots[0]
+        ? `${todaySlots[0].startHm} – ${todaySlots[0].endHm}`
+        : "Rest / Holiday Day";
+      const selectedRoutineLabel = availability.selectedTemplateId
+        ? ROUTINE_TEMPLATES.find((t) => t.id === availability.selectedTemplateId)?.name ??
+          `${availability.selectedTemplateId.replace(/_/g, " ")} Template`
+        : availability.routineMode === "QUICK_CURATED"
+        ? "Curated Template Routine"
+        : "Custom 24-Hour Routine";
+      const loggedHours = analytics.study.totalStudyHours;
+      return {
+        routineMode: availability.routineMode ?? activeGoal.routineMode ?? "DETAILED_24H",
+        selectedRoutineLabel,
+        todayAvailableHours: Number((todayAvailMins / 60).toFixed(1)),
+        nextAvailableSlot,
+        availableHoursPerWeek: Number((availWeeklyMins / 60).toFixed(1)),
+        totalAvailableHours: feasibilityReport.totalAvailableHours,
+        estimatedRequiredHours: timeBreakdown.totalEstimatedHours,
+        remainingHours: Math.max(0, Math.round(timeBreakdown.totalEstimatedHours - loggedHours)),
+        loggedHours,
+        timeBreakdown,
+        feasibilityReport,
+      };
+    })(),
+  };
+}
