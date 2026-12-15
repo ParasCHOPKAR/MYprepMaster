@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { hashToken } from "@/lib/auth/crypto";
-import { attachSessionCookie, createSessionForUser, sanitizeUser } from "@/lib/auth/session";
+import {
+  attachSessionCookie,
+  createSessionForUser,
+  isUserOnboardingCompleted,
+  sanitizeUser,
+} from "@/lib/auth/session";
 import { appendAuditLog } from "@/lib/auth/audit";
 import { verifyOtpSchema } from "@/validators/schemas";
 
@@ -16,9 +21,6 @@ export async function POST(req: Request) {
       );
     }
 
-    if (!parsed.data.email) {
-      return NextResponse.json({ error: "Email is required" }, { status: 400 });
-    }
     const email = parsed.data.email.toLowerCase().trim();
     const { otp, purpose } = parsed.data;
 
@@ -49,12 +51,12 @@ export async function POST(req: Request) {
       }
 
       const nowIso = new Date().toISOString();
-      record.consumedAt = nowIso;
-      const user = db.users.find((u) => u.email.toLowerCase() === email && u.status !== "deleted");
+      const user = db.users.find((u) => u.email.toLowerCase() === email && u.status === "active");
       if (!user) {
-        return { error: "Account not found", status: 404 };
+        return { error: "Active account not found", status: 404 };
       }
 
+      record.consumedAt = nowIso;
       user.emailVerified = true;
       user.failedLoginAttempts = 0;
       user.lockedUntil = undefined;
@@ -83,11 +85,13 @@ export async function POST(req: Request) {
     const hasGoal = dbAfter.userGoals.some(
       (g) => g.userId === outcome.user.id && g.isActive
     );
+    const onboardingCompleted = isUserOnboardingCompleted(dbAfter, outcome.user);
 
     const res = NextResponse.json({
       message: "Email verified successfully",
-      user: sanitizeUser(outcome.user),
+      user: sanitizeUser(outcome.user, onboardingCompleted),
       hasGoal,
+      onboardingCompleted,
     });
     attachSessionCookie(res, cookieValue, req);
     return res;

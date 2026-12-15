@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
-import { requireAuth } from "@/lib/auth/session";
+import { requireAuth, sanitizeUser } from "@/lib/auth/session";
+import { appendAuditLog } from "@/lib/auth/audit";
 import { generateId } from "@/lib/auth/crypto";
 import { goalSchema } from "@/validators/schemas";
 import {
@@ -124,7 +125,17 @@ export async function POST(req: Request) {
       const user = db.users.find((u) => u.id === auth.user.id);
       if (user) {
         user.preferredLanguage = parsed.data.preferredLanguage;
+        user.onboardingCompleted = true;
         user.updatedAt = nowIso;
+        appendAuditLog(db, {
+          actorId: user.id,
+          actorEmail: user.email,
+          actorRole: user.role,
+          action: "AUTH_ONBOARDING_COMPLETED",
+          entityType: "User",
+          entityId: user.id,
+          details: `Completed onboarding for ${goal.examGroup} with language ${goal.preferredLanguage}`,
+        });
       }
 
       // Sync opt-in AI goal memory if consent permits
@@ -161,7 +172,14 @@ export async function POST(req: Request) {
         parsed.data.unavailableDates || [],
         selectedOverride
       );
-      return { goal, plan, analysis: analysisSummary, sessionsCount: sessions.length };
+      return {
+        goal,
+        plan,
+        analysis: analysisSummary,
+        sessionsCount: sessions.length,
+        onboardingCompleted: true,
+        user: user ? sanitizeUser(user, true) : undefined,
+      };
     });
 
     return NextResponse.json(outcome, { status: 201 });

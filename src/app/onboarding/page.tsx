@@ -10,6 +10,7 @@ function MethodSelectionContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [hasSavedRoutine, setHasSavedRoutine] = useState(false);
+  const [onboardingCompleted, setOnboardingCompleted] = useState(false);
 
   useEffect(() => {
     const view = searchParams.get("view") || searchParams.get("mode");
@@ -17,6 +18,15 @@ function MethodSelectionContent() {
       router.replace("/onboarding/exam-setup");
       return;
     }
+
+    fetch("/api/users/me", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.onboardingCompleted) {
+          setOnboardingCompleted(true);
+        }
+      })
+      .catch(() => undefined);
 
     fetch("/api/availability")
       .then((r) => (r.ok ? r.json() : null))
@@ -41,14 +51,26 @@ function MethodSelectionContent() {
           <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 flex flex-wrap items-center justify-between gap-3 text-xs text-emerald-950">
             <span className="flex items-center gap-2 font-semibold">
               <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
-              You already have a saved weekly routine. You can update it below or go straight to Step 3.
+              {onboardingCompleted
+                ? "Your onboarding & study plan are already active. Update your routine below or return to your dashboard."
+                : "You already have a saved weekly routine. You can update it below or go straight to Step 3."}
             </span>
-            <Link
-              href="/onboarding/exam-setup"
-              className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold inline-flex items-center gap-1.5"
-            >
-              Go to Exam Goal &amp; 5 Study Plans <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              {onboardingCompleted && (
+                <Link
+                  href="/dashboard"
+                  className="px-4 py-2 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white font-extrabold inline-flex items-center gap-1.5"
+                >
+                  Open My Dashboard <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              )}
+              <Link
+                href="/onboarding/exam-setup"
+                className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold inline-flex items-center gap-1.5"
+              >
+                Go to Exam Goal &amp; 5 Study Plans <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
           </div>
         )}
 

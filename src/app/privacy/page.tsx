@@ -12,7 +12,7 @@ export default function PrivacyPage() {
             <h2 className="font-bold text-[#7a0d27]">1. Data Minimization &amp; Purpose</h2>
             <p>
               MyPrepMaster collects only the personal information necessary to operate your
-              preparation workspace: your name, email/phone for authentication, study goals,
+              preparation workspace: your name, email for authentication, study goals,
               availability schedule, topic progress, practice attempts, and subscription records.
             </p>
           </section>

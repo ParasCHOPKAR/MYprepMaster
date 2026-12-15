@@ -58,6 +58,9 @@ export function PublicHeaderAccount({
         const data = await res.json();
         if (!active) return;
         setUser(data.user ?? null);
+        if (data.user?.preferredLanguage) {
+          setLang(data.user.preferredLanguage, { persistUser: false });
+        }
         setActivePlan(data.activePlan ?? null);
         setUnreadNotifications(data.unreadNotifications || 0);
         setAuthResolved(true);
@@ -68,7 +71,7 @@ export function PublicHeaderAccount({
     return () => {
       active = false;
     };
-  }, [setUser, setActivePlan, setUnreadNotifications]);
+  }, [setUser, setLang, setActivePlan, setUnreadNotifications]);
 
   useEffect(() => {
     function handleOutsideClick(e: MouseEvent) {
@@ -99,7 +102,11 @@ export function PublicHeaderAccount({
       ? displayUser.role.replace("_", " ").toUpperCase()
       : normalizePlanCode(displayUser.planCode).replace("_", " ")
     : "";
-  const workspaceHref = isStaff ? "/admin" : "/dashboard";
+  const workspaceHref = isStaff
+    ? "/admin"
+    : displayUser && displayUser.onboardingCompleted === false
+    ? "/onboarding"
+    : "/dashboard";
 
   return (
     <div className="flex items-center gap-2 shrink-0">

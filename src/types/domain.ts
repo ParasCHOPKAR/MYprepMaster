@@ -95,9 +95,9 @@ export interface User {
   passwordHash: string;
   role: UserRole;
   emailVerified: boolean;
+  onboardingCompleted?: boolean;
   status: AccountStatus;
   preferredLanguage: LanguagePref;
-  phone?: string;
   timezone?: string;
   mfaEnabled?: boolean;
   planCode: PlanCode;
@@ -111,8 +111,7 @@ export interface User {
 export interface OtpVerification {
   id: string;
   email: string;
-  phone?: string;
-  channel?: "EMAIL" | "PHONE";
+  channel?: "EMAIL";
   otpHash: string;
   purpose: "verify_email" | "reset_password" | "login_otp";
   expiresAt: string;

@@ -10,13 +10,11 @@ import type { DatabaseSchema } from "@/types/domain";
 export const OTP_TTL_MS = 10 * 60 * 1000;
 export const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
 
-/** Invalidates older unconsumed OTPs for `(email, purpose)` and stores a fresh hashed OTP. */
+/** Invalidates older unconsumed email OTPs for `(email, purpose)` and stores a fresh hashed OTP. */
 export function issueOtpInDraft(
   db: DatabaseSchema,
   params: {
     email: string;
-    phone?: string;
-    channel?: "EMAIL" | "PHONE";
     purpose: OtpEmailPurpose;
     enforceCooldown?: boolean;
   }
@@ -47,8 +45,7 @@ export function issueOtpInDraft(
   db.otpVerifications.push({
     id: generateId("otp"),
     email,
-    phone: params.phone,
-    channel: params.channel ?? "EMAIL",
+    channel: "EMAIL",
     otpHash: hashToken(`${email}:${otp}:${params.purpose}`),
     purpose: params.purpose,
     expiresAt,

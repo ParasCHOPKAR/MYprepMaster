@@ -87,7 +87,7 @@ interface DiagQuestion {
 
 export function OnboardingArchitectWizard() {
   const router = useRouter();
-  const { lang: appLang, setLang: setAppLang } = useAppStore();
+  const { lang: appLang, setLang: setAppLang, setUser } = useAppStore();
   const [step, setStep] = useState<number>(1);
   const [posts, setPosts] = useState<Post[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -541,7 +541,11 @@ export function OnboardingArchitectWizard() {
       setError(data.error || "Could not save your study plan.");
       return;
     }
-    router.push("/my-plan");
+    if (data.user) {
+      setUser(data.user);
+      setAppLang(data.user.preferredLanguage || "BOTH", { persistUser: false });
+    }
+    router.push("/dashboard");
     router.refresh();
   }
 

@@ -56,9 +56,13 @@ function getSmtpConfig(): {
     };
   }
 
-  const smtpHost = process.env.SMTP_HOST?.trim();
   const smtpUser = process.env.SMTP_USER?.trim();
   const smtpPass = process.env.SMTP_PASS?.trim();
+  const smtpHost =
+    process.env.SMTP_HOST?.trim() ||
+    (smtpUser && smtpPass && smtpUser.toLowerCase().endsWith("@gmail.com")
+      ? "smtp.gmail.com"
+      : undefined);
   if (smtpHost && smtpUser && smtpPass) {
     const port = Number(process.env.SMTP_PORT || 465);
     const secure =

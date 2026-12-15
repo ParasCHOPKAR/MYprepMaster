@@ -12,7 +12,6 @@ export default function SettingsPage() {
   const router = useRouter();
   const { setUser, setLang } = useAppStore();
   const [fullName, setFullName] = useState("");
-  const [phone, setPhone] = useState("");
   const [preferredLanguage, setPreferredLanguage] = useState<LanguagePref>("BOTH");
   const [prefs, setPrefs] = useState<NotificationPreference | null>(null);
   const [consent, setConsent] = useState<UserConsent | null>(null);
@@ -46,7 +45,6 @@ export default function SettingsPage() {
       .then((d) => {
         if (active && d.user) {
           setFullName(d.user.fullName);
-          setPhone(d.user.phone || "");
           setPreferredLanguage(d.user.preferredLanguage);
           setConsent(d.consent || null);
         }
@@ -71,7 +69,7 @@ export default function SettingsPage() {
     const res = await fetch("/api/users/me", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ fullName, phone, preferredLanguage, consent }),
+      body: JSON.stringify({ fullName, preferredLanguage, consent }),
     });
     if (res.ok) {
       const d = await res.json();
@@ -167,23 +165,13 @@ export default function SettingsPage() {
           className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4"
         >
           <h2 className="font-bold text-slate-900 text-sm">Profile &amp; Privacy Consents</h2>
-          <div className="grid sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Full Name</label>
-              <input
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Phone (for OTP)</label>
-              <input
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-              />
-            </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">Full Name</label>
+            <input
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+            />
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-600 mb-1">

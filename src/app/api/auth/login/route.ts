@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { runDummyPasswordCheck, verifyPassword } from "@/lib/auth/crypto";
-import { attachSessionCookie, createSessionForUser, sanitizeUser } from "@/lib/auth/session";
+import {
+  attachSessionCookie,
+  createSessionForUser,
+  isUserOnboardingCompleted,
+  sanitizeUser,
+} from "@/lib/auth/session";
 import { appendAuditLog } from "@/lib/auth/audit";
 import { loginSchema } from "@/validators/schemas";
 
@@ -30,7 +35,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
     }
 
-    if (existingUser.status === "suspended") {
+    if (existingUser.status !== "active") {
       return NextResponse.json(
         { error: "Your account is suspended. Contact support." },
         { status: 403 }
@@ -140,10 +145,12 @@ export async function POST(req: Request) {
 
     const { cookieValue } = await createSessionForUser(updatedUser.id, req);
     const hasGoal = db.userGoals.some((g) => g.userId === updatedUser.id && g.isActive);
+    const onboardingCompleted = isUserOnboardingCompleted(db, updatedUser);
 
     const res = NextResponse.json({
-      user: sanitizeUser(updatedUser),
+      user: sanitizeUser(updatedUser, onboardingCompleted),
       hasGoal,
+      onboardingCompleted,
     });
     attachSessionCookie(res, cookieValue, req);
     return res;

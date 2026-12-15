@@ -4,10 +4,12 @@ import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { BrandLogo } from "@/components/ui/BrandLogo";
+import { useAppStore } from "@/stores/app-store";
 
 function VerifyEmailInner() {
   const params = useSearchParams();
   const router = useRouter();
+  const { setUser, setLang } = useAppStore();
   const [email, setEmail] = useState(params.get("email") || "");
   const [otp, setOtp] = useState(params.get("devOtp") || "");
   const [devOtp, setDevOtp] = useState(params.get("devOtp") || "");
@@ -42,7 +44,12 @@ function VerifyEmailInner() {
       setError(data.error || "OTP verification failed");
       return;
     }
-    router.push(data.hasGoal ? "/dashboard" : "/onboarding");
+    if (data.user) {
+      setUser(data.user);
+      setLang(data.user.preferredLanguage || "BOTH", { persistUser: false });
+    }
+    const onboardingDone = Boolean(data.onboardingCompleted ?? data.hasGoal);
+    router.push(onboardingDone ? "/dashboard" : "/onboarding");
     router.refresh();
   }
 

@@ -12,9 +12,9 @@ const UserSchema = new Schema(
       default: "student",
     },
     emailVerified: { type: Boolean, default: false },
+    onboardingCompleted: { type: Boolean, default: false },
     status: { type: String, enum: ["active", "suspended", "deleted"], default: "active" },
     preferredLanguage: { type: String, enum: ["EN", "HI", "MR", "BOTH"], default: "BOTH" },
-    phone: String,
     timezone: String,
     mfaEnabled: { type: Boolean, default: false },
     planCode: {
@@ -32,8 +32,7 @@ const UserSchema = new Schema(
 const OtpVerificationSchema = new Schema({
   otpId: { type: String, index: true },
   email: { type: String, required: true, index: true },
-  phone: String,
-  channel: { type: String, enum: ["EMAIL", "PHONE"], default: "EMAIL" },
+  channel: { type: String, enum: ["EMAIL"], default: "EMAIL" },
   otpHash: { type: String, required: true },
   purpose: { type: String, enum: ["verify_email", "reset_password", "login_otp"], required: true },
   expiresAt: { type: Date, required: true, index: { expires: 0 } },

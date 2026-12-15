@@ -1,43 +1,62 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
-import { hashToken, normalizePhone } from "@/lib/auth/crypto";
-import { attachSessionCookie, createSessionForUser, sanitizeUser } from "@/lib/auth/session";
+import { hashToken } from "@/lib/auth/crypto";
+import {
+  attachSessionCookie,
+  createSessionForUser,
+  isUserOnboardingCompleted,
+  sanitizeUser,
+} from "@/lib/auth/session";
 import { apiError } from "@/lib/api/response";
 import { appendAuditLog } from "@/lib/auth/audit";
 import { dispatchOtpAndBuildPayload, issueOtpInDraft } from "@/lib/auth/otp-dispatch";
+
+const emailCheck = z.string().email("Enter a valid email address");
 
 export async function POST(req: Request) {
   try {
     const body = await req.json();
     const action = body.action || "request";
-    const channel: "EMAIL" | "PHONE" = body.channel === "PHONE" ? "PHONE" : "EMAIL";
-    const identifier = String(body.identifier || body.email || body.phone || "").trim();
+    const rawEmail = String(body.email || body.identifier || "").trim().toLowerCase();
 
-    if (!identifier) {
-      return apiError("INVALID_IDENTIFIER", "Email or phone number is required", 400);
+    const parsedEmail = emailCheck.safeParse(rawEmail);
+    if (!parsedEmail.success) {
+      return apiError("INVALID_EMAIL", "A valid registered email address is required", 400);
     }
+    const email = parsedEmail.data;
 
     if (action === "request") {
       const outcome = await mutateDbAsync((draft) => {
         const user = draft.users.find(
-          (u) =>
-            u.status !== "deleted" &&
-            (channel === "EMAIL"
-              ? u.email.toLowerCase() === identifier.toLowerCase()
-              : normalizePhone(u.phone || "") === normalizePhone(identifier))
+          (u) => u.status !== "deleted" && u.email.toLowerCase() === email
         );
 
         if (!user) {
-          return { error: `No active account found for this ${channel.toLowerCase()}`, code: "ACCOUNT_NOT_FOUND", status: 404 as const };
+          return {
+            error: "No account found with this email address",
+            code: "ACCOUNT_NOT_FOUND",
+            status: 404 as const,
+          };
         }
-        if (user.status === "suspended") {
-          return { error: "Account is suspended", code: "ACCOUNT_SUSPENDED", status: 403 as const };
+        if (user.status !== "active") {
+          return {
+            error: "Your account is suspended. Contact support.",
+            code: "ACCOUNT_SUSPENDED",
+            status: 403 as const,
+          };
+        }
+        if (!user.emailVerified) {
+          return {
+            error: "Email is not verified yet. Please verify your email OTP first.",
+            code: "EMAIL_NOT_VERIFIED",
+            requiresVerification: true as const,
+            status: 403 as const,
+          };
         }
 
         const issued = issueOtpInDraft(draft, {
           email: user.email,
-          phone: user.phone,
-          channel,
           purpose: "login_otp",
           enforceCooldown: true,
         });
@@ -54,6 +73,17 @@ export async function POST(req: Request) {
       });
 
       if ("error" in outcome && outcome.error) {
+        if ("requiresVerification" in outcome && outcome.requiresVerification) {
+          return NextResponse.json(
+            {
+              error: outcome.error,
+              code: outcome.code,
+              requiresVerification: true,
+              email,
+            },
+            { status: outcome.status }
+          );
+        }
         return apiError(outcome.code ?? "OTP_ERROR", outcome.error, outcome.status ?? 400);
       }
       if (!("user" in outcome) || !outcome.user) {
@@ -78,9 +108,9 @@ export async function POST(req: Request) {
 
       return NextResponse.json({
         message: emailResult.sent
-          ? `6-digit sign-in OTP sent to ${outcome.user.email}.`
-          : `OTP generated for ${channel.toLowerCase()}.`,
-        channel,
+          ? `6-digit sign-in OTP sent to ${outcome.user.email}. Check your inbox or spam folder.`
+          : "Sign-in OTP generated.",
+        channel: "EMAIL",
         email: outcome.user.email,
         emailSent: emailResult.sent,
         provider: emailResult.provider,
@@ -90,33 +120,37 @@ export async function POST(req: Request) {
 
     if (action === "verify") {
       const otp = String(body.otp || "").trim();
-      if (otp.length !== 6) {
+      if (!/^\d{6}$/.test(otp)) {
         return apiError("INVALID_OTP", "OTP must be 6 digits", 400);
       }
 
       const outcome = await mutateDbAsync((db) => {
         const user = db.users.find(
-          (u) =>
-            u.status !== "deleted" &&
-            (channel === "EMAIL"
-              ? u.email.toLowerCase() === identifier.toLowerCase()
-              : normalizePhone(u.phone || "") === normalizePhone(identifier))
+          (u) => u.status !== "deleted" && u.email.toLowerCase() === email
         );
         if (!user) return { error: "Account not found", code: "ACCOUNT_NOT_FOUND", status: 404 };
-        if (user.status === "suspended") {
+        if (user.status !== "active") {
           return { error: "Account is suspended", code: "ACCOUNT_SUSPENDED", status: 403 };
+        }
+        if (!user.emailVerified) {
+          return {
+            error: "Email is not verified yet. Please verify your email first.",
+            code: "EMAIL_NOT_VERIFIED",
+            requiresVerification: true as const,
+            status: 403,
+          };
         }
 
         const record = [...db.otpVerifications]
           .reverse()
           .find((o) => o.email === user.email && o.purpose === "login_otp" && !o.consumedAt);
 
-        if (!record) return { error: "No active OTP found", code: "OTP_MISSING", status: 400 };
+        if (!record) return { error: "No active OTP found. Request a new code.", code: "OTP_MISSING", status: 400 };
         if (new Date(record.expiresAt).getTime() < Date.now()) {
           return { error: "OTP expired. Request a new code.", code: "OTP_EXPIRED", status: 400 };
         }
         if (record.attempts >= 5) {
-          return { error: "Too many failed attempts", code: "OTP_LOCKED", status: 429 };
+          return { error: "Too many failed attempts. Request a new code.", code: "OTP_LOCKED", status: 429 };
         }
 
         const expected = hashToken(`${user.email}:${otp}:login_otp`);
@@ -131,7 +165,6 @@ export async function POST(req: Request) {
 
         const nowIso = new Date().toISOString();
         record.consumedAt = nowIso;
-        user.emailVerified = true;
         user.failedLoginAttempts = 0;
         user.lockedUntil = undefined;
         user.lastLoginAt = nowIso;
@@ -144,18 +177,25 @@ export async function POST(req: Request) {
           action: "AUTH_LOGIN_OTP",
           entityType: "User",
           entityId: user.id,
-          details: `Signed in via ${channel} OTP`,
+          details: "Signed in via Email OTP",
         });
 
         return { user };
       });
 
       if ("error" in outcome && outcome.error) {
-        return apiError(
-          outcome.code ?? "OTP_ERROR",
-          outcome.error,
-          outcome.status ?? 400
-        );
+        if ("requiresVerification" in outcome && outcome.requiresVerification) {
+          return NextResponse.json(
+            {
+              error: outcome.error,
+              code: outcome.code,
+              requiresVerification: true,
+              email,
+            },
+            { status: outcome.status ?? 403 }
+          );
+        }
+        return apiError(outcome.code ?? "OTP_ERROR", outcome.error, outcome.status ?? 400);
       }
       if (!("user" in outcome) || !outcome.user) {
         return apiError("OTP_ERROR", "OTP verification failed", 400);
@@ -166,11 +206,13 @@ export async function POST(req: Request) {
       const hasGoal = dbAfter.userGoals.some(
         (g) => g.userId === outcome.user.id && g.isActive
       );
+      const onboardingCompleted = isUserOnboardingCompleted(dbAfter, outcome.user);
 
       const res = NextResponse.json({
-        message: "Signed in via OTP",
-        user: sanitizeUser(outcome.user),
+        message: "Signed in via Email OTP",
+        user: sanitizeUser(outcome.user, onboardingCompleted),
         hasGoal,
+        onboardingCompleted,
       });
       attachSessionCookie(res, cookieValue, req);
       return res;

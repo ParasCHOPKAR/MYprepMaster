@@ -22,10 +22,15 @@ export async function POST(req: Request) {
         return { error: "Account not found", status: 404 as const };
       }
 
+      if (otpPurpose === "login_otp" && !user.emailVerified) {
+        return {
+          error: "Email is not verified yet. Please verify your email first.",
+          status: 403 as const,
+        };
+      }
+
       const issued = issueOtpInDraft(db, {
         email,
-        phone: user.phone,
-        channel: "EMAIL",
         purpose: otpPurpose,
         enforceCooldown: true,
       });
@@ -57,7 +62,7 @@ export async function POST(req: Request) {
         {
           error:
             emailResult.hint ||
-            `Failed to email OTP to ${email}. Please check mail configuration or retry.`,
+            `Failed to email OTP to ${email}. Please check Gmail SMTP configuration or retry.`,
           emailSent: false,
           provider: emailResult.provider,
         },

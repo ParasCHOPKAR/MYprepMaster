@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { BrandLogo } from "@/components/ui/BrandLogo";
-import { useAppStore } from "@/stores/app-store";
+import { useAppStore, type ClientUser } from "@/stores/app-store";
 
 const ALLOW_DEMO_QUICK_ACCOUNTS =
   process.env.NODE_ENV !== "production" ||
@@ -23,17 +23,25 @@ const STAFF_DEMOS = [
   { label: "AI Reviewer", email: "reviewer@mpscmaster.in", pass: "Reviewer@123", dest: "/admin/ai-review" },
 ];
 
+function resolveSafeNextUrl(rawNext: string | null): string | null {
+  if (!rawNext) return null;
+  if (!rawNext.startsWith("/") || rawNext.startsWith("//") || rawNext.startsWith("/login")) {
+    return null;
+  }
+  return rawNext;
+}
+
 function LoginInner() {
   const router = useRouter();
   const params = useSearchParams();
   const highlightedPlan = params.get("plan") || "";
-  const { setUser, setActivePlan, setUnreadNotifications } = useAppStore();
+  const nextParam = resolveSafeNextUrl(params.get("next"));
+  const { setUser, setLang, setActivePlan, setUnreadNotifications } = useAppStore();
 
   const [mode, setMode] = useState<"PASSWORD" | "OTP">("PASSWORD");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [otpChannel, setOtpChannel] = useState<"EMAIL" | "PHONE">("EMAIL");
-  const [otpIdentifier, setOtpIdentifier] = useState("");
+  const [otpEmail, setOtpEmail] = useState("");
   const [otpCode, setOtpCode] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [otpInfo, setOtpInfo] = useState("");
@@ -48,6 +56,37 @@ function LoginInner() {
     const t = setTimeout(() => setOtpCooldown((c) => c - 1), 1000);
     return () => clearTimeout(t);
   }, [otpCooldown]);
+
+  function finishAuthenticatedRedirect(data: {
+    user?: ClientUser;
+    onboardingCompleted?: boolean;
+    hasGoal?: boolean;
+  }, preferredDest?: string) {
+    if (data.user) {
+      setUser(data.user);
+      setLang(data.user.preferredLanguage || "BOTH", { persistUser: false });
+    }
+
+    if (preferredDest) {
+      router.push(preferredDest);
+      router.refresh();
+      return;
+    }
+
+    if (data.user?.role !== "student") {
+      router.push("/admin");
+      router.refresh();
+      return;
+    }
+
+    const doneOnboarding = Boolean(data.onboardingCompleted ?? data.hasGoal);
+    if (!doneOnboarding) {
+      router.push("/onboarding");
+    } else {
+      router.push(nextParam || "/dashboard");
+    }
+    router.refresh();
+  }
 
   async function doLogin(targetEmail: string, targetPass: string, preferredDest?: string) {
     setError("");
@@ -72,22 +111,7 @@ function LoginInner() {
       return;
     }
 
-    if (data.user) setUser(data.user);
-
-    if (preferredDest) {
-      router.push(preferredDest);
-      router.refresh();
-      return;
-    }
-
-    if (data.user?.role !== "student") {
-      router.push("/admin");
-    } else if (!data.hasGoal) {
-      router.push("/onboarding");
-    } else {
-      router.push("/dashboard");
-    }
-    router.refresh();
+    finishAuthenticatedRedirect(data, preferredDest);
   }
 
   async function requestOtp(e?: React.FormEvent) {
@@ -100,13 +124,16 @@ function LoginInner() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         action: "request",
-        channel: otpChannel,
-        identifier: otpIdentifier,
+        email: otpEmail,
       }),
     });
     const data = await res.json();
     setLoading(false);
     if (!res.ok) {
+      if (data.requiresVerification) {
+        router.push(`/verify-email?email=${encodeURIComponent(otpEmail)}`);
+        return;
+      }
       setError(data.error || "Could not send OTP");
       return;
     }
@@ -128,26 +155,22 @@ function LoginInner() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         action: "verify",
-        channel: otpChannel,
-        identifier: otpIdentifier,
+        email: otpEmail,
         otp: otpCode,
       }),
     });
     const data = await res.json();
     setLoading(false);
     if (!res.ok) {
+      if (data.requiresVerification) {
+        router.push(`/verify-email?email=${encodeURIComponent(otpEmail)}`);
+        return;
+      }
       setError(data.error || "OTP verification failed");
       return;
     }
-    if (data.user) setUser(data.user);
-    if (data.user?.role !== "student") {
-      router.push("/admin");
-    } else if (!data.hasGoal) {
-      router.push("/onboarding");
-    } else {
-      router.push("/dashboard");
-    }
-    router.refresh();
+
+    finishAuthenticatedRedirect(data);
   }
 
   return (
@@ -159,7 +182,7 @@ function LoginInner() {
           </Link>
           <h1 className="text-2xl font-bold text-[#1f1216] mt-4">Welcome Back</h1>
           <p className="text-xs text-[#6e5a60] mt-1">
-            Sign in with password or Email/Phone OTP.
+            Sign in with your Password or 6-digit Email OTP.
           </p>
         </div>
 
@@ -186,7 +209,7 @@ function LoginInner() {
               mode === "OTP" ? "bg-white shadow-sm text-slate-900" : "text-slate-600"
             }`}
           >
-            Phone / Email OTP
+            Email OTP Login
           </button>
         </div>
 
@@ -211,7 +234,7 @@ function LoginInner() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                placeholder="student@mpscmaster.in"
+                placeholder="aspirant@example.com"
                 className="w-full px-3.5 py-2.5 rounded-xl border border-[#e3cfd4] text-sm focus:outline-none focus:ring-2 focus:ring-[#7a0d27]/20 focus:border-[#7a0d27]"
               />
             </div>
@@ -242,92 +265,76 @@ function LoginInner() {
             </button>
           </form>
         ) : (
-          <div className="space-y-4">
-            <div className="flex gap-2">
-              {(["EMAIL", "PHONE"] as const).map((ch) => (
-                <button
-                  key={ch}
-                  type="button"
-                  onClick={() => {
-                    setOtpChannel(ch);
+          <form onSubmit={otpSent ? verifyOtpLogin : requestOtp} className="space-y-3.5">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Registered Email
+              </label>
+              <input
+                type="email"
+                value={otpEmail}
+                onChange={(e) => {
+                  setOtpEmail(e.target.value);
+                  if (otpSent) {
                     setOtpSent(false);
-                    setOtpIdentifier("");
-                  }}
-                  className={`flex-1 py-2 rounded-xl border text-xs font-semibold transition-colors ${
-                    otpChannel === ch
-                      ? "bg-[#fdf2f4] border-[#7a0d27] text-[#7a0d27]"
-                      : "border-[#e3cfd4] text-[#5e464c] hover:bg-[#faf6f2]"
-                  }`}
-                >
-                  {ch === "EMAIL" ? "Email OTP" : "Phone OTP"}
-                </button>
-              ))}
+                    setOtpCode("");
+                    setOtpInfo("");
+                  }
+                }}
+                required
+                placeholder="aspirant@example.com"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#e3cfd4] text-sm focus:outline-none focus:ring-2 focus:ring-[#7a0d27]/20 focus:border-[#7a0d27]"
+              />
             </div>
 
-            <form onSubmit={otpSent ? verifyOtpLogin : requestOtp} className="space-y-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  {otpChannel === "EMAIL" ? "Registered Email" : "Registered Phone"}
-                </label>
+            {otpInfo && (
+              <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
+                {otpInfo}
+              </div>
+            )}
+
+            {devOtpPreview && (
+              <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                Local Dev OTP Preview: <span className="font-bold">{devOtpPreview}</span>
+              </div>
+            )}
+
+            {otpSent && (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    6-Digit OTP
+                  </label>
+                  <button
+                    type="button"
+                    disabled={otpCooldown > 0 || loading}
+                    onClick={() => requestOtp()}
+                    className="text-[11px] font-semibold text-[#7a0d27] hover:underline disabled:text-slate-400"
+                  >
+                    {otpCooldown > 0 ? `Resend in ${otpCooldown}s` : "Resend OTP"}
+                  </button>
+                </div>
                 <input
-                  type={otpChannel === "EMAIL" ? "email" : "tel"}
-                  value={otpIdentifier}
-                  onChange={(e) => setOtpIdentifier(e.target.value)}
+                  type="text"
+                  inputMode="numeric"
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  maxLength={6}
                   required
-                  placeholder={
-                    otpChannel === "EMAIL" ? "student@mpscmaster.in" : "+91 98220 00001"
-                  }
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  placeholder="123456"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#e3cfd4] text-sm font-mono tracking-widest focus:outline-none focus:ring-2 focus:ring-[#7a0d27]/20 focus:border-[#7a0d27]"
                 />
               </div>
+            )}
 
-              {otpInfo && (
-                <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
-                  {otpInfo}
-                </div>
-              )}
-
-              {devOtpPreview && (
-                <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
-                  Local Dev OTP Preview: <span className="font-bold">{devOtpPreview}</span>
-                </div>
-              )}
-
-              {otpSent && (
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label className="block text-xs font-semibold text-slate-700">
-                      6-Digit OTP
-                    </label>
-                    <button
-                      type="button"
-                      disabled={otpCooldown > 0 || loading}
-                      onClick={() => requestOtp()}
-                      className="text-[11px] font-semibold text-[#7a0d27] hover:underline disabled:text-slate-400"
-                    >
-                      {otpCooldown > 0 ? `Resend in ${otpCooldown}s` : "Resend OTP"}
-                    </button>
-                  </div>
-                  <input
-                    value={otpCode}
-                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                    maxLength={6}
-                    required
-                    placeholder="123456"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-mono tracking-widest"
-                  />
-                </div>
-              )}
-
-              <button
-                disabled={loading}
-                type="submit"
-                className="w-full bg-[#7a0d27] hover:bg-[#5e091e] disabled:opacity-60 text-white font-semibold py-2.5 rounded-xl text-sm"
-              >
-                {loading ? "Processing..." : otpSent ? "Verify & Sign In" : "Send 6-Digit OTP"}
-              </button>
-            </form>
-          </div>
+            <button
+              disabled={loading}
+              type="submit"
+              className="w-full bg-[#7a0d27] hover:bg-[#5e091e] disabled:opacity-60 text-white font-semibold py-2.5 rounded-xl text-sm transition-colors"
+            >
+              {loading ? "Processing..." : otpSent ? "Verify OTP & Sign In" : "Send 6-Digit Email OTP"}
+            </button>
+          </form>
         )}
 
         {ALLOW_DEMO_QUICK_ACCOUNTS && (
@@ -385,7 +392,7 @@ function LoginInner() {
             href={highlightedPlan ? `/register?plan=${highlightedPlan}` : "/register"}
             className="text-[#7a0d27] font-semibold hover:underline"
           >
-            Register with Email OTP
+            Create Account with Email OTP
           </Link>
         </p>
       </div>

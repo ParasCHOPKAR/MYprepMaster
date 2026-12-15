@@ -145,6 +145,7 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
     activePlan,
     lang,
     setUser,
+    setLang,
     setActivePlan,
     unreadNotifications,
     setUnreadNotifications,
@@ -241,8 +242,19 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
         const data = await res.json();
         if (!active) return;
         setUser(data.user);
+        if (data.user?.preferredLanguage) {
+          setLang(data.user.preferredLanguage, { persistUser: false });
+        }
         setActivePlan(data.activePlan ?? null);
         setUnreadNotifications(data.unreadNotifications ?? 0);
+        if (
+          data.user?.role === "student" &&
+          data.onboardingCompleted === false &&
+          pathname === "/dashboard"
+        ) {
+          router.replace("/onboarding");
+          return;
+        }
       }
       if (active) setAuthChecked(true);
     }
@@ -250,7 +262,7 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, [router, setActivePlan, setUnreadNotifications, setUser]);
+  }, [pathname, router, setActivePlan, setLang, setUnreadNotifications, setUser]);
 
   useEffect(() => {
     function handleOutsideClick(e: MouseEvent) {

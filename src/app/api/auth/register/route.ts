@@ -18,7 +18,6 @@ export async function POST(req: Request) {
     }
 
     const email = parsed.data.email.toLowerCase().trim();
-    const phone = parsed.data.phone?.trim() || undefined;
     const fullName = parsed.data.fullName.trim();
     const db = await readDbAsync(true);
     const existing = db.users.find(
@@ -41,19 +40,39 @@ export async function POST(req: Request) {
       const targetUser = draft.users.find((u) => u.id === userId);
       if (targetUser) {
         targetUser.fullName = fullName;
-        targetUser.phone = phone || targetUser.phone;
         targetUser.passwordHash = hashPassword(parsed.data.password);
         targetUser.planCode = chosenPlan;
+        targetUser.onboardingCompleted = false;
         targetUser.updatedAt = nowIso;
+
+        const existingSub = draft.subscriptions.find(
+          (s) => s.userId === userId && s.status === "ACTIVE"
+        );
+        if (existingSub) {
+          existingSub.planCode = chosenPlan;
+          existingSub.startedAt = today;
+          existingSub.expiresAt = addDaysIso(today, 30);
+        } else {
+          draft.subscriptions.unshift({
+            id: generateId("sub"),
+            userId,
+            planCode: chosenPlan,
+            billingCycle: "MONTHLY",
+            status: "ACTIVE",
+            startedAt: today,
+            expiresAt: addDaysIso(today, 30),
+            autoRenew: true,
+          });
+        }
       } else {
         draft.users.push({
           id: userId,
           fullName,
           email,
-          phone,
           passwordHash: hashPassword(parsed.data.password),
           role: "student",
           emailVerified: false,
+          onboardingCompleted: false,
           status: "active",
           preferredLanguage: "BOTH",
           planCode: chosenPlan,
@@ -106,10 +125,8 @@ export async function POST(req: Request) {
 
       return issueOtpInDraft(draft, {
         email,
-        phone,
-        channel: "EMAIL",
         purpose: "verify_email",
-        enforceCooldown: false,
+        enforceCooldown: Boolean(existing),
       });
     });
 
@@ -133,7 +150,7 @@ export async function POST(req: Request) {
         {
           error:
             emailResult.hint ||
-            `Could not send verification email to ${email}. Check email provider configuration or try again.`,
+            `Could not send verification email to ${email}. Check Gmail SMTP settings or try again.`,
           email,
           emailSent: false,
           provider: emailResult.provider,

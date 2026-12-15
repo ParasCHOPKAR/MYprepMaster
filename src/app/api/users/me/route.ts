@@ -6,6 +6,7 @@ import { generateId, hashPassword, verifyPassword, verifySessionCookie } from "@
 import { appendAuditLog } from "@/lib/auth/audit";
 import {
   clearSessionCookie,
+  isUserOnboardingCompleted,
   requireAuth,
   sanitizeUser,
   SESSION_COOKIE_NAME,
@@ -16,6 +17,7 @@ export async function GET() {
   if (auth.error) return auth.error;
 
   const db = await readDbAsync();
+  const onboardingCompleted = isUserOnboardingCompleted(db, auth.user);
   const activeGoal = db.userGoals.find((g) => g.userId === auth.user.id && g.isActive) ?? null;
   const unreadNotifications = db.notifications.filter(
     (n) => n.userId === auth.user.id && !n.read
@@ -37,7 +39,8 @@ export async function GET() {
   };
 
   return NextResponse.json({
-    user: sanitizeUser(auth.user),
+    user: sanitizeUser(auth.user, onboardingCompleted),
+    onboardingCompleted,
     activeGoal,
     unreadNotifications,
     subscription,
@@ -53,14 +56,13 @@ export async function PATCH(req: Request) {
   const body = await parseJsonBody<{
     fullName?: string;
     preferredLanguage?: string;
-    phone?: string;
     timezone?: string;
     currentPassword?: string;
     newPassword?: string;
     consent?: Record<string, unknown>;
   }>(req);
   if (!body) return apiError("INVALID_JSON", "Invalid JSON payload", 400);
-  const { fullName, preferredLanguage, phone, timezone, currentPassword, newPassword, consent } = body;
+  const { fullName, preferredLanguage, timezone, currentPassword, newPassword, consent } = body;
 
   const cookieStore = await cookies();
   const rawCookie = cookieStore.get(SESSION_COOKIE_NAME)?.value;
@@ -102,7 +104,6 @@ export async function PATCH(req: Request) {
     if (preferredLanguage && ["EN", "HI", "MR", "BOTH"].includes(preferredLanguage)) {
       u.preferredLanguage = preferredLanguage as "EN" | "HI" | "MR" | "BOTH";
     }
-    if (phone !== undefined) u.phone = String(phone).trim() || undefined;
     if (timezone) u.timezone = String(timezone).trim();
     u.updatedAt = nowIso;
 
@@ -137,7 +138,12 @@ export async function PATCH(req: Request) {
       details: "Updated profile settings or preferences",
     });
 
-    return { user: sanitizeUser(u), consent: updatedConsent ?? null };
+    const onboardingCompleted = isUserOnboardingCompleted(db, u);
+    return {
+      user: sanitizeUser(u, onboardingCompleted),
+      onboardingCompleted,
+      consent: updatedConsent ?? null,
+    };
   });
 
   if ("error" in outcome && outcome.error) {

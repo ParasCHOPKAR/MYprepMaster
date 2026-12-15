@@ -19,7 +19,7 @@ import {
   Users,
 } from "lucide-react";
 import { readDbAsync } from "@/lib/db/store";
-import { getSessionUser, sanitizeUser } from "@/lib/auth/session";
+import { getSessionUser, isUserOnboardingCompleted, sanitizeUser } from "@/lib/auth/session";
 import { normalizePlanCode } from "@/lib/permissions/entitlements";
 import { PublicFooter, PublicHeader } from "@/components/layout/PublicHeaderFooter";
 import { BrandLogo } from "@/components/ui/BrandLogo";
@@ -36,7 +36,12 @@ export default async function HomePage() {
   const sessionUser = rawUser ? sanitizeUser(rawUser) : null;
   const activeNormPlan = sessionUser ? normalizePlanCode(sessionUser.planCode) : null;
   const isStaff = sessionUser ? sessionUser.role !== "student" : false;
-  const workspaceHref = isStaff ? "/admin" : "/dashboard";
+  const onboardingDone = rawUser ? isUserOnboardingCompleted(db, rawUser) : false;
+  const workspaceHref = isStaff
+    ? "/admin"
+    : rawUser && !onboardingDone
+    ? "/onboarding"
+    : "/dashboard";
 
   return (
     <div className="min-h-screen flex flex-col bg-[#faf6f2] text-[#1f1216]">

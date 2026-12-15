@@ -68,6 +68,7 @@ import {
   hashPassword,
 } from "../src/lib/auth/crypto";
 import { issueOtpInDraft } from "../src/lib/auth/otp-dispatch";
+import { isUserOnboardingCompleted } from "../src/lib/auth/onboarding";
 import {
   MistakeLogModel,
   NotificationModel,
@@ -126,7 +127,7 @@ import { APTITUDE_MINI_TEST_QUESTIONS, APTITUDE_PILLARS } from "../src/lib/conte
 import { MPSC_ALL_11_SUBJECTS } from "../src/lib/content/mpsc-master-subjects";
 import { getExactTranslation, LANGUAGE_OPTIONS, translateLocalFallback } from "../src/lib/i18n/translations";
 import { translateTexts } from "../src/services/translate.service";
-import { noteSchema, translateSchema } from "../src/validators/schemas";
+import { noteSchema, registerSchema, translateSchema, verifyOtpSchema } from "../src/validators/schemas";
 import { getStudentCommandCentre, isTopicCompletedOrMastered } from "../src/services/command-centre.service";
 
 test("1. Multi-exam topic graph deduplicates shared topics across Group B and C", () => {
@@ -1579,4 +1580,74 @@ test("34. Production auth, SMTP/Brevo/Resend email detection, OTP guards & norma
     if (prevBrevo !== undefined) process.env.BREVO_API_KEY = prevBrevo;
     else delete process.env.BREVO_API_KEY;
   }
+});
+
+test("35. Phone auth removal, email-only schemas & first-time vs returning onboarding state", async () => {
+  const validReg = registerSchema.safeParse({
+    fullName: "Nikhil Deshpande",
+    email: "nikhil@example.com",
+    password: "Password@123",
+    confirmPassword: "Password@123",
+    planCode: "PRO",
+    acceptedTerms: true,
+  });
+  assert.equal(validReg.success, true, "Registration must succeed cleanly with email & password only");
+  if (validReg.success) {
+    assert.equal("phone" in validReg.data, false, "Phone field must not be present in registerSchema");
+  }
+
+  assert.equal(verifyOtpSchema.safeParse({ otp: "123456", purpose: "verify_email" }).success, false, "verifyOtpSchema must require email");
+  assert.equal(verifyOtpSchema.safeParse({ email: "nikhil@example.com", otp: "123456", purpose: "login_otp" }).success, true);
+
+  const db = createSeedData();
+  const newStudent = {
+    id: "usr_new_test",
+    fullName: "Nikhil Deshpande",
+    email: "nikhil@example.com",
+    passwordHash: hashPassword("Password@123"),
+    role: "student" as const,
+    emailVerified: true,
+    onboardingCompleted: false,
+    status: "active" as const,
+    preferredLanguage: "MR" as const,
+    planCode: "PRO" as const,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  db.users.push(newStudent);
+
+  assert.equal(
+    isUserOnboardingCompleted(db, newStudent),
+    false,
+    "New verified student without onboarding/goal must be routed to onboarding"
+  );
+
+  // Simulate onboarding completion
+  newStudent.onboardingCompleted = true;
+  assert.equal(
+    isUserOnboardingCompleted(db, newStudent),
+    true,
+    "Returning student with onboardingCompleted=true must skip onboarding straight to dashboard"
+  );
+
+  // Validate UserModel defaults & email-only OTP enum
+  const userDoc = new UserModel({
+    userId: newStudent.id,
+    fullName: newStudent.fullName,
+    email: newStudent.email,
+    passwordHash: newStudent.passwordHash,
+    planCode: "PRO",
+  });
+  assert.equal(userDoc.get("onboardingCompleted"), false);
+  await userDoc.validate();
+
+  const badOtp = new OtpModel({
+    otpId: "otp_bad",
+    email: "nikhil@example.com",
+    channel: "PHONE",
+    otpHash: "hash",
+    purpose: "login_otp",
+    expiresAt: new Date(Date.now() + 60000),
+  });
+  await assert.rejects(() => badOtp.validate(), "PHONE channel must fail Mongoose enum validation");
 });

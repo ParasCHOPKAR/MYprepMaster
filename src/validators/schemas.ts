@@ -4,7 +4,6 @@ export const registerSchema = z
   .object({
     fullName: z.string().min(2, "Full name must be at least 2 characters"),
     email: z.string().email("Enter a valid email address"),
-    phone: z.string().optional(),
     password: z.string().min(8, "Password must be at least 8 characters"),
     confirmPassword: z.string(),
     planCode: z.enum(["FREE", "STARTER", "AI_COACH", "PRO"]).default("FREE"),
@@ -18,8 +17,7 @@ export const registerSchema = z
   });
 
 export const verifyOtpSchema = z.object({
-  email: z.string().email().optional(),
-  phone: z.string().min(10).max(15).optional(),
+  email: z.string().email("Enter a valid email address"),
   otp: z.string().length(6, "OTP must be 6 digits"),
   purpose: z
     .enum(["verify_email", "reset_password", "login_otp"])

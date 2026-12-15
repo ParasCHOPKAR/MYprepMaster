@@ -44,10 +44,6 @@ export function generateOtpCode(): string {
   return String(num);
 }
 
-export function normalizePhone(raw: string): string {
-  return raw.replace(/[\s()-]/g, "").trim();
-}
-
 export function maskIpAddress(rawIp: string | null | undefined): string | undefined {
   if (!rawIp) return undefined;
   const first = rawIp.split(",")[0]?.trim();

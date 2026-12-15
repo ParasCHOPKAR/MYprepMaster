@@ -27,8 +27,6 @@ export async function POST(req: Request) {
 
       const issued = issueOtpInDraft(db, {
         email,
-        phone: user.phone,
-        channel: "EMAIL",
         purpose: "reset_password",
         enforceCooldown: true,
       });

@@ -11,6 +11,7 @@ export interface ClientUser {
   email: string;
   role: UserRole;
   emailVerified: boolean;
+  onboardingCompleted?: boolean;
   preferredLanguage: LanguagePref;
   planCode: PlanCode;
 }
@@ -36,6 +37,9 @@ export const useAppStore = create<AppState>((set, get) => ({
   unreadNotifications: 0,
   setUser: (user) =>
     set((prev) => {
+      if (!user) {
+        return { user: null };
+      }
       let storedLang: LanguagePref | null = null;
       if (typeof window !== "undefined") {
         const raw = window.localStorage.getItem(APP_LANG_STORAGE_KEY);
@@ -43,9 +47,13 @@ export const useAppStore = create<AppState>((set, get) => ({
           storedLang = raw;
         }
       }
+      const switchedUser = prev.user?.id && prev.user.id !== user.id;
+      const nextLang = switchedUser
+        ? user.preferredLanguage
+        : user.preferredLanguage ?? storedLang ?? prev.lang;
       return {
         user,
-        lang: storedLang ?? user?.preferredLanguage ?? prev.lang,
+        lang: nextLang,
       };
     }),
   setActivePlan: (activePlan) => set({ activePlan }),
