@@ -2,12 +2,14 @@ import { NextResponse } from "next/server";
 import { readDbAsync } from "@/lib/db/store";
 import { isMongoDbConfigured } from "@/lib/db/mongo-sync";
 import { connectMongo } from "@/lib/db/mongoose";
-import { isEmailProviderConfigured } from "@/services/email.service";
+import { getEmailProviderSummary } from "@/services/email.service";
 import { isAuthSecretConfigured } from "@/lib/auth/crypto";
+import { UserModel } from "@/models";
 
 export async function GET() {
   const mongoConfigured = isMongoDbConfigured();
   let mongoConnected = false;
+  let storedUsersCount: number | null = null;
 
   if (mongoConfigured) {
     try {
@@ -20,6 +22,16 @@ export async function GET() {
 
   const db = await readDbAsync();
 
+  if (mongoConnected) {
+    try {
+      storedUsersCount = await UserModel.countDocuments({ status: { $ne: "deleted" } });
+    } catch {
+      storedUsersCount = null;
+    }
+  }
+
+  const emailSummary = getEmailProviderSummary();
+
   return NextResponse.json({
     status: "ok",
     service: "MyPrepMaster API v1",
@@ -27,7 +39,10 @@ export async function GET() {
     database: mongoConfigured ? (mongoConnected ? "mongodb-connected" : "mongodb-error") : "local-file",
     mongoConfigured,
     mongoConnected,
-    emailConfigured: isEmailProviderConfigured(),
+    storedUsersCount,
+    emailConfigured: emailSummary.configured,
+    emailProvider: emailSummary.activeProvider,
+    emailProvidersAvailable: emailSummary.providers,
     authSecretConfigured: isAuthSecretConfigured(),
     maintenanceMode: db.platformSettings.maintenanceMode,
   });

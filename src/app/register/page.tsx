@@ -39,6 +39,7 @@ function RegisterInner() {
       ? manualPlanChoice.chosen
       : initialPlan;
   const [serverError, setServerError] = useState("");
+  const [retryVerifyEmail, setRetryVerifyEmail] = useState("");
   const {
     register,
     handleSubmit,
@@ -58,6 +59,7 @@ function RegisterInner() {
 
   async function onSubmit(values: RegisterValues) {
     setServerError("");
+    setRetryVerifyEmail("");
     const res = await fetch("/api/auth/register", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -66,6 +68,9 @@ function RegisterInner() {
     const data = await res.json();
     if (!res.ok) {
       setServerError(data.error || "Registration failed");
+      if (data.canRetryResend && data.email) {
+        setRetryVerifyEmail(String(data.email));
+      }
       return;
     }
     const query = new URLSearchParams({
@@ -90,8 +95,16 @@ function RegisterInner() {
         </div>
 
         {serverError && (
-          <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
-            {serverError}
+          <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium space-y-1.5">
+            <p>{serverError}</p>
+            {retryVerifyEmail && (
+              <Link
+                href={`/verify-email?email=${encodeURIComponent(retryVerifyEmail)}`}
+                className="inline-block font-bold underline text-[#7a0d27]"
+              >
+                Open Email Verification Page &amp; Retry OTP →
+              </Link>
+            )}
           </div>
         )}
 

@@ -101,6 +101,9 @@ export interface User {
   timezone?: string;
   mfaEnabled?: boolean;
   planCode: PlanCode;
+  lastLoginAt?: string;
+  failedLoginAttempts?: number;
+  lockedUntil?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -123,6 +126,8 @@ export interface SessionRecord {
   userId: string;
   tokenHash: string;
   userAgent?: string;
+  ipAddress?: string;
+  lastActiveAt?: string;
   expiresAt: string;
   revokedAt?: string;
   createdAt: string;

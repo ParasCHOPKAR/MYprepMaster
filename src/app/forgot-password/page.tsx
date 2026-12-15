@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BrandLogo } from "@/components/ui/BrandLogo";
@@ -12,12 +12,20 @@ export default function ForgotPasswordPage() {
   const [otp, setOtp] = useState("");
   const [devOtp, setDevOtp] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [cooldown, setCooldown] = useState(0);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  async function requestCode(e: React.FormEvent) {
-    e.preventDefault();
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const t = setTimeout(() => setCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [cooldown]);
+
+  async function requestCode(e?: React.FormEvent) {
+    if (e) e.preventDefault();
     setError("");
     setLoading(true);
     const res = await fetch("/api/auth/forgot-password", {
@@ -35,6 +43,7 @@ export default function ForgotPasswordPage() {
       setDevOtp(data.devOtpPreview);
       setOtp(data.devOtpPreview);
     }
+    setCooldown(60);
     setMessage(data.message);
     setStep("RESET");
   }
@@ -42,6 +51,10 @@ export default function ForgotPasswordPage() {
   async function submitReset(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    if (newPassword !== confirmPassword) {
+      setError("Passwords do not match");
+      return;
+    }
     setLoading(true);
     const res = await fetch("/api/auth/reset-password", {
       method: "POST",
@@ -77,7 +90,7 @@ export default function ForgotPasswordPage() {
         )}
         {devOtp && (
           <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
-            Preview Reset OTP: <strong className="font-mono">{devOtp}</strong>
+            Development Preview Reset OTP: <strong className="font-mono">{devOtp}</strong>
           </div>
         )}
         {error && (
@@ -118,8 +131,9 @@ export default function ForgotPasswordPage() {
                 inputMode="numeric"
                 maxLength={6}
                 value={otp}
-                onChange={(e) => setOtp(e.target.value)}
+                onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
                 required
+                placeholder="123456"
                 className="w-full px-3.5 py-2.5 rounded-xl border border-[#e3cfd4] text-sm font-mono tracking-widest"
               />
             </div>
@@ -137,6 +151,20 @@ export default function ForgotPasswordPage() {
                 className="w-full px-3.5 py-2.5 rounded-xl border border-[#e3cfd4] text-sm"
               />
             </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#3b2329] mb-1">
+                Confirm New Password
+              </label>
+              <input
+                type="password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                required
+                minLength={8}
+                placeholder="Re-enter password"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#e3cfd4] text-sm"
+              />
+            </div>
             <button
               disabled={loading}
               type="submit"
@@ -144,6 +172,16 @@ export default function ForgotPasswordPage() {
             >
               {loading ? "Updating..." : "Update Password"}
             </button>
+            <div className="text-center">
+              <button
+                type="button"
+                disabled={cooldown > 0 || loading}
+                onClick={() => requestCode()}
+                className="text-xs font-semibold text-[#7a0d27] hover:underline disabled:text-slate-400"
+              >
+                {cooldown > 0 ? `Resend reset code in ${cooldown}s` : "Resend Reset Code"}
+              </button>
+            </div>
           </form>
         )}
 

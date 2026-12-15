@@ -22,6 +22,8 @@ export async function GET() {
     )
     .map((s) => ({
       id: s.id,
+      userAgent: s.userAgent,
+      ipAddress: s.ipAddress,
       createdAt: s.createdAt,
       expiresAt: s.expiresAt,
       isCurrent: s.id === currentSessionId,

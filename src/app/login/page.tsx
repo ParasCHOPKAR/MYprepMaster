@@ -1,10 +1,14 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { useAppStore } from "@/stores/app-store";
+
+const ALLOW_DEMO_QUICK_ACCOUNTS =
+  process.env.NODE_ENV !== "production" ||
+  process.env.NEXT_PUBLIC_ENABLE_DEMO_LOGIN === "true";
 
 const STUDENT_PLAN_DEMOS = [
   { plan: "FREE", label: "Student — Free (₹0)", email: "free@mpscmaster.in", pass: "Student@123" },
@@ -32,10 +36,18 @@ function LoginInner() {
   const [otpIdentifier, setOtpIdentifier] = useState("");
   const [otpCode, setOtpCode] = useState("");
   const [otpSent, setOtpSent] = useState(false);
+  const [otpInfo, setOtpInfo] = useState("");
+  const [otpCooldown, setOtpCooldown] = useState(0);
   const [devOtpPreview, setDevOtpPreview] = useState("");
   const [showDemoAccounts, setShowDemoAccounts] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (otpCooldown <= 0) return;
+    const t = setTimeout(() => setOtpCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [otpCooldown]);
 
   async function doLogin(targetEmail: string, targetPass: string, preferredDest?: string) {
     setError("");
@@ -78,9 +90,10 @@ function LoginInner() {
     router.refresh();
   }
 
-  async function requestOtp(e: React.FormEvent) {
-    e.preventDefault();
+  async function requestOtp(e?: React.FormEvent) {
+    if (e) e.preventDefault();
     setError("");
+    setOtpInfo("");
     setLoading(true);
     const res = await fetch("/api/auth/otp", {
       method: "POST",
@@ -98,6 +111,8 @@ function LoginInner() {
       return;
     }
     setOtpSent(true);
+    setOtpCooldown(60);
+    setOtpInfo(data.message || "6-digit OTP sent to your registered email inbox.");
     setDevOtpPreview(data.devOtpPreview || "");
   }
 
@@ -266,6 +281,12 @@ function LoginInner() {
                 />
               </div>
 
+              {otpInfo && (
+                <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
+                  {otpInfo}
+                </div>
+              )}
+
               {devOtpPreview && (
                 <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
                   Local Dev OTP Preview: <span className="font-bold">{devOtpPreview}</span>
@@ -273,17 +294,27 @@ function LoginInner() {
               )}
 
               {otpSent && (
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    6-Digit OTP
-                  </label>
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-xs font-semibold text-slate-700">
+                      6-Digit OTP
+                    </label>
+                    <button
+                      type="button"
+                      disabled={otpCooldown > 0 || loading}
+                      onClick={() => requestOtp()}
+                      className="text-[11px] font-semibold text-[#7a0d27] hover:underline disabled:text-slate-400"
+                    >
+                      {otpCooldown > 0 ? `Resend in ${otpCooldown}s` : "Resend OTP"}
+                    </button>
+                  </div>
                   <input
                     value={otpCode}
-                    onChange={(e) => setOtpCode(e.target.value)}
+                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
                     maxLength={6}
                     required
                     placeholder="123456"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tracking-widest"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-mono tracking-widest"
                   />
                 </div>
               )}
@@ -299,52 +330,54 @@ function LoginInner() {
           </div>
         )}
 
-        <div className="border-t border-slate-200 pt-4 space-y-3">
-          <button
-            type="button"
-            onClick={() => setShowDemoAccounts((v) => !v)}
-            className="w-full text-[11px] font-bold uppercase tracking-wider text-slate-500 hover:text-[#7a0d27] text-center py-1 transition"
-          >
-            {showDemoAccounts ? "Hide Demo Quick Accounts ▲" : "Try Demo Student / Admin Accounts ▾"}
-          </button>
+        {ALLOW_DEMO_QUICK_ACCOUNTS && (
+          <div className="border-t border-slate-200 pt-4 space-y-3">
+            <button
+              type="button"
+              onClick={() => setShowDemoAccounts((v) => !v)}
+              className="w-full text-[11px] font-bold uppercase tracking-wider text-slate-500 hover:text-[#7a0d27] text-center py-1 transition"
+            >
+              {showDemoAccounts ? "Hide Demo Quick Accounts ▲" : "Try Demo Student / Admin Accounts ▾"}
+            </button>
 
-          {showDemoAccounts && (
-            <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-2">
-                {STUDENT_PLAN_DEMOS.map((acc) => (
-                  <button
-                    key={acc.email}
-                    type="button"
-                    disabled={loading}
-                    onClick={() => doLogin(acc.email, acc.pass, "/dashboard")}
-                    className={`px-3 py-2 rounded-xl border text-left transition-colors ${
-                      highlightedPlan === acc.plan
-                        ? "border-[#7a0d27] bg-[#fdf2f4] ring-1 ring-[#7a0d27]"
-                        : "border-[#eadcdf] bg-[#faf6f2] hover:bg-[#fdf2f4] hover:border-[#cda3ae]"
-                    }`}
-                  >
-                    <div className="text-xs font-semibold text-[#1f1216]">{acc.label}</div>
-                    <div className="text-[11px] text-[#6e5a60] truncate">{acc.email}</div>
-                  </button>
-                ))}
-              </div>
+            {showDemoAccounts && (
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-2">
+                  {STUDENT_PLAN_DEMOS.map((acc) => (
+                    <button
+                      key={acc.email}
+                      type="button"
+                      disabled={loading}
+                      onClick={() => doLogin(acc.email, acc.pass, "/dashboard")}
+                      className={`px-3 py-2 rounded-xl border text-left transition-colors ${
+                        highlightedPlan === acc.plan
+                          ? "border-[#7a0d27] bg-[#fdf2f4] ring-1 ring-[#7a0d27]"
+                          : "border-[#eadcdf] bg-[#faf6f2] hover:bg-[#fdf2f4] hover:border-[#cda3ae]"
+                      }`}
+                    >
+                      <div className="text-xs font-semibold text-[#1f1216]">{acc.label}</div>
+                      <div className="text-[11px] text-[#6e5a60] truncate">{acc.email}</div>
+                    </button>
+                  ))}
+                </div>
 
-              <div className="grid grid-cols-3 gap-1.5">
-                {STAFF_DEMOS.map((acc) => (
-                  <button
-                    key={acc.email}
-                    type="button"
-                    disabled={loading}
-                    onClick={() => doLogin(acc.email, acc.pass, acc.dest)}
-                    className="px-2.5 py-1.5 rounded-xl border border-[#eadcdf] bg-white hover:bg-[#faf6f2] text-left transition-colors"
-                  >
-                    <div className="text-[11px] font-semibold text-[#3b2329] truncate">{acc.label}</div>
-                  </button>
-                ))}
+                <div className="grid grid-cols-3 gap-1.5">
+                  {STAFF_DEMOS.map((acc) => (
+                    <button
+                      key={acc.email}
+                      type="button"
+                      disabled={loading}
+                      onClick={() => doLogin(acc.email, acc.pass, acc.dest)}
+                      className="px-2.5 py-1.5 rounded-xl border border-[#eadcdf] bg-white hover:bg-[#faf6f2] text-left transition-colors"
+                    >
+                      <div className="text-[11px] font-semibold text-[#3b2329] truncate">{acc.label}</div>
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        )}
 
         <p className="text-center text-xs text-[#6e5a60]">
           New aspirant?{" "}

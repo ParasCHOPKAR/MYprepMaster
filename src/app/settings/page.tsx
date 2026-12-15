@@ -17,8 +17,18 @@ export default function SettingsPage() {
   const [prefs, setPrefs] = useState<NotificationPreference | null>(null);
   const [consent, setConsent] = useState<UserConsent | null>(null);
   const [sessions, setSessions] = useState<
-    Array<{ id: string; createdAt: string; expiresAt: string; isCurrent: boolean }>
+    Array<{
+      id: string;
+      userAgent?: string;
+      ipAddress?: string;
+      createdAt: string;
+      expiresAt: string;
+      isCurrent: boolean;
+    }>
   >([]);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [passwordError, setPasswordError] = useState("");
   const [message, setMessage] = useState("");
 
   async function loadSessions() {
@@ -103,6 +113,26 @@ export default function SettingsPage() {
       setMessage(`Revoked ${d.revokedCount} other active session(s).`);
       loadSessions();
     }
+  }
+
+  async function updatePassword(e: React.FormEvent) {
+    e.preventDefault();
+    setPasswordError("");
+    setMessage("");
+    const res = await fetch("/api/users/me", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
+    const d = await res.json();
+    if (!res.ok) {
+      setPasswordError(d.error || "Could not update password");
+      return;
+    }
+    setCurrentPassword("");
+    setNewPassword("");
+    setMessage("Password updated and all other sessions signed out.");
+    loadSessions();
   }
 
   async function deleteAccount() {
@@ -279,13 +309,63 @@ export default function SettingsPage() {
                   </div>
                   <div className="text-[11px] text-slate-500">
                     Created {s.createdAt.slice(0, 10)} • Expires {s.expiresAt.slice(0, 10)}
+                    {s.ipAddress ? ` • IP ${s.ipAddress}` : ""}
                   </div>
+                  {s.userAgent && (
+                    <div className="text-[10px] text-slate-400 truncate max-w-md">{s.userAgent}</div>
+                  )}
                 </div>
                 {s.isCurrent && <Badge tone="green">Current</Badge>}
               </div>
             ))}
           </div>
         </div>
+
+        {/* Change Password */}
+        <form
+          onSubmit={updatePassword}
+          className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4"
+        >
+          <h2 className="font-bold text-slate-900 text-sm">Change Password</h2>
+          {passwordError && (
+            <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
+              {passwordError}
+            </div>
+          )}
+          <div className="grid sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
+                Current Password
+              </label>
+              <input
+                type="password"
+                required
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
+                New Password (min 8 chars)
+              </label>
+              <input
+                type="password"
+                required
+                minLength={8}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+              />
+            </div>
+          </div>
+          <button
+            type="submit"
+            className="px-5 py-2.5 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-semibold"
+          >
+            Update Password &amp; Revoke Other Sessions
+          </button>
+        </form>
 
         {/* Data Export & Account Deletion */}
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">

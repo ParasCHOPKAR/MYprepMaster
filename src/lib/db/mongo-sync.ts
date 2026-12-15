@@ -1,6 +1,10 @@
 import { connectMongo } from "@/lib/db/mongoose";
 import { PlatformSettingsStateModel, PlatformStoreRecordModel } from "@/models";
 import type { DatabaseSchema } from "@/types/domain";
+import {
+  backfillNormalizedCollectionsIfNeeded,
+  syncNormalizedCollectionsDiff,
+} from "./mongo-collections-sync";
 
 export const SYNCED_COLLECTION_KEYS = [
   "users",
@@ -119,10 +123,15 @@ export async function hydrateDbFromMongo(baseDb: DatabaseSchema): Promise<Databa
   }
 
   const byCollection = new Map<string, Array<{ recordId: string; payloadJson: string }>>();
+  const hydratedKeysByCollection = new Map<string, Set<string>>();
   for (const row of records) {
     const arr = byCollection.get(row.collectionKey) ?? [];
     arr.push({ recordId: row.recordId, payloadJson: row.payloadJson });
     byCollection.set(row.collectionKey, arr);
+
+    const idSet = hydratedKeysByCollection.get(row.collectionKey) ?? new Set<string>();
+    idSet.add(row.recordId);
+    hydratedKeysByCollection.set(row.collectionKey, idSet);
   }
 
   for (const key of SYNCED_COLLECTION_KEYS) {
@@ -166,6 +175,8 @@ export async function hydrateDbFromMongo(baseDb: DatabaseSchema): Promise<Databa
       String(a.lastSentAt || "").localeCompare(String(b.lastSentAt || ""))
     );
   }
+
+  await backfillNormalizedCollectionsIfNeeded(baseDb, hydratedKeysByCollection);
 
   return baseDb;
 }
@@ -235,6 +246,8 @@ export async function commitDbDiffToMongo(
   if (bulkOps.length > 0) {
     await PlatformStoreRecordModel.bulkWrite(bulkOps, { ordered: false });
   }
+
+  await syncNormalizedCollectionsDiff(before, after, afterDb, seedBaselineIds);
 
   if (before.platformSettingsJson !== after.platformSettingsJson) {
     await PlatformSettingsStateModel.findOneAndUpdate(

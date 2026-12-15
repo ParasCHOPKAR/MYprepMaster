@@ -1,8 +1,15 @@
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { apiError, parseJsonBody } from "@/lib/api/response";
 import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
-import { generateId } from "@/lib/auth/crypto";
-import { requireAuth, sanitizeUser, SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { generateId, hashPassword, verifyPassword, verifySessionCookie } from "@/lib/auth/crypto";
+import { appendAuditLog } from "@/lib/auth/audit";
+import {
+  clearSessionCookie,
+  requireAuth,
+  sanitizeUser,
+  SESSION_COOKIE_NAME,
+} from "@/lib/auth/session";
 
 export async function GET() {
   const auth = await requireAuth();
@@ -48,21 +55,56 @@ export async function PATCH(req: Request) {
     preferredLanguage?: string;
     phone?: string;
     timezone?: string;
+    currentPassword?: string;
+    newPassword?: string;
     consent?: Record<string, unknown>;
   }>(req);
   if (!body) return apiError("INVALID_JSON", "Invalid JSON payload", 400);
-  const { fullName, preferredLanguage, phone, timezone, consent } = body;
+  const { fullName, preferredLanguage, phone, timezone, currentPassword, newPassword, consent } = body;
 
-  const updated = await mutateDbAsync((db) => {
+  const cookieStore = await cookies();
+  const rawCookie = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  const currentSessionId = rawCookie ? verifySessionCookie(rawCookie) : null;
+
+  const outcome = await mutateDbAsync((db) => {
     const u = db.users.find((x) => x.id === auth.user.id);
-    if (!u) return null;
-    if (fullName) u.fullName = String(fullName).trim();
+    if (!u) return { error: "Account not found", status: 404 as const };
+
+    const nowIso = new Date().toISOString();
+
+    if (newPassword !== undefined) {
+      if (!currentPassword || !verifyPassword(String(currentPassword), u.passwordHash)) {
+        return { error: "Current password is incorrect", status: 400 as const };
+      }
+      if (String(newPassword).length < 8) {
+        return { error: "New password must be at least 8 characters", status: 400 as const };
+      }
+      u.passwordHash = hashPassword(String(newPassword));
+      for (const s of db.sessions) {
+        if (s.userId === u.id && !s.revokedAt && s.id !== currentSessionId) {
+          s.revokedAt = nowIso;
+        }
+      }
+      appendAuditLog(db, {
+        actorId: u.id,
+        actorEmail: u.email,
+        actorRole: u.role,
+        action: "AUTH_PASSWORD_CHANGED",
+        entityType: "User",
+        entityId: u.id,
+        details: "Password updated from account settings; other sessions revoked",
+      });
+    }
+
+    if (fullName && String(fullName).trim().length >= 2) {
+      u.fullName = String(fullName).trim();
+    }
     if (preferredLanguage && ["EN", "HI", "MR", "BOTH"].includes(preferredLanguage)) {
       u.preferredLanguage = preferredLanguage as "EN" | "HI" | "MR" | "BOTH";
     }
-    if (phone !== undefined) u.phone = String(phone).trim();
+    if (phone !== undefined) u.phone = String(phone).trim() || undefined;
     if (timezone) u.timezone = String(timezone).trim();
-    u.updatedAt = new Date().toISOString();
+    u.updatedAt = nowIso;
 
     let updatedConsent = db.consents.find((c) => c.userId === auth.user.id);
     if (consent && typeof consent === "object") {
@@ -74,40 +116,64 @@ export async function PATCH(req: Request) {
           analytics: Boolean(consent.analytics ?? true),
           aiMemory: Boolean(consent.aiMemory ?? true),
           marketing: Boolean(consent.marketing ?? false),
-          updatedAt: new Date().toISOString(),
+          updatedAt: nowIso,
         };
         db.consents.push(updatedConsent);
       } else {
         if (typeof consent.analytics === "boolean") updatedConsent.analytics = consent.analytics;
         if (typeof consent.aiMemory === "boolean") updatedConsent.aiMemory = consent.aiMemory;
         if (typeof consent.marketing === "boolean") updatedConsent.marketing = consent.marketing;
-        updatedConsent.updatedAt = new Date().toISOString();
+        updatedConsent.updatedAt = nowIso;
       }
     }
+
+    appendAuditLog(db, {
+      actorId: u.id,
+      actorEmail: u.email,
+      actorRole: u.role,
+      action: "AUTH_PROFILE_UPDATED",
+      entityType: "User",
+      entityId: u.id,
+      details: "Updated profile settings or preferences",
+    });
 
     return { user: sanitizeUser(u), consent: updatedConsent ?? null };
   });
 
-  return NextResponse.json(updated);
+  if ("error" in outcome && outcome.error) {
+    return apiError("PROFILE_UPDATE_ERROR", outcome.error, outcome.status);
+  }
+
+  return NextResponse.json(outcome);
 }
 
-export async function DELETE() {
+export async function DELETE(req: Request) {
   const auth = await requireAuth();
   if (auth.error) return auth.error;
 
   await mutateDbAsync((db) => {
     const u = db.users.find((x) => x.id === auth.user.id);
+    const nowIso = new Date().toISOString();
     if (u) {
       u.status = "deleted";
-      u.updatedAt = new Date().toISOString();
+      u.updatedAt = nowIso;
+      appendAuditLog(db, {
+        actorId: u.id,
+        actorEmail: u.email,
+        actorRole: u.role,
+        action: "AUTH_ACCOUNT_DELETED",
+        entityType: "User",
+        entityId: u.id,
+        details: "User requested account deletion; sessions revoked",
+      });
     }
     for (const s of db.sessions) {
-      if (s.userId === auth.user.id) s.revokedAt = new Date().toISOString();
+      if (s.userId === auth.user.id && !s.revokedAt) s.revokedAt = nowIso;
     }
     db.aiMemory = db.aiMemory.filter((m) => m.userId !== auth.user.id);
   });
 
   const res = NextResponse.json({ message: "Account deleted" });
-  res.cookies.delete(SESSION_COOKIE_NAME);
+  clearSessionCookie(res, req);
   return res;
 }

@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
-import { generateId, generateOtpCode, hashPassword, hashToken } from "@/lib/auth/crypto";
+import { generateId, hashPassword } from "@/lib/auth/crypto";
 import { registerSchema } from "@/validators/schemas";
 import { addDaysIso, todayIsoDate } from "@/lib/utils/format";
-import { isEmailProviderConfigured, sendOtpEmail } from "@/services/email.service";
+import { appendAuditLog } from "@/lib/auth/audit";
+import { dispatchOtpAndBuildPayload, issueOtpInDraft } from "@/lib/auth/otp-dispatch";
 
 export async function POST(req: Request) {
   try {
@@ -18,6 +19,7 @@ export async function POST(req: Request) {
 
     const email = parsed.data.email.toLowerCase().trim();
     const phone = parsed.data.phone?.trim() || undefined;
+    const fullName = parsed.data.fullName.trim();
     const db = await readDbAsync(true);
     const existing = db.users.find(
       (u) => u.email.toLowerCase() === email && u.status !== "deleted"
@@ -30,17 +32,15 @@ export async function POST(req: Request) {
       );
     }
 
-    const otp = generateOtpCode();
     const nowIso = new Date().toISOString();
-    const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
     const chosenPlan = parsed.data.planCode || "FREE";
     const today = todayIsoDate();
     const userId = existing?.id || generateId("usr");
 
-    await mutateDbAsync((draft) => {
+    const otpIssue = await mutateDbAsync((draft) => {
       const targetUser = draft.users.find((u) => u.id === userId);
       if (targetUser) {
-        targetUser.fullName = parsed.data.fullName.trim();
+        targetUser.fullName = fullName;
         targetUser.phone = phone || targetUser.phone;
         targetUser.passwordHash = hashPassword(parsed.data.password);
         targetUser.planCode = chosenPlan;
@@ -48,7 +48,7 @@ export async function POST(req: Request) {
       } else {
         draft.users.push({
           id: userId,
-          fullName: parsed.data.fullName.trim(),
+          fullName,
           email,
           phone,
           passwordHash: hashPassword(parsed.data.password),
@@ -57,22 +57,31 @@ export async function POST(req: Request) {
           status: "active",
           preferredLanguage: "BOTH",
           planCode: chosenPlan,
+          failedLoginAttempts: 0,
           createdAt: nowIso,
           updatedAt: nowIso,
         });
 
-        if (chosenPlan !== "FREE") {
-          draft.subscriptions.unshift({
-            id: generateId("sub"),
-            userId,
-            planCode: chosenPlan,
-            billingCycle: "MONTHLY",
-            status: "ACTIVE",
-            startedAt: today,
-            expiresAt: addDaysIso(today, 30),
-            autoRenew: true,
-          });
-        }
+        draft.subscriptions.unshift({
+          id: generateId("sub"),
+          userId,
+          planCode: chosenPlan,
+          billingCycle: "MONTHLY",
+          status: "ACTIVE",
+          startedAt: today,
+          expiresAt: addDaysIso(today, 30),
+          autoRenew: true,
+        });
+
+        draft.consents.push({
+          id: generateId("con"),
+          userId,
+          essential: true,
+          analytics: true,
+          aiMemory: true,
+          marketing: false,
+          updatedAt: nowIso,
+        });
 
         draft.notificationPreferences.push({
           userId,
@@ -85,36 +94,54 @@ export async function POST(req: Request) {
         });
       }
 
-      // Mark older unconsumed email verification OTPs consumed so only latest code applies
-      for (const prev of draft.otpVerifications) {
-        if (prev.email === email && prev.purpose === "verify_email" && !prev.consumedAt) {
-          prev.consumedAt = nowIso;
-        }
-      }
+      appendAuditLog(draft, {
+        actorId: userId,
+        actorEmail: email,
+        actorRole: "student",
+        action: existing ? "AUTH_REGISTER_RETRY" : "AUTH_REGISTER",
+        entityType: "User",
+        entityId: userId,
+        details: `Student registration initiated for plan ${chosenPlan}`,
+      });
 
-      draft.otpVerifications.push({
-        id: generateId("otp"),
+      return issueOtpInDraft(draft, {
         email,
         phone,
         channel: "EMAIL",
-        otpHash: hashToken(`${email}:${otp}:verify_email`),
         purpose: "verify_email",
-        expiresAt,
-        attempts: 0,
-        lastSentAt: nowIso,
+        enforceCooldown: false,
       });
     });
 
-    const emailResult = await sendOtpEmail({
+    if ("rateLimitedSeconds" in otpIssue) {
+      return NextResponse.json(
+        { error: `Please wait ${otpIssue.rateLimitedSeconds}s before requesting another OTP.` },
+        { status: 429 }
+      );
+    }
+
+    const { emailResult, allowPreview, devOtpPreview } = await dispatchOtpAndBuildPayload({
       toEmail: email,
-      recipientName: parsed.data.fullName.trim(),
-      otp,
+      recipientName: fullName,
+      otp: otpIssue.otp,
       purpose: "verify_email",
     });
 
-    const allowPreview =
-      !emailResult.sent &&
-      (!isEmailProviderConfigured() || process.env.ALLOW_DEV_OTP_PREVIEW === "true");
+    if (!emailResult.sent && !allowPreview) {
+      const status = emailResult.provider === "none" ? 503 : 502;
+      return NextResponse.json(
+        {
+          error:
+            emailResult.hint ||
+            `Could not send verification email to ${email}. Check email provider configuration or try again.`,
+          email,
+          emailSent: false,
+          provider: emailResult.provider,
+          canRetryResend: true,
+        },
+        { status }
+      );
+    }
 
     return NextResponse.json(
       {
@@ -123,7 +150,8 @@ export async function POST(req: Request) {
           : "Account created. Verify your 6-digit OTP to activate.",
         email,
         emailSent: emailResult.sent,
-        devOtpPreview: allowPreview ? otp : undefined,
+        provider: emailResult.provider,
+        devOtpPreview,
       },
       { status: 201 }
     );

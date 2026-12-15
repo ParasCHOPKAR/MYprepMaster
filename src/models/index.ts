@@ -2,6 +2,7 @@ import mongoose, { Schema } from "mongoose";
 
 const UserSchema = new Schema(
   {
+    userId: { type: String, index: true },
     fullName: { type: String, required: true },
     email: { type: String, required: true, unique: true, lowercase: true, index: true },
     passwordHash: { type: String, required: true },
@@ -14,18 +15,25 @@ const UserSchema = new Schema(
     status: { type: String, enum: ["active", "suspended", "deleted"], default: "active" },
     preferredLanguage: { type: String, enum: ["EN", "HI", "MR", "BOTH"], default: "BOTH" },
     phone: String,
+    timezone: String,
     mfaEnabled: { type: Boolean, default: false },
     planCode: {
       type: String,
       enum: ["FREE", "STARTER", "AI_COACH", "PRO", "PREMIUM", "AI_PREMIUM"],
       default: "FREE",
     },
+    lastLoginAt: Date,
+    failedLoginAttempts: { type: Number, default: 0 },
+    lockedUntil: Date,
   },
   { timestamps: true }
 );
 
 const OtpVerificationSchema = new Schema({
+  otpId: { type: String, index: true },
   email: { type: String, required: true, index: true },
+  phone: String,
+  channel: { type: String, enum: ["EMAIL", "PHONE"], default: "EMAIL" },
   otpHash: { type: String, required: true },
   purpose: { type: String, enum: ["verify_email", "reset_password", "login_otp"], required: true },
   expiresAt: { type: Date, required: true, index: { expires: 0 } },
@@ -163,6 +171,7 @@ const QuestionSchema = new Schema({
 });
 
 const AuditLogSchema = new Schema({
+  auditId: { type: String, index: true },
   actorId: String,
   actorEmail: String,
   actorRole: String,
@@ -170,10 +179,12 @@ const AuditLogSchema = new Schema({
   entityType: String,
   entityId: String,
   details: String,
+  ipAddress: String,
   createdAt: { type: Date, default: Date.now },
 });
 
 const AiMemorySchema = new Schema({
+  memoryId: { type: String, index: true },
   userId: { type: String, required: true, index: true },
   category: { type: String, enum: ["GOAL", "SCHEDULE", "LEARNING", "CONVERSATION"], required: true },
   label: String,
@@ -185,6 +196,7 @@ const AiMemorySchema = new Schema({
 
 const SupportTicketSchema = new Schema(
   {
+    ticketId: { type: String, index: true },
     userId: { type: String, required: true, index: true },
     userEmail: String,
     category: { type: String, enum: ["CONTENT_ERROR", "TECHNICAL", "BILLING", "SUGGESTION"] },
@@ -200,6 +212,7 @@ const SupportTicketSchema = new Schema(
 );
 
 const PlanProposalSchema = new Schema({
+  proposalId: { type: String, index: true },
   userId: { type: String, required: true, index: true },
   kind: { type: String, enum: ["RECOVERY", "AI_SUGGESTION", "SYLLABUS_MIGRATION"] },
   title: String,
@@ -303,12 +316,18 @@ StudentCommitmentsSchema.index({ userId: 1, category: 1 });
 
 const ExamEnrollmentSchema = new Schema(
   {
+    goalId: { type: String, index: true },
     userId: { type: String, required: true, index: true },
     examGroup: { type: String, enum: ["GROUP_B", "GROUP_C", "BOTH"], required: true },
     targetPostIds: [String],
     preparationLevel: { type: String, enum: ["BEGINNER", "INTERMEDIATE", "ADVANCED"], required: true },
     targetExamDate: String,
     durationMonths: { type: Number, default: 6 },
+    dailyHours: Number,
+    goalFilter: String,
+    selectedPlanOptionKey: String,
+    preferredLanguage: String,
+    workSituation: String,
     isConfirmedOfficialDate: { type: Boolean, default: false },
     isActive: { type: Boolean, default: true, index: true },
   },
@@ -318,6 +337,7 @@ ExamEnrollmentSchema.index({ userId: 1, isActive: 1 });
 
 const PreparationAssessmentSchema = new Schema(
   {
+    assessmentId: { type: String, index: true },
     userId: { type: String, required: true, index: true },
     examGroup: { type: String, enum: ["GROUP_B", "GROUP_C", "BOTH"] },
     totalQuestions: Number,
@@ -331,6 +351,7 @@ const PreparationAssessmentSchema = new Schema(
 
 const StudyPlanSchema = new Schema(
   {
+    planId: { type: String, index: true },
     userId: { type: String, required: true, index: true },
     goalId: { type: String, required: true },
     version: { type: Number, required: true },
@@ -375,6 +396,7 @@ const StudyPlanTaskSchema = new Schema(
 
 const StudySessionSchema = new Schema(
   {
+    sessionId: { type: String, index: true },
     planId: { type: String, required: true, index: true },
     userId: { type: String, required: true, index: true },
     date: { type: String, required: true, index: true },
@@ -397,6 +419,7 @@ StudySessionSchema.index({ userId: 1, date: 1, status: 1 });
 
 const RevisionScheduleSchema = new Schema(
   {
+    scheduleId: { type: String, index: true },
     userId: { type: String, required: true, index: true },
     topicId: { type: String, required: true, index: true },
     stageIndex: { type: Number, default: 0 },
@@ -413,6 +436,7 @@ RevisionScheduleSchema.index({ userId: 1, nextDueDate: 1 });
 
 const PlanAdjustmentLogSchema = new Schema(
   {
+    logId: { type: String, index: true },
     userId: { type: String, required: true, index: true },
     planId: { type: String, required: true },
     planVersion: Number,
@@ -571,3 +595,113 @@ export const PlatformStoreRecordModel =
   mongoose.models.PlatformStoreRecord || mongoose.model("PlatformStoreRecord", PlatformStoreRecordSchema);
 export const PlatformSettingsStateModel =
   mongoose.models.PlatformSettingsState || mongoose.model("PlatformSettingsState", PlatformSettingsStateSchema);
+
+const UserSessionSchema = new Schema(
+  {
+    sessionId: { type: String, required: true, unique: true, index: true },
+    userId: { type: String, required: true, index: true },
+    tokenHash: { type: String, required: true },
+    userAgent: String,
+    ipAddress: String,
+    lastActiveAt: Date,
+    expiresAt: { type: Date, required: true },
+    revokedAt: Date,
+  },
+  { timestamps: true }
+);
+
+const SubscriptionSchema = new Schema(
+  {
+    subscriptionId: { type: String, required: true, unique: true, index: true },
+    userId: { type: String, required: true, index: true },
+    planCode: { type: String, required: true },
+    billingCycle: { type: String, default: "MONTHLY" },
+    status: { type: String, default: "ACTIVE" },
+    startedAt: String,
+    expiresAt: String,
+    autoRenew: { type: Boolean, default: true },
+  },
+  { timestamps: true }
+);
+
+const UserConsentSchema = new Schema(
+  {
+    consentId: { type: String, required: true },
+    userId: { type: String, required: true, unique: true, index: true },
+    essential: { type: Boolean, default: true },
+    analytics: { type: Boolean, default: true },
+    aiMemory: { type: Boolean, default: true },
+    marketing: { type: Boolean, default: false },
+    updatedAtIso: String,
+  },
+  { timestamps: true }
+);
+
+const StudentNoteSchema = new Schema(
+  {
+    noteId: { type: String, required: true, unique: true, index: true },
+    userId: { type: String, required: true, index: true },
+    title: String,
+    content: String,
+    topicId: String,
+    subjectId: String,
+    language: String,
+  },
+  { timestamps: true }
+);
+
+const TestAttemptSchema = new Schema(
+  {
+    attemptId: { type: String, required: true, unique: true, index: true },
+    userId: { type: String, required: true, index: true },
+    testId: { type: String, required: true, index: true },
+    status: String,
+    scorePct: Number,
+    correctCount: Number,
+    wrongCount: Number,
+    unansweredCount: Number,
+    startedAt: String,
+    submittedAt: String,
+  },
+  { timestamps: true }
+);
+
+const MistakeLogSchema = new Schema(
+  {
+    mistakeId: { type: String, required: true, unique: true, index: true },
+    userId: { type: String, required: true, index: true },
+    topicId: String,
+    subjectId: String,
+    questionId: String,
+    reason: String,
+    resolved: { type: Boolean, default: false },
+  },
+  { timestamps: true }
+);
+
+const NotificationSchema = new Schema(
+  {
+    notificationId: { type: String, required: true, unique: true, index: true },
+    userId: { type: String, required: true, index: true },
+    title: String,
+    message: String,
+    type: String,
+    read: { type: Boolean, default: false },
+  },
+  { timestamps: true }
+);
+
+export const UserSessionModel =
+  mongoose.models.UserSession || mongoose.model("UserSession", UserSessionSchema);
+export const SubscriptionModel =
+  mongoose.models.Subscription || mongoose.model("Subscription", SubscriptionSchema);
+export const UserConsentModel =
+  mongoose.models.UserConsent || mongoose.model("UserConsent", UserConsentSchema);
+export const StudentNoteModel =
+  mongoose.models.StudentNote || mongoose.model("StudentNote", StudentNoteSchema);
+export const TestAttemptModel =
+  mongoose.models.TestAttempt || mongoose.model("TestAttempt", TestAttemptSchema);
+export const MistakeLogModel =
+  mongoose.models.MistakeLog || mongoose.model("MistakeLog", MistakeLogSchema);
+export const NotificationModel =
+  mongoose.models.Notification || mongoose.model("Notification", NotificationSchema);

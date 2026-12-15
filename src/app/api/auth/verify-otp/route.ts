@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
-import { mutateDbAsync } from "@/lib/db/store";
+import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { hashToken } from "@/lib/auth/crypto";
 import { attachSessionCookie, createSessionForUser, sanitizeUser } from "@/lib/auth/session";
+import { appendAuditLog } from "@/lib/auth/audit";
 import { verifyOtpSchema } from "@/validators/schemas";
 
 export async function POST(req: Request) {
@@ -47,14 +48,29 @@ export async function POST(req: Request) {
         };
       }
 
-      record.consumedAt = new Date().toISOString();
+      const nowIso = new Date().toISOString();
+      record.consumedAt = nowIso;
       const user = db.users.find((u) => u.email.toLowerCase() === email && u.status !== "deleted");
       if (!user) {
         return { error: "Account not found", status: 404 };
       }
 
       user.emailVerified = true;
-      user.updatedAt = new Date().toISOString();
+      user.failedLoginAttempts = 0;
+      user.lockedUntil = undefined;
+      user.lastLoginAt = nowIso;
+      user.updatedAt = nowIso;
+
+      appendAuditLog(db, {
+        actorId: user.id,
+        actorEmail: user.email,
+        actorRole: user.role,
+        action: "AUTH_EMAIL_VERIFIED",
+        entityType: "User",
+        entityId: user.id,
+        details: `Verified email via ${purpose}`,
+      });
+
       return { user };
     });
 
@@ -62,10 +78,16 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: outcome.error }, { status: outcome.status });
     }
 
-    const { cookieValue } = await createSessionForUser(outcome.user.id);
+    const { cookieValue } = await createSessionForUser(outcome.user.id, req);
+    const dbAfter = await readDbAsync();
+    const hasGoal = dbAfter.userGoals.some(
+      (g) => g.userId === outcome.user.id && g.isActive
+    );
+
     const res = NextResponse.json({
       message: "Email verified successfully",
       user: sanitizeUser(outcome.user),
+      hasGoal,
     });
     attachSessionCookie(res, cookieValue, req);
     return res;

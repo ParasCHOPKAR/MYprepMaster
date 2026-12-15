@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { mutateDbAsync } from "@/lib/db/store";
-import { generateId, generateOtpCode, hashToken } from "@/lib/auth/crypto";
-import { isEmailProviderConfigured, sendOtpEmail } from "@/services/email.service";
+import { isEmailProviderConfigured, shouldAllowOtpPreview } from "@/services/email.service";
+import { dispatchOtpAndBuildPayload, issueOtpInDraft } from "@/lib/auth/otp-dispatch";
 
 export async function POST(req: Request) {
   try {
@@ -10,64 +10,73 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Email is required" }, { status: 400 });
     }
     const email = String(rawEmail).toLowerCase().trim();
-    const otp = generateOtpCode();
-    const now = Date.now();
+
+    if (!isEmailProviderConfigured() && !shouldAllowOtpPreview(false)) {
+      return NextResponse.json(
+        {
+          error:
+            "Password reset emails cannot be sent yet because no email provider (Gmail SMTP, Brevo, or Resend) is configured on the server.",
+        },
+        { status: 503 }
+      );
+    }
 
     const outcome = await mutateDbAsync((db) => {
       const user = db.users.find((u) => u.email.toLowerCase() === email && u.status === "active");
       if (!user) return { found: false as const };
 
-      const recent = [...db.otpVerifications]
-        .reverse()
-        .find((o) => o.email === email && o.purpose === "reset_password" && !o.consumedAt);
-
-      if (recent && now - new Date(recent.lastSentAt).getTime() < 45 * 1000) {
-        return { rateLimited: true as const };
-      }
-
-      if (recent) {
-        recent.consumedAt = new Date(now).toISOString();
-      }
-
-      db.otpVerifications.push({
-        id: generateId("otp"),
+      const issued = issueOtpInDraft(db, {
         email,
-        otpHash: hashToken(`${email}:${otp}:reset_password`),
+        phone: user.phone,
+        channel: "EMAIL",
         purpose: "reset_password",
-        expiresAt: new Date(now + 10 * 60 * 1000).toISOString(),
-        attempts: 0,
-        lastSentAt: new Date(now).toISOString(),
+        enforceCooldown: true,
       });
-      return { found: true as const, fullName: user.fullName };
+
+      if ("rateLimitedSeconds" in issued) {
+        return { rateLimitedSeconds: issued.rateLimitedSeconds };
+      }
+
+      return { found: true as const, fullName: user.fullName, otp: issued.otp };
     });
 
-    if ("rateLimited" in outcome && outcome.rateLimited) {
+    if ("rateLimitedSeconds" in outcome) {
       return NextResponse.json(
-        { error: "Please wait 45 seconds before requesting another reset code." },
+        {
+          error: `Please wait ${outcome.rateLimitedSeconds} seconds before requesting another reset code.`,
+        },
         { status: 429 }
       );
     }
 
     let emailSent = false;
+    let devOtpPreview: string | undefined;
     if (outcome.found) {
-      const res = await sendOtpEmail({
+      const dispatched = await dispatchOtpAndBuildPayload({
         toEmail: email,
         recipientName: outcome.fullName,
-        otp,
+        otp: outcome.otp,
         purpose: "reset_password",
       });
-      emailSent = res.sent;
-    }
+      emailSent = dispatched.emailResult.sent;
+      devOtpPreview = dispatched.devOtpPreview;
 
-    const allowPreview =
-      outcome.found &&
-      !emailSent &&
-      (!isEmailProviderConfigured() || process.env.ALLOW_DEV_OTP_PREVIEW === "true");
+      if (!emailSent && !dispatched.allowPreview) {
+        return NextResponse.json(
+          {
+            error:
+              dispatched.emailResult.hint ||
+              "Unable to dispatch password reset email right now. Please try again later.",
+          },
+          { status: 502 }
+        );
+      }
+    }
 
     return NextResponse.json({
       message: "If an account exists for that email, a 6-digit password reset code has been sent.",
       emailSent,
-      devOtpPreview: allowPreview ? otp : undefined,
+      devOtpPreview,
     });
   } catch {
     return NextResponse.json({ error: "Failed to process request" }, { status: 500 });

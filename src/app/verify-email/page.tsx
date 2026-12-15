@@ -14,9 +14,11 @@ function VerifyEmailInner() {
   const emailSent = params.get("sent") === "1";
   const [error, setError] = useState("");
   const [info, setInfo] = useState(
-    emailSent ? "We sent a 6-digit verification code to your email inbox." : ""
+    emailSent
+      ? "We sent a 6-digit verification code to your email inbox. Also check Spam or Promotions if not seen within 1 minute."
+      : ""
   );
-  const [cooldown, setCooldown] = useState(0);
+  const [cooldown, setCooldown] = useState(emailSent ? 60 : 0);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -40,7 +42,7 @@ function VerifyEmailInner() {
       setError(data.error || "OTP verification failed");
       return;
     }
-    router.push("/onboarding");
+    router.push(data.hasGoal ? "/dashboard" : "/onboarding");
     router.refresh();
   }
 
@@ -60,7 +62,7 @@ function VerifyEmailInner() {
     setCooldown(60);
     setInfo(
       data.emailSent
-        ? "New 6-digit verification code sent to your email."
+        ? `New 6-digit verification code sent to ${email}. Check Inbox or Spam folder.`
         : "New 6-digit OTP generated."
     );
     if (data.devOtpPreview) {
@@ -78,15 +80,16 @@ function VerifyEmailInner() {
           </Link>
           <h1 className="text-2xl font-bold text-[#1f1216] pt-2">Verify Your Email</h1>
           <p className="text-xs text-[#6e5a60]">
-            Enter the 6-digit verification code to activate your MyPrepMaster account.
+            Enter the 6-digit verification code sent to your registered email address to activate your account.
           </p>
         </div>
 
         {devOtp && (
           <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
-            <strong>Preview Mode OTP:</strong> <code className="font-mono font-bold">{devOtp}</code>
+            <strong>Development Preview OTP:</strong>{" "}
+            <code className="font-mono font-bold">{devOtp}</code>
             <div className="text-[11px] mt-0.5 text-amber-800">
-              Email provider key is not configured yet — once Resend/Brevo is set, OTPs go directly to the user&apos;s inbox.
+              Preview mode is active in non-production without a mail provider key.
             </div>
           </div>
         )}
@@ -121,7 +124,7 @@ function VerifyEmailInner() {
               inputMode="numeric"
               maxLength={6}
               value={otp}
-              onChange={(e) => setOtp(e.target.value)}
+              onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
               required
               placeholder="123456"
               className="w-full px-3.5 py-2.5 rounded-xl border border-[#e3cfd4] text-sm font-mono tracking-widest focus:outline-none focus:ring-2 focus:ring-[#7a0d27]/20 focus:border-[#7a0d27]"

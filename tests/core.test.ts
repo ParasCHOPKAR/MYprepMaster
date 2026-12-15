@@ -56,9 +56,30 @@ import {
 } from "../src/lib/permissions/entitlements";
 import { readDb, resolveWritableDataDir } from "../src/lib/db/store";
 import { takeDbSnapshot, SYNCED_COLLECTION_KEYS } from "../src/lib/db/mongo-sync";
-import { isEmailProviderConfigured } from "../src/services/email.service";
-import { isAuthSecretConfigured } from "../src/lib/auth/crypto";
-import { OtpModel, PlatformStoreRecordModel } from "../src/models";
+import {
+  getEmailProviderSummary,
+  isEmailProviderConfigured,
+  shouldAllowOtpPreview,
+} from "../src/services/email.service";
+import {
+  isAuthSecretConfigured,
+  maskIpAddress,
+  verifyPassword,
+  hashPassword,
+} from "../src/lib/auth/crypto";
+import { issueOtpInDraft } from "../src/lib/auth/otp-dispatch";
+import {
+  MistakeLogModel,
+  NotificationModel,
+  OtpModel,
+  PlatformStoreRecordModel,
+  StudentNoteModel,
+  SubscriptionModel,
+  TestAttemptModel,
+  UserConsentModel,
+  UserModel,
+  UserSessionModel,
+} from "../src/models";
 import { runAiTutor } from "../src/services/ai.service";
 import { runFreeChatbot } from "../src/services/chatbot.service";
 import { MAINS_HISTORY_UNITS, PRELIMS_HISTORY_UNITS } from "../src/lib/content/mpsc-history-syllabus";
@@ -1460,5 +1481,102 @@ test("33. MongoDB sync engine snapshots auth/student collections and validates p
     else delete process.env.BREVO_API_KEY;
     if (prevSecret !== undefined) process.env.AUTH_SECRET = prevSecret;
     else delete process.env.AUTH_SECRET;
+  }
+});
+
+test("34. Production auth, SMTP/Brevo/Resend email detection, OTP guards & normalized Mongo schemas", async () => {
+  const prevNodeEnv = process.env.NODE_ENV;
+  const prevPreview = process.env.ALLOW_DEV_OTP_PREVIEW;
+  const prevGmailUser = process.env.GMAIL_USER;
+  const prevGmailPass = process.env.GMAIL_APP_PASSWORD;
+  const prevResend = process.env.RESEND_API_KEY;
+  const prevBrevo = process.env.BREVO_API_KEY;
+
+  try {
+    // 1. Email provider detection including Gmail App Password SMTP
+    delete process.env.GMAIL_USER;
+    delete process.env.GMAIL_APP_PASSWORD;
+    delete process.env.RESEND_API_KEY;
+    delete process.env.BREVO_API_KEY;
+    delete process.env.EMAIL_API_KEY;
+    assert.equal(getEmailProviderSummary().configured, false);
+    assert.equal(getEmailProviderSummary().activeProvider, "none");
+
+    process.env.GMAIL_USER = "myprepmaster.test@gmail.com";
+    process.env.GMAIL_APP_PASSWORD = "abcd efgh ijkl mnop";
+    assert.equal(getEmailProviderSummary().configured, true);
+    assert.equal(getEmailProviderSummary().activeProvider, "smtp");
+
+    // 2. Production OTP preview guard must NEVER leak OTPs in production unless explicitly overridden
+    (process.env as Record<string, string | undefined>).NODE_ENV = "production";
+    delete process.env.ALLOW_DEV_OTP_PREVIEW;
+    assert.equal(shouldAllowOtpPreview(true), false);
+    assert.equal(shouldAllowOtpPreview(false), false, "Production must never leak OTP preview to client");
+    process.env.ALLOW_DEV_OTP_PREVIEW = "true";
+    assert.equal(shouldAllowOtpPreview(false), true);
+    assert.equal(shouldAllowOtpPreview(true), false, "Sent emails never expose preview OTP");
+
+    // 3. OTP issuing invalidates old codes and enforces 60s resend cooldown
+    const db = createSeedData();
+    const first = issueOtpInDraft(db, {
+      email: "aspirant@example.com",
+      purpose: "verify_email",
+      enforceCooldown: true,
+    });
+    assert.ok("otp" in first && first.otp.length === 6);
+
+    const secondImmediate = issueOtpInDraft(db, {
+      email: "aspirant@example.com",
+      purpose: "verify_email",
+      enforceCooldown: true,
+    });
+    assert.ok("rateLimitedSeconds" in secondImmediate && secondImmediate.rateLimitedSeconds > 0);
+
+    // 4. Password hashing & masked IP checks
+    const pwHash = hashPassword("StrongPass@2027");
+    assert.equal(verifyPassword("StrongPass@2027", pwHash), true);
+    assert.equal(verifyPassword("WrongPass", pwHash), false);
+    assert.equal(maskIpAddress("203.0.113.42, 10.0.0.1"), "203.0.113.0");
+
+    // 5. Normalized Mongoose collections validate cleanly
+    await new UserModel({
+      userId: "usr_test_1",
+      fullName: "Test Aspirant",
+      email: "aspirant@example.com",
+      passwordHash: pwHash,
+      role: "student",
+      emailVerified: true,
+      planCode: "FREE",
+    }).validate();
+    await new UserSessionModel({
+      sessionId: "sess_test_1",
+      userId: "usr_test_1",
+      tokenHash: "abc123",
+      ipAddress: "203.0.113.0",
+      expiresAt: new Date(Date.now() + 86400000),
+    }).validate();
+    await new SubscriptionModel({
+      subscriptionId: "sub_test_1",
+      userId: "usr_test_1",
+      planCode: "FREE",
+      status: "ACTIVE",
+    }).validate();
+    await new UserConsentModel({ consentId: "con_1", userId: "usr_test_1" }).validate();
+    await new StudentNoteModel({ noteId: "note_1", userId: "usr_test_1", title: "Note" }).validate();
+    await new TestAttemptModel({ attemptId: "att_1", userId: "usr_test_1", testId: "t_1" }).validate();
+    await new MistakeLogModel({ mistakeId: "mis_1", userId: "usr_test_1" }).validate();
+    await new NotificationModel({ notificationId: "not_1", userId: "usr_test_1" }).validate();
+  } finally {
+    (process.env as Record<string, string | undefined>).NODE_ENV = prevNodeEnv;
+    if (prevPreview !== undefined) process.env.ALLOW_DEV_OTP_PREVIEW = prevPreview;
+    else delete process.env.ALLOW_DEV_OTP_PREVIEW;
+    if (prevGmailUser !== undefined) process.env.GMAIL_USER = prevGmailUser;
+    else delete process.env.GMAIL_USER;
+    if (prevGmailPass !== undefined) process.env.GMAIL_APP_PASSWORD = prevGmailPass;
+    else delete process.env.GMAIL_APP_PASSWORD;
+    if (prevResend !== undefined) process.env.RESEND_API_KEY = prevResend;
+    else delete process.env.RESEND_API_KEY;
+    if (prevBrevo !== undefined) process.env.BREVO_API_KEY = prevBrevo;
+    else delete process.env.BREVO_API_KEY;
   }
 });

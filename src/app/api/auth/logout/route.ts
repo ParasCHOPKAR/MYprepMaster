@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { revokeCurrentSession, SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { clearSessionCookie, revokeCurrentSession } from "@/lib/auth/session";
 
-export async function POST() {
+export async function POST(req: Request) {
   await revokeCurrentSession();
   const res = NextResponse.json({ message: "Logged out" });
-  res.cookies.delete(SESSION_COOKIE_NAME);
+  clearSessionCookie(res, req);
   return res;
 }

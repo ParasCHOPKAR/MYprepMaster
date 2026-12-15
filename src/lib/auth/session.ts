@@ -1,28 +1,42 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
-import { generateId, hashToken, signSessionCookie, verifySessionCookie } from "./crypto";
+import {
+  extractRequestMeta,
+  generateId,
+  hashToken,
+  signSessionCookie,
+  verifySessionCookie,
+} from "./crypto";
+import { appendAuditLog } from "./audit";
 import type { User, UserRole } from "@/types/domain";
 
 export const SESSION_COOKIE_NAME = "mpsc_session";
 
 export async function createSessionForUser(
-  userId: string
-): Promise<{ cookieValue: string; expiresAt: string }> {
+  userId: string,
+  req?: Request
+): Promise<{ cookieValue: string; expiresAt: string; sessionId: string }> {
   const sessionId = generateId("sess");
+  const nowIso = new Date().toISOString();
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+  const meta = extractRequestMeta(req);
 
   await mutateDbAsync((db) => {
     db.sessions.push({
       id: sessionId,
       userId,
       tokenHash: hashToken(sessionId),
+      userAgent: meta.userAgent,
+      ipAddress: meta.ipAddress,
+      lastActiveAt: nowIso,
       expiresAt,
-      createdAt: new Date().toISOString(),
+      createdAt: nowIso,
     });
   });
 
   return {
+    sessionId,
     cookieValue: signSessionCookie(sessionId),
     expiresAt,
   };
@@ -42,7 +56,9 @@ export async function getSessionUser(): Promise<User | null> {
   );
   if (!sess) return null;
 
-  const user = db.users.find((u) => u.id === sess.userId && u.status === "active");
+  const user = db.users.find(
+    (u) => u.id === sess.userId && u.status === "active" && u.emailVerified
+  );
   return user ?? null;
 }
 
@@ -55,13 +71,29 @@ export async function revokeCurrentSession(): Promise<void> {
 
   await mutateDbAsync((db) => {
     const sess = db.sessions.find((s) => s.id === sessionId);
-    if (sess) sess.revokedAt = new Date().toISOString();
+    if (sess) {
+      sess.revokedAt = new Date().toISOString();
+      const user = db.users.find((u) => u.id === sess.userId);
+      if (user) {
+        appendAuditLog(db, {
+          actorId: user.id,
+          actorEmail: user.email,
+          actorRole: user.role,
+          action: "AUTH_LOGOUT",
+          entityType: "Session",
+          entityId: sess.id,
+          details: "Signed out and revoked current session",
+        });
+      }
+    }
   });
 }
 
 export function sanitizeUser(user: User) {
-  const { passwordHash: _pw, ...safe } = user;
+  const { passwordHash: _pw, failedLoginAttempts: _fa, lockedUntil: _lu, ...safe } = user;
   void _pw;
+  void _fa;
+  void _lu;
   return safe;
 }
 
@@ -109,6 +141,16 @@ export function attachSessionCookie(res: NextResponse, cookieValue: string, req?
     sameSite: "lax",
     path: "/",
     maxAge: 7 * 24 * 60 * 60,
+    secure: isSecureRequest(req),
+  });
+}
+
+export function clearSessionCookie(res: NextResponse, req?: Request) {
+  res.cookies.set(SESSION_COOKIE_NAME, "", {
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 0,
     secure: isSecureRequest(req),
   });
 }

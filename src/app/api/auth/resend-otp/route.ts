@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { mutateDbAsync } from "@/lib/db/store";
-import { generateId, generateOtpCode, hashToken } from "@/lib/auth/crypto";
-import { isEmailProviderConfigured, sendOtpEmail } from "@/services/email.service";
+import { dispatchOtpAndBuildPayload, issueOtpInDraft } from "@/lib/auth/otp-dispatch";
 
 export async function POST(req: Request) {
   try {
@@ -17,61 +16,62 @@ export async function POST(req: Request) {
         ? "login_otp"
         : "verify_email";
 
-    const otp = generateOtpCode();
-    const now = Date.now();
-
     const result = await mutateDbAsync((db) => {
       const user = db.users.find((u) => u.email.toLowerCase() === email && u.status === "active");
       if (!user) {
-        return { error: "Account not found", status: 404 };
+        return { error: "Account not found", status: 404 as const };
       }
 
-      const latest = [...db.otpVerifications]
-        .reverse()
-        .find((o) => o.email === email && o.purpose === otpPurpose && !o.consumedAt);
-
-      if (latest && now - new Date(latest.lastSentAt).getTime() < 60 * 1000) {
-        return { error: "Please wait 60 seconds before requesting another OTP.", status: 429 };
-      }
-
-      if (latest) {
-        latest.consumedAt = new Date(now).toISOString();
-      }
-
-      db.otpVerifications.push({
-        id: generateId("otp"),
+      const issued = issueOtpInDraft(db, {
         email,
-        otpHash: hashToken(`${email}:${otp}:${otpPurpose}`),
+        phone: user.phone,
+        channel: "EMAIL",
         purpose: otpPurpose,
-        expiresAt: new Date(now + 10 * 60 * 1000).toISOString(),
-        attempts: 0,
-        lastSentAt: new Date(now).toISOString(),
+        enforceCooldown: true,
       });
 
-      return { ok: true, fullName: user.fullName };
+      if ("rateLimitedSeconds" in issued) {
+        return {
+          error: `Please wait ${issued.rateLimitedSeconds} seconds before requesting another OTP.`,
+          status: 429 as const,
+        };
+      }
+
+      return { ok: true as const, fullName: user.fullName, otp: issued.otp };
     });
 
     if ("error" in result) {
       return NextResponse.json({ error: result.error }, { status: result.status });
     }
 
-    const emailResult = await sendOtpEmail({
+    const { emailResult, allowPreview, devOtpPreview } = await dispatchOtpAndBuildPayload({
       toEmail: email,
       recipientName: result.fullName,
-      otp,
+      otp: result.otp,
       purpose: otpPurpose,
     });
 
-    const allowPreview =
-      !emailResult.sent &&
-      (!isEmailProviderConfigured() || process.env.ALLOW_DEV_OTP_PREVIEW === "true");
+    if (!emailResult.sent && !allowPreview) {
+      const status = emailResult.provider === "none" ? 503 : 502;
+      return NextResponse.json(
+        {
+          error:
+            emailResult.hint ||
+            `Failed to email OTP to ${email}. Please check mail configuration or retry.`,
+          emailSent: false,
+          provider: emailResult.provider,
+        },
+        { status }
+      );
+    }
 
     return NextResponse.json({
       message: emailResult.sent
         ? `New 6-digit verification code sent to ${email}.`
         : "New 6-digit OTP generated.",
       emailSent: emailResult.sent,
-      devOtpPreview: allowPreview ? otp : undefined,
+      provider: emailResult.provider,
+      devOtpPreview,
     });
   } catch {
     return NextResponse.json({ error: "Failed to resend OTP" }, { status: 500 });

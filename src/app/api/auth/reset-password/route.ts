@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { mutateDbAsync } from "@/lib/db/store";
 import { hashPassword, hashToken } from "@/lib/auth/crypto";
+import { appendAuditLog } from "@/lib/auth/audit";
 
 export async function POST(req: Request) {
   try {
@@ -41,6 +42,8 @@ export async function POST(req: Request) {
       record.consumedAt = nowIso;
       user.passwordHash = hashPassword(String(newPassword));
       user.emailVerified = true;
+      user.failedLoginAttempts = 0;
+      user.lockedUntil = undefined;
       user.updatedAt = nowIso;
 
       // Revoke existing sessions for security after password reset
@@ -49,6 +52,16 @@ export async function POST(req: Request) {
           s.revokedAt = nowIso;
         }
       }
+
+      appendAuditLog(db, {
+        actorId: user.id,
+        actorEmail: user.email,
+        actorRole: user.role,
+        action: "AUTH_PASSWORD_RESET",
+        entityType: "User",
+        entityId: user.id,
+        details: "Password reset via email OTP and all active sessions revoked",
+      });
 
       return { ok: true };
     });
