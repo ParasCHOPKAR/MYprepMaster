@@ -469,7 +469,7 @@ export function OnboardingArchitectWizard() {
     setSaving(false);
     if (!planRes.ok) {
       if (planRes.status === 401) {
-        router.push("/login");
+        router.push("/auth");
         return;
       }
       setError(planData.error || "Could not prepare your study plan choices.");
@@ -505,7 +505,7 @@ export function OnboardingArchitectWizard() {
     setSaving(false);
     if (!planRes.ok) {
       if (planRes.status === 401) {
-        router.push("/login");
+        router.push("/auth");
         return;
       }
       setError(planData.error || "Could not preview 5 plans.");
@@ -535,7 +535,7 @@ export function OnboardingArchitectWizard() {
     setSaving(false);
     if (!res.ok) {
       if (res.status === 401) {
-        router.push("/login");
+        router.push("/auth");
         return;
       }
       setError(data.error || "Could not save your study plan.");

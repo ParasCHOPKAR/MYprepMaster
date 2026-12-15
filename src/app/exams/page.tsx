@@ -96,7 +96,7 @@ export default async function ExamsOverviewPage() {
             </p>
           </div>
           <Link
-            href={sessionUser ? "/dashboard" : "/register"}
+            href={sessionUser ? "/dashboard" : "/auth"}
             className="px-5 py-2.5 rounded-xl bg-[#e5b339] hover:bg-[#d49a24] text-[#2b1016] text-sm font-bold shrink-0"
           >
             {sessionUser ? "Open My Dashboard" : "Start Free Preparation"}

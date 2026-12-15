@@ -13,11 +13,11 @@ export function proxy(request: NextRequest) {
   const rawCookie = request.cookies.get(SESSION_COOKIE_NAME)?.value;
 
   if (!rawCookie || !SESSION_FORMAT_REGEX.test(rawCookie)) {
-    const loginUrl = new URL("/login", request.url);
+    const authUrl = new URL("/auth", request.url);
     if (pathname.startsWith("/") && !pathname.startsWith("//")) {
-      loginUrl.searchParams.set("next", `${pathname}${search}`);
+      authUrl.searchParams.set("next", `${pathname}${search}`);
     }
-    return NextResponse.redirect(loginUrl);
+    return NextResponse.redirect(authUrl);
   }
 
   return NextResponse.next();

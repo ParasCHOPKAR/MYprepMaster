@@ -118,7 +118,7 @@ export default async function HomePage() {
               ) : (
                 <>
                   <Link
-                    href="/register"
+                    href="/auth"
                     className="inline-flex items-center gap-2 bg-[#7a0d27] hover:bg-[#5e091e] text-white font-semibold px-6 py-3 rounded-xl text-sm shadow-md shadow-[#7a0d27]/20 transition-colors"
                   >
                     <span className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center">
@@ -290,14 +290,14 @@ export default async function HomePage() {
             {
               title: "MPSC Group B",
               sub: "Gazetted / Non-Gazetted Posts",
-              href: "/register?plan=STARTER",
+              href: "/auth?plan=STARTER",
               highlighted: false,
               icon: Landmark,
             },
             {
               title: "MPSC Group C",
               sub: "Clerical & Other Posts",
-              href: "/register?plan=STARTER",
+              href: "/auth?plan=STARTER",
               highlighted: false,
               icon: Users,
             },
@@ -572,7 +572,7 @@ export default async function HomePage() {
                   )
                 ) : (
                   <Link
-                    href={`/register?plan=${plan.code}`}
+                    href={`/auth?plan=${plan.code}`}
                     className={`w-full text-center py-2.5 rounded-xl text-sm font-bold transition-colors ${
                       isFeatured
                         ? "bg-[#e5b339] hover:bg-[#d49a24] text-[#2b1016]"

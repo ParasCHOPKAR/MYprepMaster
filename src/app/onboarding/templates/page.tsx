@@ -142,16 +142,10 @@ export default function ReadyMadeTemplatesOptionBPage() {
             </span>
             <div className="flex items-center gap-2 shrink-0">
               <Link
-                href="/login"
-                className="px-3.5 py-1.5 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white font-bold"
+                href="/auth"
+                className="px-4 py-1.5 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white font-bold"
               >
-                Sign In
-              </Link>
-              <Link
-                href="/register"
-                className="px-3.5 py-1.5 rounded-xl border border-amber-400 bg-white text-amber-950 font-bold"
-              >
-                Create Free Account
+                Sign In / Get Started
               </Link>
             </div>
           </div>

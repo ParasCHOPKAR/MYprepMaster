@@ -1651,3 +1651,49 @@ test("35. Phone auth removal, email-only schemas & first-time vs returning onboa
   });
   await assert.rejects(() => badOtp.validate(), "PHONE channel must fail Mongoose enum validation");
 });
+
+test("36. Unified /auth pending registration delays user creation until OTP verification", async () => {
+  const db = createSeedData();
+  const initialUserCount = db.users.length;
+  const email = "pending.user@example.com";
+  const pwHash = hashPassword("SecurePass@2027");
+
+  // Issuing verify_email OTP stores pendingRegistration without adding a User yet
+  const issued1 = issueOtpInDraft(db, {
+    email,
+    purpose: "verify_email",
+    pendingRegistration: {
+      fullName: "Pending Student",
+      passwordHash: pwHash,
+      planCode: "AI_COACH",
+    },
+  });
+  assert.ok("otp" in issued1);
+  assert.equal(db.users.length, initialUserCount, "User must NOT exist before OTP verification");
+
+  const otpDoc = db.otpVerifications.find((o) => o.email === email && !o.consumedAt);
+  assert.ok(otpDoc?.pendingRegistration);
+  assert.equal(otpDoc.pendingRegistration?.planCode, "AI_COACH");
+
+  // Re-issuing / resending OTP carries pendingRegistration forward cleanly
+  const issued2 = issueOtpInDraft(db, {
+    email,
+    purpose: "verify_email",
+    enforceCooldown: false,
+  });
+  assert.ok("otp" in issued2);
+  const latestOtp = [...db.otpVerifications].reverse().find((o) => o.email === email && !o.consumedAt);
+  assert.equal(latestOtp?.pendingRegistration?.fullName, "Pending Student");
+  assert.equal(latestOtp?.pendingRegistration?.planCode, "AI_COACH");
+
+  // Mongoose OtpModel accepts pendingRegistration cleanly
+  await new OtpModel({
+    otpId: "otp_pending_schema",
+    email,
+    channel: "EMAIL",
+    otpHash: latestOtp?.otpHash || "hash",
+    purpose: "verify_email",
+    pendingRegistration: latestOtp?.pendingRegistration,
+    expiresAt: new Date(Date.now() + 60000),
+  }).validate();
+});

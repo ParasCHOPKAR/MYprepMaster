@@ -94,6 +94,7 @@ const ADAPTERS: CollectionSyncAdapter<any>[] = [
       channel: "EMAIL",
       otpHash: o.otpHash,
       purpose: o.purpose,
+      pendingRegistration: o.pendingRegistration,
       expiresAt: asDate(o.expiresAt) ?? new Date(Date.now() + 10 * 60 * 1000),
       attempts: o.attempts ?? 0,
       lastSentAt: asDate(o.lastSentAt) ?? new Date(),

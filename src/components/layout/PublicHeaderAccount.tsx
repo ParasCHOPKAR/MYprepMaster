@@ -225,20 +225,12 @@ export function PublicHeaderAccount({
           </div>
         </>
       ) : (
-        <>
-          <Link
-            href="/login"
-            className="text-xs sm:text-sm font-semibold text-[#7a0d27] border border-[#d8b8c0] hover:border-[#7a0d27] hover:bg-[#fdf2f4] px-4 py-2 rounded-lg transition-colors"
-          >
-            Login
-          </Link>
-          <Link
-            href="/register"
-            className="bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs sm:text-sm font-semibold px-4 sm:px-5 py-2 rounded-lg shadow-sm transition-colors"
-          >
-            Get Started
-          </Link>
-        </>
+        <Link
+          href="/auth"
+          className="bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs sm:text-sm font-semibold px-4 sm:px-5 py-2 rounded-lg shadow-sm transition-colors"
+        >
+          Sign In / Get Started
+        </Link>
       )}
     </div>
   );

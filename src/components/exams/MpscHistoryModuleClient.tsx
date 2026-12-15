@@ -368,7 +368,7 @@ export function MpscHistoryModuleClient({
                 Pair every chapter with bilingual notes, verified PYQs, flashcards &amp; spaced revision.
               </span>
               <Link
-                href={isLoggedIn ? "/study/top_hist_reformers" : "/register"}
+                href={isLoggedIn ? "/study/top_hist_reformers" : "/auth"}
                 className="font-bold text-[#7a0d27] hover:underline"
               >
                 Start Studying Social Reformers →

@@ -993,7 +993,7 @@ export async function runFreeChatbot(
           ]
         : [
             { label: "Explore Exams", href: "/exams" },
-            { label: "Start Free", href: "/register?plan=FREE" },
+            { label: "Start Free", href: "/auth?plan=FREE" },
           ],
       disclaimer,
     };
@@ -1829,7 +1829,7 @@ export async function runFreeChatbot(
       links: user
         ? [{ label: "View Subscription", href: "/subscription" }]
         : [
-            { label: "Start Free Plan", href: "/register?plan=FREE" },
+            { label: "Start Free Plan", href: "/auth?plan=FREE" },
             { label: "Compare Plans", href: "/#pricing" },
           ],
       disclaimer,

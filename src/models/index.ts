@@ -35,6 +35,15 @@ const OtpVerificationSchema = new Schema({
   channel: { type: String, enum: ["EMAIL"], default: "EMAIL" },
   otpHash: { type: String, required: true },
   purpose: { type: String, enum: ["verify_email", "reset_password", "login_otp"], required: true },
+  pendingRegistration: {
+    type: {
+      fullName: String,
+      passwordHash: String,
+      planCode: String,
+    },
+    _id: false,
+    default: undefined,
+  },
   expiresAt: { type: Date, required: true, index: { expires: 0 } },
   attempts: { type: Number, default: 0 },
   lastSentAt: { type: Date, default: Date.now },

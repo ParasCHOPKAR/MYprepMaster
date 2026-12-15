@@ -167,7 +167,7 @@ function buildWelcomeMessage(surface: "home" | "dashboard", userName?: string): 
           ]
         : [
             { label: "Exams Guide", href: "/exams" },
-            { label: "Start Free", href: "/register?plan=FREE" },
+            { label: "Start Free", href: "/auth?plan=FREE" },
           ],
   };
 }

@@ -47,7 +47,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     fetch("/api/users/me")
       .then(async (res) => {
         if (!res.ok) {
-          router.replace("/login");
+          router.replace("/auth");
           return;
         }
         const data = await res.json();
@@ -60,7 +60,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           setReady(true);
         }
       })
-      .catch(() => router.replace("/login"));
+      .catch(() => router.replace("/auth"));
     return () => {
       active = false;
     };
@@ -68,7 +68,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/login");
+    router.push("/auth");
   }
 
   if (!ready) {

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
-import { hashToken } from "@/lib/auth/crypto";
+import { generateId, hashToken } from "@/lib/auth/crypto";
 import {
   attachSessionCookie,
   createSessionForUser,
@@ -8,7 +8,9 @@ import {
   sanitizeUser,
 } from "@/lib/auth/session";
 import { appendAuditLog } from "@/lib/auth/audit";
+import { addDaysIso, todayIsoDate } from "@/lib/utils/format";
 import { verifyOtpSchema } from "@/validators/schemas";
+import type { User } from "@/types/domain";
 
 export async function POST(req: Request) {
   try {
@@ -51,27 +53,125 @@ export async function POST(req: Request) {
       }
 
       const nowIso = new Date().toISOString();
-      const user = db.users.find((u) => u.email.toLowerCase() === email && u.status === "active");
+      const today = todayIsoDate();
+      let user = db.users.find((u) => u.email.toLowerCase() === email && u.status !== "deleted");
+
+      if (user && user.status !== "active") {
+        return { error: "This account is suspended. Contact support.", status: 403 };
+      }
+
+      const pending = record.pendingRegistration;
+
       if (!user) {
-        return { error: "Active account not found", status: 404 };
+        if (!pending) {
+          return {
+            error: "Registration details expired. Please submit registration again.",
+            status: 400,
+          };
+        }
+
+        const newUserId = generateId("usr");
+        const createdUser: User = {
+          id: newUserId,
+          fullName: pending.fullName,
+          email,
+          passwordHash: pending.passwordHash,
+          role: "student",
+          emailVerified: true,
+          onboardingCompleted: false,
+          status: "active",
+          preferredLanguage: "BOTH",
+          planCode: pending.planCode || "FREE",
+          failedLoginAttempts: 0,
+          lastLoginAt: nowIso,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+        db.users.push(createdUser);
+        user = createdUser;
+
+        db.subscriptions.unshift({
+          id: generateId("sub"),
+          userId: newUserId,
+          planCode: createdUser.planCode,
+          billingCycle: "MONTHLY",
+          status: "ACTIVE",
+          startedAt: today,
+          expiresAt: addDaysIso(today, 30),
+          autoRenew: true,
+        });
+
+        db.consents.push({
+          id: generateId("con"),
+          userId: newUserId,
+          essential: true,
+          analytics: true,
+          aiMemory: true,
+          marketing: false,
+          updatedAt: nowIso,
+        });
+
+        db.notificationPreferences.push({
+          userId: newUserId,
+          inAppEnabled: true,
+          emailEnabled: true,
+          pushEnabled: false,
+          dailyStudyReminder: true,
+          revisionDueReminder: true,
+          currentAffairsDigest: true,
+        });
+
+        appendAuditLog(db, {
+          actorId: newUserId,
+          actorEmail: email,
+          actorRole: "student",
+          action: "AUTH_REGISTER_VERIFIED",
+          entityType: "User",
+          entityId: newUserId,
+          details: `Verified email & created student account on ${createdUser.planCode} plan`,
+        });
+      } else {
+        if (pending) {
+          user.fullName = pending.fullName;
+          user.passwordHash = pending.passwordHash;
+          user.planCode = pending.planCode || user.planCode;
+          const existingSub = db.subscriptions.find(
+            (s) => s.userId === user!.id && s.status === "ACTIVE"
+          );
+          if (existingSub) {
+            existingSub.planCode = user.planCode;
+          } else {
+            db.subscriptions.unshift({
+              id: generateId("sub"),
+              userId: user.id,
+              planCode: user.planCode,
+              billingCycle: "MONTHLY",
+              status: "ACTIVE",
+              startedAt: today,
+              expiresAt: addDaysIso(today, 30),
+              autoRenew: true,
+            });
+          }
+        }
+        user.emailVerified = true;
+        user.failedLoginAttempts = 0;
+        user.lockedUntil = undefined;
+        user.lastLoginAt = nowIso;
+        user.updatedAt = nowIso;
+
+        appendAuditLog(db, {
+          actorId: user.id,
+          actorEmail: user.email,
+          actorRole: user.role,
+          action: "AUTH_EMAIL_VERIFIED",
+          entityType: "User",
+          entityId: user.id,
+          details: `Verified email via ${purpose}`,
+        });
       }
 
       record.consumedAt = nowIso;
-      user.emailVerified = true;
-      user.failedLoginAttempts = 0;
-      user.lockedUntil = undefined;
-      user.lastLoginAt = nowIso;
-      user.updatedAt = nowIso;
-
-      appendAuditLog(db, {
-        actorId: user.id,
-        actorEmail: user.email,
-        actorRole: user.role,
-        action: "AUTH_EMAIL_VERIFIED",
-        entityType: "User",
-        entityId: user.id,
-        details: `Verified email via ${purpose}`,
-      });
+      record.pendingRegistration = undefined;
 
       return { user };
     });

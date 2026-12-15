@@ -5,7 +5,7 @@ import {
   type OtpEmailPurpose,
   type SendEmailResult,
 } from "@/services/email.service";
-import type { DatabaseSchema } from "@/types/domain";
+import type { DatabaseSchema, PendingRegistrationData } from "@/types/domain";
 
 export const OTP_TTL_MS = 10 * 60 * 1000;
 export const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
@@ -17,6 +17,7 @@ export function issueOtpInDraft(
     email: string;
     purpose: OtpEmailPurpose;
     enforceCooldown?: boolean;
+    pendingRegistration?: PendingRegistrationData;
   }
 ): { otp: string; expiresAt: string } | { rateLimitedSeconds: number } {
   const email = params.email.toLowerCase().trim();
@@ -34,6 +35,10 @@ export function issueOtpInDraft(
     }
   }
 
+  const carriedRegistration =
+    params.pendingRegistration ??
+    (params.purpose === "verify_email" ? latestActive?.pendingRegistration : undefined);
+
   for (const prev of db.otpVerifications) {
     if (prev.email === email && prev.purpose === params.purpose && !prev.consumedAt) {
       prev.consumedAt = nowIso;
@@ -48,6 +53,7 @@ export function issueOtpInDraft(
     channel: "EMAIL",
     otpHash: hashToken(`${email}:${otp}:${params.purpose}`),
     purpose: params.purpose,
+    pendingRegistration: carriedRegistration,
     expiresAt,
     attempts: 0,
     lastSentAt: nowIso,

@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
 import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
-import { generateId, hashPassword } from "@/lib/auth/crypto";
+import { hashPassword } from "@/lib/auth/crypto";
+import { isMongoDbConfigured } from "@/lib/db/mongo-sync";
+import { connectMongo } from "@/lib/db/mongoose";
+import { UserModel } from "@/models";
 import { registerSchema } from "@/validators/schemas";
-import { addDaysIso, todayIsoDate } from "@/lib/utils/format";
-import { appendAuditLog } from "@/lib/auth/audit";
 import { dispatchOtpAndBuildPayload, issueOtpInDraft } from "@/lib/auth/otp-dispatch";
+
+const MAX_SIGNUP_OTPS_IN_WINDOW = 5;
+const SIGNUP_RATE_WINDOW_MS = 10 * 60 * 1000;
 
 export async function POST(req: Request) {
   try {
@@ -19,11 +23,31 @@ export async function POST(req: Request) {
 
     const email = parsed.data.email.toLowerCase().trim();
     const fullName = parsed.data.fullName.trim();
+    const chosenPlan = parsed.data.planCode || "FREE";
+
+    if (isMongoDbConfigured()) {
+      const conn = await connectMongo();
+      if (conn) {
+        const mongoExisting = await UserModel.findOne({
+          email,
+          status: { $ne: "deleted" },
+          emailVerified: true,
+        })
+          .select({ _id: 1 })
+          .lean();
+        if (mongoExisting) {
+          return NextResponse.json(
+            { error: "An account with this email already exists. Please sign in instead." },
+            { status: 409 }
+          );
+        }
+      }
+    }
+
     const db = await readDbAsync(true);
     const existing = db.users.find(
       (u) => u.email.toLowerCase() === email && u.status !== "deleted"
     );
-
     if (existing && existing.emailVerified) {
       return NextResponse.json(
         { error: "An account with this email already exists. Please sign in instead." },
@@ -31,105 +55,40 @@ export async function POST(req: Request) {
       );
     }
 
-    const nowIso = new Date().toISOString();
-    const chosenPlan = parsed.data.planCode || "FREE";
-    const today = todayIsoDate();
-    const userId = existing?.id || generateId("usr");
+    // Store pending registration safely with hashed password inside OTP verification record;
+    // the verified User account is created ONLY after 6-digit OTP verification passes.
+    const passwordHash = hashPassword(parsed.data.password);
 
     const otpIssue = await mutateDbAsync((draft) => {
-      const targetUser = draft.users.find((u) => u.id === userId);
-      if (targetUser) {
-        targetUser.fullName = fullName;
-        targetUser.passwordHash = hashPassword(parsed.data.password);
-        targetUser.planCode = chosenPlan;
-        targetUser.onboardingCompleted = false;
-        targetUser.updatedAt = nowIso;
-
-        const existingSub = draft.subscriptions.find(
-          (s) => s.userId === userId && s.status === "ACTIVE"
-        );
-        if (existingSub) {
-          existingSub.planCode = chosenPlan;
-          existingSub.startedAt = today;
-          existingSub.expiresAt = addDaysIso(today, 30);
-        } else {
-          draft.subscriptions.unshift({
-            id: generateId("sub"),
-            userId,
-            planCode: chosenPlan,
-            billingCycle: "MONTHLY",
-            status: "ACTIVE",
-            startedAt: today,
-            expiresAt: addDaysIso(today, 30),
-            autoRenew: true,
-          });
-        }
-      } else {
-        draft.users.push({
-          id: userId,
-          fullName,
-          email,
-          passwordHash: hashPassword(parsed.data.password),
-          role: "student",
-          emailVerified: false,
-          onboardingCompleted: false,
-          status: "active",
-          preferredLanguage: "BOTH",
-          planCode: chosenPlan,
-          failedLoginAttempts: 0,
-          createdAt: nowIso,
-          updatedAt: nowIso,
-        });
-
-        draft.subscriptions.unshift({
-          id: generateId("sub"),
-          userId,
-          planCode: chosenPlan,
-          billingCycle: "MONTHLY",
-          status: "ACTIVE",
-          startedAt: today,
-          expiresAt: addDaysIso(today, 30),
-          autoRenew: true,
-        });
-
-        draft.consents.push({
-          id: generateId("con"),
-          userId,
-          essential: true,
-          analytics: true,
-          aiMemory: true,
-          marketing: false,
-          updatedAt: nowIso,
-        });
-
-        draft.notificationPreferences.push({
-          userId,
-          inAppEnabled: true,
-          emailEnabled: true,
-          pushEnabled: false,
-          dailyStudyReminder: true,
-          revisionDueReminder: true,
-          currentAffairsDigest: true,
-        });
+      const windowCutoff = Date.now() - SIGNUP_RATE_WINDOW_MS;
+      const recentAttempts = draft.otpVerifications.filter(
+        (o) =>
+          o.email === email &&
+          o.purpose === "verify_email" &&
+          new Date(o.lastSentAt).getTime() >= windowCutoff
+      ).length;
+      if (recentAttempts >= MAX_SIGNUP_OTPS_IN_WINDOW) {
+        return {
+          rateLimitedMessage:
+            "Too many verification codes requested for this email. Please wait a few minutes.",
+        };
       }
-
-      appendAuditLog(draft, {
-        actorId: userId,
-        actorEmail: email,
-        actorRole: "student",
-        action: existing ? "AUTH_REGISTER_RETRY" : "AUTH_REGISTER",
-        entityType: "User",
-        entityId: userId,
-        details: `Student registration initiated for plan ${chosenPlan}`,
-      });
 
       return issueOtpInDraft(draft, {
         email,
         purpose: "verify_email",
-        enforceCooldown: Boolean(existing),
+        enforceCooldown: false,
+        pendingRegistration: {
+          fullName,
+          passwordHash,
+          planCode: chosenPlan,
+        },
       });
     });
 
+    if ("rateLimitedMessage" in otpIssue) {
+      return NextResponse.json({ error: otpIssue.rateLimitedMessage }, { status: 429 });
+    }
     if ("rateLimitedSeconds" in otpIssue) {
       return NextResponse.json(
         { error: `Please wait ${otpIssue.rateLimitedSeconds}s before requesting another OTP.` },
@@ -163,8 +122,8 @@ export async function POST(req: Request) {
     return NextResponse.json(
       {
         message: emailResult.sent
-          ? `Verification code sent to ${email}. Check your inbox or spam folder.`
-          : "Account created. Verify your 6-digit OTP to activate.",
+          ? `Verification code sent to ${email}. Enter the 6-digit OTP to create your account.`
+          : "Verify your 6-digit OTP to activate your new account.",
         email,
         emailSent: emailResult.sent,
         provider: emailResult.provider,
@@ -173,6 +132,6 @@ export async function POST(req: Request) {
       { status: 201 }
     );
   } catch {
-    return NextResponse.json({ error: "Failed to register user" }, { status: 500 });
+    return NextResponse.json({ error: "Failed to initiate registration" }, { status: 500 });
   }
 }

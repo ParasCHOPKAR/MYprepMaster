@@ -18,11 +18,18 @@ export async function POST(req: Request) {
 
     const result = await mutateDbAsync((db) => {
       const user = db.users.find((u) => u.email.toLowerCase() === email && u.status === "active");
-      if (!user) {
-        return { error: "Account not found", status: 404 as const };
+      const latestPendingSignup =
+        otpPurpose === "verify_email"
+          ? [...db.otpVerifications]
+              .reverse()
+              .find((o) => o.email === email && o.purpose === "verify_email" && o.pendingRegistration)
+          : undefined;
+
+      if (!user && !latestPendingSignup?.pendingRegistration) {
+        return { error: "Account or pending registration not found", status: 404 as const };
       }
 
-      if (otpPurpose === "login_otp" && !user.emailVerified) {
+      if (otpPurpose === "login_otp" && (!user || !user.emailVerified)) {
         return {
           error: "Email is not verified yet. Please verify your email first.",
           status: 403 as const,
@@ -33,6 +40,7 @@ export async function POST(req: Request) {
         email,
         purpose: otpPurpose,
         enforceCooldown: true,
+        pendingRegistration: latestPendingSignup?.pendingRegistration,
       });
 
       if ("rateLimitedSeconds" in issued) {
@@ -42,7 +50,9 @@ export async function POST(req: Request) {
         };
       }
 
-      return { ok: true as const, fullName: user.fullName, otp: issued.otp };
+      const fullName =
+        user?.fullName || latestPendingSignup?.pendingRegistration?.fullName || "Aspirant";
+      return { ok: true as const, fullName, otp: issued.otp };
     });
 
     if ("error" in result) {

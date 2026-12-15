@@ -108,12 +108,19 @@ export interface User {
   updatedAt: string;
 }
 
+export interface PendingRegistrationData {
+  fullName: string;
+  passwordHash: string;
+  planCode: PlanCode;
+}
+
 export interface OtpVerification {
   id: string;
   email: string;
   channel?: "EMAIL";
   otpHash: string;
   purpose: "verify_email" | "reset_password" | "login_otp";
+  pendingRegistration?: PendingRegistrationData;
   expiresAt: string;
   attempts: number;
   lastSentAt: string;

@@ -235,7 +235,7 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
       if (res.status === 401) {
         setUser(null);
         setActivePlan(null);
-        router.replace("/login");
+        router.replace("/auth");
         return;
       }
       if (res.ok) {
@@ -319,7 +319,7 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
     setUser(null);
     setActivePlan(null);
     setUnreadNotifications(0);
-    router.push("/login");
+    router.push("/auth");
     router.refresh();
   }
 
