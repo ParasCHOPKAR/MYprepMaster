@@ -73,6 +73,7 @@ import {
   MistakeLogModel,
   NotificationModel,
   OtpModel,
+  PaymentModel,
   PlatformStoreRecordModel,
   StudentNoteModel,
   SubscriptionModel,
@@ -81,6 +82,7 @@ import {
   UserModel,
   UserSessionModel,
 } from "../src/models";
+import { isDummyPaymentAllowed, isRazorpayConfigured } from "../src/lib/payments/config";
 import { runAiTutor } from "../src/services/ai.service";
 import { runFreeChatbot } from "../src/services/chatbot.service";
 import { MAINS_HISTORY_UNITS, PRELIMS_HISTORY_UNITS } from "../src/lib/content/mpsc-history-syllabus";
@@ -1695,5 +1697,39 @@ test("36. Unified /auth pending registration delays user creation until OTP veri
     purpose: "verify_email",
     pendingRegistration: latestOtp?.pendingRegistration,
     expiresAt: new Date(Date.now() + 60000),
+  }).validate();
+});
+
+test("37. Dummy and Razorpay payment config & normalized MongoDB PaymentModel validation", async () => {
+  assert.equal(SYNCED_COLLECTION_KEYS.includes("payments"), true);
+  assert.equal(isDummyPaymentAllowed(), true);
+  assert.equal(typeof isRazorpayConfigured(), "boolean");
+
+  await new PaymentModel({
+    recordId: "pay_dummy_test_1",
+    userId: "usr_test_1",
+    planCode: "PRO",
+    billingCycle: "ANNUAL",
+    amountInr: 1999,
+    orderId: "order_dummy_123",
+    paymentId: "pay_dummy_abc",
+    invoiceNumber: "INV-2026-0009",
+    gateway: "DUMMY",
+    paymentMethod: "UPI",
+    paymentDetailsLabel: "Dummy UPI • aspirant@okaxis",
+    signatureVerified: true,
+    status: "PAID",
+  }).validate();
+
+  await new PaymentModel({
+    recordId: "pay_dummy_fail_1",
+    userId: "usr_test_1",
+    planCode: "STARTER",
+    billingCycle: "MONTHLY",
+    amountInr: 99,
+    orderId: "order_dummy_fail_123",
+    gateway: "DUMMY",
+    failureReason: "Simulated UPI failure",
+    status: "FAILED",
   }).validate();
 });

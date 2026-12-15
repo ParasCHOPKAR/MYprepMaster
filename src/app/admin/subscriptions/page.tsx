@@ -119,16 +119,29 @@ export default function AdminSubscriptionsPage() {
           <h2 className="font-bold text-sm text-slate-900">Recent Payment Orders</h2>
           <div className="divide-y divide-slate-100">
             {payments.map((pay) => (
-              <div key={pay.id} className="py-2.5 flex items-center justify-between text-xs">
+              <div key={pay.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div>
                   <div className="font-semibold text-slate-900">
                     {pay.planCode} ({pay.billingCycle}) — ₹{pay.amountInr}
                   </div>
                   <div className="text-slate-500">
+                    {pay.invoiceNumber ? `${pay.invoiceNumber} • ` : ""}
                     Order: {pay.orderId} • User: {pay.userId}
+                    {pay.gateway ? ` • ${pay.gateway}` : ""}
+                    {pay.paymentDetailsLabel ? ` (${pay.paymentDetailsLabel})` : ""}
                   </div>
                 </div>
-                <Badge tone={pay.status === "PAID" ? "green" : "amber"}>{pay.status}</Badge>
+                <Badge
+                  tone={
+                    pay.status === "PAID"
+                      ? "green"
+                      : pay.status === "FAILED"
+                      ? "red"
+                      : "amber"
+                  }
+                >
+                  {pay.status}
+                </Badge>
               </div>
             ))}
           </div>

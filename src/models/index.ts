@@ -699,6 +699,27 @@ const NotificationSchema = new Schema(
   { timestamps: true }
 );
 
+const PaymentSchema = new Schema(
+  {
+    recordId: { type: String, required: true, unique: true, index: true },
+    userId: { type: String, required: true, index: true },
+    planCode: { type: String, required: true },
+    billingCycle: { type: String, default: "MONTHLY" },
+    amountInr: { type: Number, required: true },
+    orderId: { type: String, required: true, index: true },
+    paymentId: String,
+    invoiceNumber: String,
+    gateway: { type: String, enum: ["RAZORPAY", "DUMMY"], default: "DUMMY" },
+    paymentMethod: String,
+    paymentDetailsLabel: String,
+    failureReason: String,
+    paidAt: String,
+    signatureVerified: { type: Boolean, default: false },
+    status: { type: String, enum: ["CREATED", "PAID", "FAILED", "REFUNDED"], default: "CREATED" },
+  },
+  { timestamps: true }
+);
+
 export const UserSessionModel =
   mongoose.models.UserSession || mongoose.model("UserSession", UserSessionSchema);
 export const SubscriptionModel =
@@ -713,3 +734,5 @@ export const MistakeLogModel =
   mongoose.models.MistakeLog || mongoose.model("MistakeLog", MistakeLogSchema);
 export const NotificationModel =
   mongoose.models.Notification || mongoose.model("Notification", NotificationSchema);
+export const PaymentModel =
+  mongoose.models.Payment || mongoose.model("Payment", PaymentSchema);

@@ -1119,6 +1119,11 @@ export interface PaymentRecord {
   paymentId?: string;
   idempotencyKey?: string;
   invoiceNumber?: string;
+  gateway?: "RAZORPAY" | "DUMMY";
+  paymentMethod?: "UPI" | "CARD" | "NETBANKING" | "WALLET" | "FREE";
+  paymentDetailsLabel?: string;
+  failureReason?: string;
+  paidAt?: string;
   signatureVerified: boolean;
   status: "CREATED" | "PAID" | "FAILED" | "REFUNDED";
   createdAt: string;

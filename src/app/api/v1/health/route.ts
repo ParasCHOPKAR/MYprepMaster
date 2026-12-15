@@ -4,6 +4,7 @@ import { isMongoDbConfigured } from "@/lib/db/mongo-sync";
 import { connectMongo } from "@/lib/db/mongoose";
 import { getEmailProviderSummary } from "@/services/email.service";
 import { isAuthSecretConfigured } from "@/lib/auth/crypto";
+import { isDummyPaymentAllowed, isRazorpayConfigured } from "@/lib/payments/config";
 import { UserModel } from "@/models";
 
 export async function GET() {
@@ -31,6 +32,8 @@ export async function GET() {
   }
 
   const emailSummary = getEmailProviderSummary();
+  const razorpayConfigured = isRazorpayConfigured();
+  const dummyPaymentEnabled = isDummyPaymentAllowed();
 
   return NextResponse.json({
     status: "ok",
@@ -44,6 +47,15 @@ export async function GET() {
     emailProvider: emailSummary.activeProvider,
     emailProvidersAvailable: emailSummary.providers,
     authSecretConfigured: isAuthSecretConfigured(),
+    razorpayConfigured,
+    dummyPaymentEnabled,
+    paymentMode: razorpayConfigured
+      ? dummyPaymentEnabled
+        ? "razorpay+dummy"
+        : "razorpay"
+      : dummyPaymentEnabled
+      ? "dummy-sandbox"
+      : "disabled",
     maintenanceMode: db.platformSettings.maintenanceMode,
   });
 }

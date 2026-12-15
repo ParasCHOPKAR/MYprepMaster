@@ -560,14 +560,14 @@ export default async function HomePage() {
                     </Link>
                   ) : (
                     <Link
-                      href="/subscription"
+                      href={`/subscription?upgrade=${plan.code}`}
                       className={`w-full text-center py-2.5 rounded-xl text-sm font-bold transition-colors ${
                         isFeatured
                           ? "bg-white/15 hover:bg-white/25 text-white border border-white/30"
                           : "border border-[#d8b8c0] text-[#7a0d27] hover:bg-[#fdf2f4]"
                       }`}
                     >
-                      View in Subscription
+                      Switch to {plan.name}
                     </Link>
                   )
                 ) : (
