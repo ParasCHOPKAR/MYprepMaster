@@ -3,7 +3,16 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, CheckCircle2, Lock, Mail, Sparkles } from "lucide-react";
+import {
+  ArrowLeft,
+  BookOpen,
+  CheckCircle2,
+  Crown,
+  Lock,
+  Mail,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { useAppStore, type ClientUser } from "@/stores/app-store";
 
@@ -16,10 +25,58 @@ const ALLOW_DEMO_QUICK_ACCOUNTS =
   process.env.NEXT_PUBLIC_ENABLE_DEMO_LOGIN === "true";
 
 const PLAN_OPTIONS = [
-  { code: "FREE", name: "Free", price: "₹0", desc: "Syllabus, basic planner, 15 Qs/day & sample tests" },
-  { code: "STARTER", name: "Starter", price: "₹99/mo", desc: "Full planner, adaptive recovery & spaced revision" },
-  { code: "AI_COACH", name: "AI Coach", price: "₹199/mo", desc: "Starter + Grounded AI Tutor, Quiz Gen & Memory" },
-  { code: "PRO", name: "Pro", price: "₹299/mo", desc: "All mocks, PYQs, Readiness & Mains evaluation" },
+  {
+    code: "FREE" as const,
+    name: "Free",
+    price: "₹0",
+    annualLabel: "Free forever",
+    limits: "15 Qs/day • 5 AI/mo",
+    desc: "Syllabus, basic planner, 15 Qs/day & sample tests",
+    features: [
+      "Group B & C multi-exam syllabus explorer",
+      "Basic personalised study planner & streak tracker",
+      "Selected sample PYQs & mock tests",
+    ],
+  },
+  {
+    code: "STARTER" as const,
+    name: "Starter",
+    price: "₹99/mo",
+    annualLabel: "₹999/year",
+    limits: "100 Qs/day • 25 AI/mo",
+    desc: "Full planner, adaptive recovery & spaced revision",
+    features: [
+      "Full weekly routine & adaptive recovery planner",
+      "1/3/7/15/30/60-day Spaced Repetition & Flashcards",
+      "Offline notes & 100 daily practice MCQs (EN + MR)",
+    ],
+  },
+  {
+    code: "AI_COACH" as const,
+    name: "AI Coach",
+    price: "₹199/mo",
+    annualLabel: "₹1,799/year",
+    limits: "250 Qs/day • 150 AI/mo",
+    desc: "Starter + Grounded AI Tutor, Quiz Gen & Memory",
+    features: [
+      "Everything in Starter included",
+      "Bilingual AI Tutor grounded in MPSC notes",
+      "AI Notes Summariser, Flashcard Gen & Plan Coach",
+    ],
+  },
+  {
+    code: "PRO" as const,
+    name: "Pro",
+    price: "₹299/mo",
+    annualLabel: "₹1,999/year",
+    limits: "1,000 Qs/day • 500 AI/mo",
+    desc: "All mocks, PYQs, Readiness & Mains evaluation",
+    features: [
+      "Everything in AI Coach included",
+      "Unlimited Prelims & post-specific Mains mocks",
+      "Complete PYQ archive, Readiness & Mains rubric feedback",
+    ],
+  },
 ] as const;
 
 const STUDENT_PLAN_DEMOS = [
@@ -487,37 +544,38 @@ function UnifiedAuthInner() {
     }
   }
 
-  const cardWidthClass = step === "REGISTER" ? "max-w-lg" : "max-w-md";
+  const activePlanObj =
+    PLAN_OPTIONS.find((p) => p.code === selectedPlan) || PLAN_OPTIONS[0];
 
   return (
-    <div className="min-h-screen bg-[#faf6f2] flex items-center justify-center p-4">
-      <div
-        className={`w-full ${cardWidthClass} bg-white rounded-2xl border border-[#eadcdf] shadow-sm p-6 sm:p-8 space-y-5 transition-all`}
-      >
-        <div className="text-center space-y-1.5">
-          <Link href="/" className="inline-flex justify-center">
-            <BrandLogo variant="full" />
-          </Link>
-          <h1 className="text-2xl font-bold text-[#1f1216] pt-2">
-            {step === "EMAIL" && "Sign In or Get Started"}
-            {step === "LOGIN" && "Welcome Back"}
-            {step === "REGISTER" && "Create Your Student Account"}
-            {step === "VERIFY_OTP" && "Verify Your Email"}
-            {step === "FORGOT" && "Reset Your Password"}
-          </h1>
-          <p className="text-xs text-[#6e5a60]">
-            {step === "EMAIL" &&
-              "Enter your email address — we will take you straight to login or registration."}
-            {step === "LOGIN" &&
-              "Sign in securely with your password or a 6-digit email OTP."}
-            {step === "REGISTER" &&
-              "Verify your email OTP next to activate your account and launch your planner."}
-            {step === "VERIFY_OTP" &&
-              "Enter the 6-digit code sent to your Gmail/email inbox to activate your account."}
-            {step === "FORGOT" &&
-              "Reset your password securely using a single-use 6-digit email OTP."}
-          </p>
-        </div>
+    <div className="min-h-screen bg-[#faf6f2] py-6 sm:py-10 px-4 flex items-center justify-center">
+      <div className="w-full max-w-5xl grid lg:grid-cols-12 gap-6 items-start">
+        {/* LEFT COLUMN: Unified Auth Flow */}
+        <div className="lg:col-span-5 bg-white rounded-2xl border border-[#eadcdf] shadow-sm p-6 sm:p-7 space-y-5">
+          <div className="text-center space-y-1.5">
+            <Link href="/" className="inline-flex justify-center">
+              <BrandLogo variant="full" />
+            </Link>
+            <h1 className="text-2xl font-bold text-[#1f1216] pt-2">
+              {step === "EMAIL" && "Sign In or Get Started"}
+              {step === "LOGIN" && "Welcome Back"}
+              {step === "REGISTER" && "Create Your Student Account"}
+              {step === "VERIFY_OTP" && "Verify Your Email"}
+              {step === "FORGOT" && "Reset Your Password"}
+            </h1>
+            <p className="text-xs text-[#6e5a60]">
+              {step === "EMAIL" &&
+                "Enter your email address — existing users go to Sign In, and new users go straight to Registration."}
+              {step === "LOGIN" &&
+                "Sign in securely with your password or a 6-digit email OTP."}
+              {step === "REGISTER" &&
+                "Complete your details below and verify your email OTP to activate your account."}
+              {step === "VERIFY_OTP" &&
+                "Enter the 6-digit code sent to your email inbox to activate your account."}
+              {step === "FORGOT" &&
+                "Reset your password securely using a single-use 6-digit email OTP."}
+            </p>
+          </div>
 
         {/* Email indicator bar for steps beyond EMAIL */}
         {step !== "EMAIL" && email && (
@@ -581,6 +639,16 @@ function UnifiedAuthInner() {
             >
               {loading ? "Checking..." : "Continue"}
             </button>
+
+            <div className="p-3 rounded-xl bg-[#faf6f2] border border-[#eadcdf] text-[11px] text-[#4b2d35] flex items-center justify-between gap-2">
+              <span>
+                Selected Plan for New Signup:{" "}
+                <strong className="text-[#7a0d27]">
+                  {activePlanObj.name} ({activePlanObj.price})
+                </strong>
+              </span>
+              <span className="text-[#6e5a60] shrink-0">Pick right →</span>
+            </div>
 
             <div className="flex items-center justify-center gap-4 text-[11px] text-[#6e5a60] pt-1">
               <span className="inline-flex items-center gap-1">
@@ -1034,6 +1102,115 @@ function UnifiedAuthInner() {
             )}
           </div>
         )}
+        </div>
+
+        {/* RIGHT COLUMN: All Subscription Plans, Registration Requirements & Platform Details */}
+        <div className="lg:col-span-7 space-y-4">
+          <div className="bg-white rounded-2xl border border-[#eadcdf] shadow-sm p-5 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#f0e4e7] pb-3">
+              <div>
+                <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#7a0d27]">
+                  <Crown className="w-3.5 h-3.5 text-[#d49a24]" /> Plans &amp; Features Overview
+                </div>
+                <h2 className="text-lg font-extrabold text-[#1f1216] mt-0.5">
+                  All Plans &amp; Included Preparation Features
+                </h2>
+              </div>
+              <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#fdf2f4] border border-[#e7c5ce] text-[#7a0d27]">
+                Active Choice: {activePlanObj.name} ({activePlanObj.price})
+              </span>
+            </div>
+
+            {step === "LOGIN" && (
+              <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-950">
+                Signing into an existing account uses your current saved plan (you can upgrade anytime in Subscription). Want to start fresh? Click <strong>Change</strong> next to your email to register a new account.
+              </div>
+            )}
+
+            <div className="grid sm:grid-cols-2 gap-3">
+              {PLAN_OPTIONS.map((p) => {
+                const isSelected = selectedPlan === p.code;
+                const isPro = p.code === "PRO";
+                return (
+                  <button
+                    key={p.code}
+                    type="button"
+                    onClick={() => setSelectedPlan(p.code)}
+                    className={`rounded-xl p-4 border text-left transition-all flex flex-col justify-between gap-3 ${
+                      isSelected
+                        ? "border-[#7a0d27] bg-[#fdf2f4] ring-1 ring-[#7a0d27] shadow-xs"
+                        : isPro
+                        ? "border-[#e5c2cb] bg-[#fffaf9] hover:border-[#7a0d27]"
+                        : "border-[#eadcdf] bg-white hover:bg-[#faf6f2]"
+                    }`}
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-extrabold text-[#1f1216]">{p.name}</span>
+                        <span
+                          className={`text-xs font-extrabold px-2 py-0.5 rounded-full ${
+                            isSelected
+                              ? "bg-[#7a0d27] text-white"
+                              : "bg-[#faf6f2] text-[#7a0d27] border border-[#e7c5ce]"
+                          }`}
+                        >
+                          {isSelected ? "Selected" : p.price}
+                        </span>
+                      </div>
+
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="text-lg font-extrabold text-[#7a0d27]">{p.price}</span>
+                        <span className="text-[11px] font-semibold text-[#6e5a60]">
+                          {p.annualLabel}
+                        </span>
+                      </div>
+
+                      <div className="text-[11px] font-bold text-[#4b232d] bg-white/80 border border-[#efe2e5] rounded-lg px-2.5 py-1">
+                        {p.limits}
+                      </div>
+
+                      <ul className="space-y-1.5 pt-1">
+                        {p.features.map((feat) => (
+                          <li
+                            key={feat}
+                            className="flex items-start gap-1.5 text-[11px] text-[#3b2329] leading-snug"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5 text-[#7a0d27] shrink-0 mt-0.5" />
+                            <span>{feat}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid sm:grid-cols-2 gap-3">
+            <div className="bg-white rounded-2xl border border-[#eadcdf] p-4 space-y-2">
+              <div className="flex items-center gap-2 text-xs font-extrabold text-[#7a0d27]">
+                <ShieldCheck className="w-4 h-4" /> New Registration Flow
+              </div>
+              <ul className="text-[11px] text-[#4b383d] space-y-1 leading-relaxed">
+                <li>• Fields needed: Full Name, Email, Password, Confirm Password &amp; Plan.</li>
+                <li>• 6-digit Email OTP sent directly via Gmail SMTP before activation.</li>
+                <li>• Redirects verified first-time students straight to Routine Onboarding.</li>
+              </ul>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-[#eadcdf] p-4 space-y-2">
+              <div className="flex items-center gap-2 text-xs font-extrabold text-[#7a0d27]">
+                <BookOpen className="w-4 h-4" /> Included Across MyPrepMaster
+              </div>
+              <ul className="text-[11px] text-[#4b383d] space-y-1 leading-relaxed">
+                <li>• MPSC Group B &amp; C (STI, PSI, ASO, Clerk-Typist, Tax Asst.) syllabi.</li>
+                <li>• 24-Hour Smart Routine Builder, 5 Study Plans &amp; Trilingual UI.</li>
+                <li>• Returning users go directly to Dashboard with progress preserved.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );
