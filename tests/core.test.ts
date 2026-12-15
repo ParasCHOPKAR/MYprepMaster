@@ -82,7 +82,14 @@ import {
   UserModel,
   UserSessionModel,
 } from "../src/models";
-import { isDummyPaymentAllowed, isRazorpayConfigured } from "../src/lib/payments/config";
+import {
+  getRazorpayKeyId,
+  getRazorpayMode,
+  getRazorpayWebhookSecret,
+  isDummyPaymentAllowed,
+  isRazorpayConfigured,
+} from "../src/lib/payments/config";
+import { processRazorpayWebhook } from "../src/lib/payments/service";
 import { runAiTutor } from "../src/services/ai.service";
 import { runFreeChatbot } from "../src/services/chatbot.service";
 import { MAINS_HISTORY_UNITS, PRELIMS_HISTORY_UNITS } from "../src/lib/content/mpsc-history-syllabus";
@@ -1732,4 +1739,74 @@ test("37. Dummy and Razorpay payment config & normalized MongoDB PaymentModel va
     failureReason: "Simulated UPI failure",
     status: "FAILED",
   }).validate();
+});
+
+test("38. Razorpay test/live mode detection and raw-body webhook signature guards", async () => {
+  const prevKeyId = process.env.RAZORPAY_KEY_ID;
+  const prevPublicKeyId = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
+  const prevSecret = process.env.RAZORPAY_KEY_SECRET;
+  const prevWebhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
+  const mutableEnv = process.env as Record<string, string | undefined>;
+  const prevNodeEnv = mutableEnv.NODE_ENV;
+
+  try {
+    process.env.RAZORPAY_KEY_ID = "rzp_test_demo12345";
+    delete process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
+    process.env.RAZORPAY_KEY_SECRET = "rzp_test_secret_12345";
+    assert.equal(getRazorpayKeyId(), "rzp_test_demo12345");
+    assert.equal(getRazorpayMode(), "test");
+    assert.equal(isRazorpayConfigured(), true);
+
+    process.env.RAZORPAY_KEY_ID = "rzp_live_prod12345";
+    assert.equal(getRazorpayMode(), "live");
+    assert.equal(isRazorpayConfigured(), true);
+
+    delete process.env.RAZORPAY_KEY_ID;
+    delete process.env.RAZORPAY_KEY_SECRET;
+    delete process.env.RAZORPAY_WEBHOOK_SECRET;
+    assert.equal(getRazorpayMode(), "unconfigured");
+    assert.equal(isRazorpayConfigured(), false);
+    assert.equal(getRazorpayWebhookSecret(), null);
+
+    mutableEnv.NODE_ENV = "production";
+    const missingSecretProdRes = await processRazorpayWebhook({
+      rawBody: JSON.stringify({ event: "payment.captured" }),
+      signature: "invalid_sig",
+    });
+    assert.equal(missingSecretProdRes.ok, false);
+    assert.equal(missingSecretProdRes.status, 503);
+
+    mutableEnv.NODE_ENV = "test";
+    const badSigRes = await processRazorpayWebhook({
+      rawBody: JSON.stringify({ event: "payment.captured" }),
+      signature: "tampered_hmac_signature",
+      overrideWebhookSecret: "whsec_unit_test_secret",
+    });
+    assert.equal(badSigRes.ok, false);
+    assert.equal(badSigRes.status, 401);
+
+    const { createHmac } = await import("node:crypto");
+    const rawInvalidJson = "{invalid-json";
+    const validSigForBadJson = createHmac("sha256", "whsec_unit_test_secret")
+      .update(rawInvalidJson)
+      .digest("hex");
+    const badPayloadRes = await processRazorpayWebhook({
+      rawBody: rawInvalidJson,
+      signature: validSigForBadJson,
+      overrideWebhookSecret: "whsec_unit_test_secret",
+    });
+    assert.equal(badPayloadRes.ok, false);
+    assert.equal(badPayloadRes.status, 400);
+  } finally {
+    if (prevKeyId === undefined) delete process.env.RAZORPAY_KEY_ID;
+    else process.env.RAZORPAY_KEY_ID = prevKeyId;
+    if (prevPublicKeyId === undefined) delete process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
+    else process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID = prevPublicKeyId;
+    if (prevSecret === undefined) delete process.env.RAZORPAY_KEY_SECRET;
+    else process.env.RAZORPAY_KEY_SECRET = prevSecret;
+    if (prevWebhookSecret === undefined) delete process.env.RAZORPAY_WEBHOOK_SECRET;
+    else process.env.RAZORPAY_WEBHOOK_SECRET = prevWebhookSecret;
+    if (prevNodeEnv === undefined) delete mutableEnv.NODE_ENV;
+    else mutableEnv.NODE_ENV = prevNodeEnv;
+  }
 });

@@ -4,7 +4,12 @@ import { isMongoDbConfigured } from "@/lib/db/mongo-sync";
 import { connectMongo } from "@/lib/db/mongoose";
 import { getEmailProviderSummary } from "@/services/email.service";
 import { isAuthSecretConfigured } from "@/lib/auth/crypto";
-import { isDummyPaymentAllowed, isRazorpayConfigured } from "@/lib/payments/config";
+import {
+  getRazorpayMode,
+  getRazorpayWebhookSecret,
+  isDummyPaymentAllowed,
+  isRazorpayConfigured,
+} from "@/lib/payments/config";
 import { UserModel } from "@/models";
 
 export async function GET() {
@@ -33,6 +38,8 @@ export async function GET() {
 
   const emailSummary = getEmailProviderSummary();
   const razorpayConfigured = isRazorpayConfigured();
+  const razorpayMode = getRazorpayMode();
+  const razorpayWebhookConfigured = Boolean(getRazorpayWebhookSecret());
   const dummyPaymentEnabled = isDummyPaymentAllowed();
 
   return NextResponse.json({
@@ -48,11 +55,13 @@ export async function GET() {
     emailProvidersAvailable: emailSummary.providers,
     authSecretConfigured: isAuthSecretConfigured(),
     razorpayConfigured,
+    razorpayMode,
+    razorpayWebhookConfigured,
     dummyPaymentEnabled,
     paymentMode: razorpayConfigured
       ? dummyPaymentEnabled
-        ? "razorpay+dummy"
-        : "razorpay"
+        ? `razorpay-${razorpayMode}+dummy`
+        : `razorpay-${razorpayMode}`
       : dummyPaymentEnabled
       ? "dummy-sandbox"
       : "disabled",

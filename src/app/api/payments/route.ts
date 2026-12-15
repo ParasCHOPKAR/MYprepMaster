@@ -1,25 +1,34 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
-import { apiError, parseJsonBody } from "@/lib/api/response";
+import { apiError } from "@/lib/api/response";
 import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { requireAuth } from "@/lib/auth/session";
 import { appendAuditLog } from "@/lib/auth/audit";
 import { generateId, verifyHmacSignature } from "@/lib/auth/crypto";
-import { isDummyPaymentAllowed, isRazorpayConfigured } from "@/lib/payments/config";
+import {
+  getRazorpayKeyId,
+  getRazorpayKeySecret,
+  getRazorpayMode,
+  isDummyPaymentAllowed,
+  isRazorpayConfigured,
+} from "@/lib/payments/config";
+import {
+  activateVerifiedOrderInDraft,
+  buildRazorpayDetailsLabel,
+  fetchRazorpayPaymentDetails,
+  markOrderFailedInDraft,
+  normalizePaymentMethod,
+  processRazorpayWebhook,
+} from "@/lib/payments/service";
 import { addDaysIso, todayIsoDate } from "@/lib/utils/format";
 import type { PaymentRecord, PlanCode } from "@/types/domain";
 
-const VALID_METHODS = ["UPI", "CARD", "NETBANKING", "WALLET", "FREE"] as const;
-
 function getSigningSecret(gateway: "RAZORPAY" | "DUMMY"): string {
-  if (gateway === "RAZORPAY" && process.env.RAZORPAY_KEY_SECRET?.trim()) {
-    return process.env.RAZORPAY_KEY_SECRET.trim();
+  const keySecret = getRazorpayKeySecret();
+  if (gateway === "RAZORPAY" && keySecret) {
+    return keySecret;
   }
-  return (
-    process.env.RAZORPAY_KEY_SECRET?.trim() ||
-    process.env.AUTH_SECRET?.trim() ||
-    "mpsc_sandbox_razorpay_secret"
-  );
+  return keySecret || process.env.AUTH_SECRET?.trim() || "mpsc_sandbox_razorpay_secret";
 }
 
 async function createLiveRazorpayOrder(params: {
@@ -28,8 +37,8 @@ async function createLiveRazorpayOrder(params: {
   planCode: PlanCode;
   userId: string;
 }): Promise<{ id: string } | null> {
-  const keyId = process.env.RAZORPAY_KEY_ID?.trim();
-  const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
+  const keyId = getRazorpayKeyId();
+  const keySecret = getRazorpayKeySecret();
   if (!keyId || !keySecret) return null;
 
   const authHeader = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
@@ -63,6 +72,7 @@ export async function GET() {
   const db = await readDbAsync();
   const plans = db.subscriptionPlans.filter((p) => p.isActive);
   const razorpayConfigured = isRazorpayConfigured();
+  const razorpayMode = getRazorpayMode();
   const dummyPaymentEnabled = isDummyPaymentAllowed();
 
   // Return public plans cleanly; include user subscription/invoices when logged in
@@ -73,6 +83,7 @@ export async function GET() {
       subscription: null,
       payments: [],
       razorpayConfigured,
+      razorpayMode,
       dummyPaymentEnabled,
     });
   }
@@ -88,24 +99,35 @@ export async function GET() {
     subscription,
     payments,
     razorpayConfigured,
+    razorpayMode,
     dummyPaymentEnabled,
   });
 }
 
 export async function POST(req: Request) {
-  const body = await parseJsonBody<Record<string, unknown>>(req);
-  if (!body) return apiError("INVALID_JSON", "Invalid JSON payload", 400);
-  const action = body.action;
+  const rawBody = await req.text().catch(() => "");
+  if (!rawBody) {
+    return apiError("INVALID_JSON", "Empty request body", 400);
+  }
 
-  // Razorpay webhook verification (server-to-server)
+  // Real Razorpay server-to-server webhook carries `x-razorpay-signature` over rawBody
+  const webhookSig = req.headers.get("x-razorpay-signature");
+  if (webhookSig) {
+    const outcome = await processRazorpayWebhook({ rawBody, signature: webhookSig });
+    return NextResponse.json(outcome.body, { status: outcome.status });
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    body = JSON.parse(rawBody) as Record<string, unknown>;
+  } catch {
+    return apiError("INVALID_JSON", "Invalid JSON payload", 400);
+  }
+
+  const action = body.action;
   if (action === "webhook") {
-    const signature = req.headers.get("x-razorpay-signature") || "";
-    const secret = process.env.RAZORPAY_WEBHOOK_SECRET || "sandbox_webhook_secret";
-    const valid = verifyHmacSignature(JSON.stringify(body), signature, secret);
-    if (!valid && process.env.RAZORPAY_WEBHOOK_SECRET) {
-      return NextResponse.json({ error: "Invalid webhook signature" }, { status: 401 });
-    }
-    return NextResponse.json({ received: true });
+    const outcome = await processRazorpayWebhook({ rawBody, signature: "" });
+    return NextResponse.json(outcome.body, { status: outcome.status });
   }
 
   const auth = await requireAuth();
@@ -164,7 +186,18 @@ export async function POST(req: Request) {
     const idempotencyKey = body.idempotencyKey ? String(body.idempotencyKey) : undefined;
     const requestedMode = body.checkoutMode === "RAZORPAY" ? "RAZORPAY" : "DUMMY";
     const razorpayReady = isRazorpayConfigured();
+    const razorpayMode = getRazorpayMode();
     const dummyAllowed = isDummyPaymentAllowed();
+
+    if (requestedMode === "RAZORPAY" && !razorpayReady) {
+      return NextResponse.json(
+        {
+          error:
+            "Razorpay Test/Live API keys (RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET) are not configured on the server yet.",
+        },
+        { status: 503 }
+      );
+    }
 
     const useRazorpay =
       requestedMode === "RAZORPAY" ? razorpayReady : razorpayReady && body.checkoutMode !== "DUMMY";
@@ -189,7 +222,8 @@ export async function POST(req: Request) {
           planCode: existing.planCode,
           billingCycle: existing.billingCycle,
           gateway: existing.gateway || "DUMMY",
-          razorpayKeyId: existing.gateway === "RAZORPAY" ? process.env.RAZORPAY_KEY_ID || null : null,
+          razorpayMode,
+          razorpayKeyId: existing.gateway === "RAZORPAY" ? getRazorpayKeyId() : null,
           paymentRecordId: existing.id,
           invoiceNumber: existing.invoiceNumber,
           idempotentReplay: true,
@@ -204,6 +238,13 @@ export async function POST(req: Request) {
 
     const amountInr =
       billingCycle === "ANNUAL" ? plan.annualPriceInr : plan.monthlyPriceInr;
+    if (amountInr <= 0) {
+      return NextResponse.json(
+        { error: "Free plans do not require payment checkout. Use Free activation." },
+        { status: 400 }
+      );
+    }
+
     const gateway: "RAZORPAY" | "DUMMY" = useRazorpay ? "RAZORPAY" : "DUMMY";
     const invoiceNumber = `INV-2026-${String(db.payments.length + 1).padStart(4, "0")}`;
 
@@ -225,7 +266,7 @@ export async function POST(req: Request) {
             error:
               err instanceof Error
                 ? err.message
-                : "Razorpay order creation failed. Try Dummy Payment mode or verify Razorpay keys.",
+                : "Razorpay order creation failed. Check RAZORPAY_KEY_ID & RAZORPAY_KEY_SECRET.",
           },
           { status: 502 }
         );
@@ -265,8 +306,9 @@ export async function POST(req: Request) {
       planName: plan.name,
       billingCycle,
       gateway,
+      razorpayMode,
       invoiceNumber: payment.invoiceNumber,
-      razorpayKeyId: gateway === "RAZORPAY" ? process.env.RAZORPAY_KEY_ID || null : null,
+      razorpayKeyId: gateway === "RAZORPAY" ? getRazorpayKeyId() : null,
       paymentRecordId: payment.id,
       sandboxPayload:
         gateway === "DUMMY"
@@ -286,12 +328,10 @@ export async function POST(req: Request) {
       typeof body.razorpay_payment_id === "string" ? body.razorpay_payment_id : "";
     const razorpay_signature =
       typeof body.razorpay_signature === "string" ? body.razorpay_signature : "";
-    const rawMethod =
-      typeof body.paymentMethod === "string" ? body.paymentMethod.toUpperCase() : "UPI";
-    const paymentMethod = (VALID_METHODS as readonly string[]).includes(rawMethod)
-      ? (rawMethod as PaymentRecord["paymentMethod"])
-      : "UPI";
-    const paymentDetailsLabel =
+    let paymentMethod = normalizePaymentMethod(
+      typeof body.paymentMethod === "string" ? body.paymentMethod : "UPI"
+    );
+    let paymentDetailsLabel =
       typeof body.paymentDetailsLabel === "string" && body.paymentDetailsLabel.trim()
         ? body.paymentDetailsLabel.trim().slice(0, 80)
         : undefined;
@@ -323,77 +363,32 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Payment signature verification failed" }, { status: 400 });
     }
 
-    const outcome = await mutateDbAsync((db) => {
-      const payment = db.payments.find(
-        (p) => p.orderId === razorpay_order_id && p.userId === auth.user.id
-      );
-      if (!payment) return { error: "Order not found", status: 404 };
-
-      // Idempotent guard
-      if (payment.status === "PAID") {
-        const currentSub =
-          db.subscriptions.find((s) => s.userId === auth.user.id && s.status === "ACTIVE") ?? null;
-        return { alreadyProcessed: true, payment, subscription: currentSub };
-      }
-
-      const nowIso = new Date().toISOString();
-      payment.paymentId = razorpay_payment_id;
-      payment.signatureVerified = true;
-      payment.paymentMethod = paymentMethod;
-      payment.paymentDetailsLabel =
-        paymentDetailsLabel || `${gateway === "DUMMY" ? "Test " : ""}${paymentMethod}`;
-      payment.failureReason = undefined;
-      payment.paidAt = nowIso;
-      payment.status = "PAID";
-
-      for (const s of db.subscriptions) {
-        if (s.userId === auth.user.id && s.status === "ACTIVE") {
-          s.status = "EXPIRED";
+    if (gateway === "RAZORPAY") {
+      const fetched = await fetchRazorpayPaymentDetails(razorpay_payment_id);
+      if (fetched) {
+        if (fetched.status === "failed") {
+          return NextResponse.json({ error: "Payment was not captured by Razorpay" }, { status: 400 });
         }
+        if (fetched.amount !== Math.round(targetOrder.amountInr * 100)) {
+          return NextResponse.json({ error: "Captured Razorpay amount mismatch" }, { status: 400 });
+        }
+        if (fetched.method) {
+          paymentMethod = normalizePaymentMethod(fetched.method);
+        }
+        paymentDetailsLabel = buildRazorpayDetailsLabel(fetched, paymentDetailsLabel);
       }
+    }
 
-      const today = todayIsoDate();
-      const sub = {
-        id: generateId("sub"),
+    const outcome = await mutateDbAsync((db) =>
+      activateVerifiedOrderInDraft(db, {
+        orderId: razorpay_order_id,
         userId: auth.user.id,
-        planCode: payment.planCode,
-        billingCycle: payment.billingCycle,
-        status: "ACTIVE" as const,
-        startedAt: today,
-        expiresAt: addDaysIso(today, payment.billingCycle === "ANNUAL" ? 365 : 30),
-        autoRenew: true,
-      };
-      db.subscriptions.unshift(sub);
-
-      const user = db.users.find((u) => u.id === auth.user.id);
-      if (user) {
-        user.planCode = payment.planCode;
-        user.updatedAt = nowIso;
-      }
-
-      db.notifications.unshift({
-        id: generateId("notif"),
-        userId: auth.user.id,
-        type: "SUBSCRIPTION",
-        title: `${payment.planCode} Plan Activated`,
-        message: `Payment verified (₹${payment.amountInr} via ${payment.paymentDetailsLabel}). Active until ${sub.expiresAt}.`,
-        href: "/subscription",
-        read: false,
-        createdAt: nowIso,
-      });
-
-      appendAuditLog(db, {
-        actorId: auth.user.id,
-        actorEmail: auth.user.email,
-        actorRole: auth.user.role,
-        action: "PAYMENT_VERIFIED",
-        entityType: "Payment",
-        entityId: payment.id,
-        details: `${payment.planCode} (${payment.billingCycle}) ₹${payment.amountInr} via ${gateway} (${payment.paymentMethod})`,
-      });
-
-      return { payment, subscription: sub };
-    });
+        paymentId: razorpay_payment_id,
+        paymentMethod,
+        paymentDetailsLabel,
+        sourceLabel: gateway === "RAZORPAY" ? `razorpay_${getRazorpayMode()}` : "dummy_checkout",
+      })
+    );
 
     if ("error" in outcome) {
       return NextResponse.json({ error: outcome.error }, { status: outcome.status });
@@ -406,32 +401,15 @@ export async function POST(req: Request) {
     const reason =
       typeof body.reason === "string" && body.reason.trim()
         ? body.reason.trim().slice(0, 120)
-        : "Payment declined in checkout simulation";
+        : "Payment declined in checkout";
 
     if (!orderId) {
       return NextResponse.json({ error: "orderId is required" }, { status: 400 });
     }
 
-    const updated = await mutateDbAsync((db) => {
-      const payment = db.payments.find(
-        (p) => p.orderId === orderId && p.userId === auth.user.id
-      );
-      if (!payment) return null;
-      if (payment.status !== "PAID") {
-        payment.status = "FAILED";
-        payment.failureReason = reason;
-        appendAuditLog(db, {
-          actorId: auth.user.id,
-          actorEmail: auth.user.email,
-          actorRole: auth.user.role,
-          action: "PAYMENT_FAILED",
-          entityType: "Payment",
-          entityId: payment.id,
-          details: `Order ${payment.orderId} marked FAILED: ${reason}`,
-        });
-      }
-      return payment;
-    });
+    const updated = await mutateDbAsync((db) =>
+      markOrderFailedInDraft(db, { orderId, userId: auth.user.id, reason })
+    );
 
     if (!updated) {
       return NextResponse.json({ error: "Order not found" }, { status: 404 });

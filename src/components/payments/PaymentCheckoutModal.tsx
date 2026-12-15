@@ -30,6 +30,7 @@ interface CheckoutModalProps {
   userEmail: string;
   userName: string;
   razorpayConfigured: boolean;
+  razorpayMode?: "test" | "live" | "unconfigured";
   dummyPaymentEnabled: boolean;
   onClose: () => void;
   onCompleted: (result: {
@@ -67,12 +68,13 @@ export function PaymentCheckoutModal({
   userEmail,
   userName,
   razorpayConfigured,
+  razorpayMode = "unconfigured",
   dummyPaymentEnabled,
   onClose,
   onCompleted,
 }: CheckoutModalProps) {
   const [gatewayMode, setGatewayMode] = useState<"DUMMY" | "RAZORPAY">(
-    !dummyPaymentEnabled && razorpayConfigured ? "RAZORPAY" : "DUMMY"
+    razorpayConfigured ? "RAZORPAY" : "DUMMY"
   );
   const [method, setMethod] = useState<DummyMethod>("UPI");
   const [upiId, setUpiId] = useState("aspirant@okaxis");
@@ -372,21 +374,21 @@ export function PaymentCheckoutModal({
                 <div className="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-xl text-xs">
                   <button
                     type="button"
+                    onClick={() => setGatewayMode("RAZORPAY")}
+                    className={`py-2 rounded-lg font-semibold ${
+                      gatewayMode === "RAZORPAY" ? "bg-white shadow-xs text-slate-900" : "text-slate-600"
+                    }`}
+                  >
+                    {razorpayMode === "live" ? "Razorpay Live Pay" : "Razorpay Test Gateway"}
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setGatewayMode("DUMMY")}
                     className={`py-2 rounded-lg font-semibold ${
                       gatewayMode === "DUMMY" ? "bg-white shadow-xs text-slate-900" : "text-slate-600"
                     }`}
                   >
                     Dummy Test Payment
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setGatewayMode("RAZORPAY")}
-                    className={`py-2 rounded-lg font-semibold ${
-                      gatewayMode === "RAZORPAY" ? "bg-white shadow-xs text-slate-900" : "text-slate-600"
-                    }`}
-                  >
-                    Razorpay Live Pay
                   </button>
                 </div>
               )}
@@ -575,9 +577,23 @@ export function PaymentCheckoutModal({
                 </div>
               ) : (
                 <div className="space-y-4">
+                  <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 text-[11px] text-sky-950 space-y-1">
+                    <div className="font-bold">
+                      {razorpayMode === "live"
+                        ? "Razorpay Live Checkout Active"
+                        : "Razorpay Test Mode Gateway Active (No real money deducted)"}
+                    </div>
+                    {razorpayMode !== "live" && (
+                      <div className="text-sky-800 leading-relaxed">
+                        Use test UPI <strong className="font-mono">success@razorpay</strong> (or{" "}
+                        <strong className="font-mono">failure@razorpay</strong> to test fail) or Visa Test
+                        Card <strong className="font-mono">4111 1111 1111 1111</strong> inside Razorpay&apos;s modal.
+                      </div>
+                    )}
+                  </div>
                   <p className="text-xs text-slate-600 leading-relaxed">
-                    You will be taken to the official Razorpay Checkout modal to pay{" "}
-                    <strong>₹{amountInr}</strong> via UPI, Card, or NetBanking.
+                    Click below to open the official Razorpay Checkout popup for{" "}
+                    <strong>₹{amountInr}</strong> via UPI, Card, NetBanking, or Wallet.
                   </p>
                   <button
                     type="button"
@@ -585,7 +601,11 @@ export function PaymentCheckoutModal({
                     onClick={runRazorpayCheckout}
                     className="w-full py-3 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] disabled:opacity-60 text-white text-sm font-extrabold"
                   >
-                    {busy ? "Opening Razorpay..." : `Pay ₹${amountInr} via Razorpay`}
+                    {busy
+                      ? "Opening Razorpay..."
+                      : razorpayMode === "live"
+                      ? `Pay ₹${amountInr} via Razorpay`
+                      : `Pay ₹${amountInr} via Razorpay Test`}
                   </button>
                 </div>
               )}

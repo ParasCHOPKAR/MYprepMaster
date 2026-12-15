@@ -19,6 +19,7 @@ function SubscriptionInner() {
   const [subscription, setSubscription] = useState<Subscription | null>(null);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [razorpayConfigured, setRazorpayConfigured] = useState(false);
+  const [razorpayMode, setRazorpayMode] = useState<"test" | "live" | "unconfigured">("unconfigured");
   const [dummyPaymentEnabled, setDummyPaymentEnabled] = useState(true);
 
   const [billingCycle, setBillingCycle] = useState<"MONTHLY" | "ANNUAL">("ANNUAL");
@@ -39,6 +40,7 @@ function SubscriptionInner() {
       setSubscription(d.subscription);
       setPayments(d.payments || []);
       setRazorpayConfigured(Boolean(d.razorpayConfigured));
+      setRazorpayMode(d.razorpayMode || "unconfigured");
       setDummyPaymentEnabled(d.dummyPaymentEnabled !== false);
     }
     if (meRes.ok) {
@@ -58,6 +60,7 @@ function SubscriptionInner() {
         setSubscription(d.subscription);
         setPayments(d.payments || []);
         setRazorpayConfigured(Boolean(d.razorpayConfigured));
+        setRazorpayMode(d.razorpayMode || "unconfigured");
         setDummyPaymentEnabled(d.dummyPaymentEnabled !== false);
       });
     return () => {
@@ -358,6 +361,7 @@ function SubscriptionInner() {
           userEmail={user?.email || ""}
           userName={user?.fullName || "Aspirant"}
           razorpayConfigured={razorpayConfigured}
+          razorpayMode={razorpayMode}
           dummyPaymentEnabled={dummyPaymentEnabled}
           onClose={() => setCheckoutPlan(null)}
           onCompleted={async (res) => {
