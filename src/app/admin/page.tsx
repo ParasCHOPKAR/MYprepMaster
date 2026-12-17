@@ -4,16 +4,22 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Activity,
+  Bell,
   CreditCard,
   Database,
+  Download,
   IndianRupee,
+  Laptop,
   RefreshCw,
+  Send,
   ShieldCheck,
   Sparkles,
+  TrendingUp,
   Users,
 } from "lucide-react";
 import { AdminShell } from "@/components/layout/AdminShell";
 import { Badge } from "@/components/ui/Badge";
+import { downloadCsvFile } from "@/lib/utils/csv";
 import type {
   AuditLog,
   FeatureFlag,
@@ -55,7 +61,31 @@ interface EnrichedPaymentRow extends PaymentRecord {
   userEmail: string;
 }
 
+interface DailySeriesPoint {
+  date: string;
+  label: string;
+  registrations: number;
+  paidOrders: number;
+  revenueInr: number;
+  studyHours: number;
+  testAttempts: number;
+}
+
+interface LiveSessionRow {
+  id: string;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  role: string;
+  ipAddress: string;
+  userAgent: string;
+  lastActiveAt: string;
+  expiresAt: string;
+}
+
 interface OverviewPayload {
+  scope: "live" | "all";
+  demoUsersCount: number;
   metrics: {
     totalUsers: number;
     totalStudents: number;
@@ -76,6 +106,7 @@ interface OverviewPayload {
     publishedResources: number;
     activeSubscriptions: number;
     activePaidSubscriptions: number;
+    paidConversionPct: number;
     pendingAiReviews: number;
     openSupportTickets: number;
     totalPaymentsCount: number;
@@ -87,8 +118,28 @@ interface OverviewPayload {
     dummyRevenueInr: number;
     totalRevenueInr: number;
     totalStudyHoursLogged: number;
+    testAttemptsCount: number;
+    avgTestAccuracy: number;
   };
   planBreakdown: Record<"FREE" | "STARTER" | "AI_COACH" | "PRO", number>;
+  examBreakdown: Record<"GROUP_B" | "GROUP_C" | "BOTH" | "NO_GOAL", number>;
+  conversionFunnel: {
+    registered: number;
+    emailVerified: number;
+    onboarded: number;
+    activeStudy: number;
+    paidTier: number;
+  };
+  dailySeries: DailySeriesPoint[];
+  aiStats: {
+    totalRequests: number;
+    estimatedCostInr: number;
+    totalRatings: number;
+    positiveRatings: number;
+    helpfulPct: number;
+    byFeature: Array<{ feature: string; count: number }>;
+  };
+  activeSessions: LiveSessionRow[];
   recentRegistrations: AdminUserOverviewRow[];
   pendingRegistrations: PendingRegRow[];
   recentPayments: EnrichedPaymentRow[];
@@ -99,6 +150,7 @@ interface OverviewPayload {
   systemHealth: {
     mongoConfigured: boolean;
     mongoConnected: boolean;
+    mongoCollectionCounts: Record<string, number> | null;
     emailConfigured: boolean;
     emailProvider: string;
     razorpayConfigured: boolean;
@@ -109,33 +161,53 @@ interface OverviewPayload {
   };
 }
 
+type SeriesMetric = "registrations" | "revenueInr" | "studyHours" | "testAttempts";
+
 export default function AdminOverviewPage() {
+  const [scope, setScope] = useState<"live" | "all">("live");
   const [data, setData] = useState<OverviewPayload | null>(null);
   const [loading, setLoading] = useState(true);
+  const [chartMetric, setChartMetric] = useState<SeriesMetric>("registrations");
   const [busyMsg, setBusyMsg] = useState("");
   const [error, setError] = useState("");
 
-  const refreshOverview = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const res = await fetch("/api/admin/overview", { cache: "no-store" });
-      const payload = await res.json();
-      if (!res.ok) {
-        setError(payload.error || "Unable to load admin overview.");
-      } else {
-        setData(payload);
+  // Broadcast notification state
+  const [notifTargetType, setNotifTargetType] = useState<"ALL_STUDENTS" | "PLAN_TIER" | "SINGLE_USER">(
+    "ALL_STUDENTS"
+  );
+  const [notifPlan, setNotifPlan] = useState<PlanCode>("FREE");
+  const [notifUserId, setNotifUserId] = useState("");
+  const [notifTitle, setNotifTitle] = useState("");
+  const [notifMessage, setNotifMessage] = useState("");
+  const [notifHref, setNotifHref] = useState("/dashboard");
+  const [sendingNotif, setSendingNotif] = useState(false);
+
+  const refreshOverview = useCallback(
+    async (targetScope: "live" | "all" = scope) => {
+      setLoading(true);
+      setError("");
+      try {
+        const res = await fetch(`/api/admin/overview?scope=${targetScope}`, {
+          cache: "no-store",
+        });
+        const payload = await res.json();
+        if (!res.ok) {
+          setError(payload.error || "Unable to load admin overview.");
+        } else {
+          setData(payload);
+        }
+      } catch {
+        setError("Network error while loading admin dashboard.");
+      } finally {
+        setLoading(false);
       }
-    } catch {
-      setError("Network error while loading admin dashboard.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    },
+    [scope]
+  );
 
   useEffect(() => {
     let active = true;
-    fetch("/api/admin/overview", { cache: "no-store" })
+    fetch(`/api/admin/overview?scope=${scope}`, { cache: "no-store" })
       .then(async (r) => ({ ok: r.ok, d: await r.json() }))
       .then(({ ok, d }) => {
         if (!active) return;
@@ -155,7 +227,7 @@ export default function AdminOverviewPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [scope]);
 
   async function quickUpdateUser(userId: string, patch: Record<string, string>) {
     setBusyMsg("");
@@ -216,9 +288,7 @@ export default function AdminOverviewPage() {
       setError("Only Super Admin can toggle Maintenance Mode.");
       return;
     }
-    setBusyMsg(
-      `Maintenance mode turned ${nextSettings.maintenanceMode ? "ON" : "OFF"}.`
-    );
+    setBusyMsg(`Maintenance mode turned ${nextSettings.maintenanceMode ? "ON" : "OFF"}.`);
     await refreshOverview();
   }
 
@@ -242,6 +312,72 @@ export default function AdminOverviewPage() {
     await refreshOverview();
   }
 
+  async function handleBroadcastNotification(e: React.FormEvent) {
+    e.preventDefault();
+    setSendingNotif(true);
+    setBusyMsg("");
+    setError("");
+    try {
+      const res = await fetch("/api/admin/overview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "broadcast-notification",
+          targetType: notifTargetType,
+          targetPlan: notifPlan,
+          targetUserId: notifUserId,
+          title: notifTitle,
+          message: notifMessage,
+          href: notifHref,
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(d.error || "Failed to send notification.");
+      } else {
+        setBusyMsg(`Delivered notification to ${d.sentCount} user(s) in MongoDB.`);
+        setNotifTitle("");
+        setNotifMessage("");
+        await refreshOverview();
+      }
+    } finally {
+      setSendingNotif(false);
+    }
+  }
+
+  async function handleRevokeSession(sessionId: string) {
+    setBusyMsg("");
+    setError("");
+    const res = await fetch("/api/admin/overview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "revoke-session", sessionId }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setError(d.error || "Failed to revoke session.");
+      return;
+    }
+    setBusyMsg("Session revoked cleanly and logged in audit trail.");
+    await refreshOverview();
+  }
+
+  function exportSeriesCsv() {
+    if (!data) return;
+    downloadCsvFile(
+      `myprepmaster-14day-${data.scope}.csv`,
+      ["Date", "Registrations", "Paid Orders", "Revenue (INR)", "Study Hours", "Test Attempts"],
+      data.dailySeries.map((pt) => [
+        pt.date,
+        pt.registrations,
+        pt.paidOrders,
+        pt.revenueInr,
+        pt.studyHours,
+        pt.testAttempts,
+      ])
+    );
+  }
+
   const m = data?.metrics;
   const health = data?.systemHealth;
   const breakdownTotal = data
@@ -254,40 +390,71 @@ export default function AdminOverviewPage() {
       )
     : 1;
 
+  const seriesValues = data ? data.dailySeries.map((pt) => pt[chartMetric]) : [0];
+  const maxSeriesVal = Math.max(1, ...seriesValues);
+  const seriesSum = seriesValues.reduce((acc, v) => acc + v, 0);
+
   return (
     <AdminShell>
       <div className="space-y-6">
-        {/* Header */}
+        {/* Top Executive Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-extrabold text-slate-900">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#7a0d27]">
+              Production Database Console &bull; Zero Simulated Metrics
+            </div>
+            <h1 className="text-2xl font-extrabold text-slate-900 mt-0.5">
               Admin Executive Control Centre
             </h1>
             <p className="text-xs text-slate-600 mt-0.5">
-              Live MongoDB operations across user registrations, plan controls, Razorpay payments, syllabus CMS, and platform flags.
+              Real-time MongoDB metrics, 14-day revenue &amp; engagement trends, user &amp; payment controls, session governance, and announcements.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-xl border border-slate-300 bg-white p-0.5 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => setScope("live")}
+                className={`px-3 py-1.5 rounded-lg transition ${
+                  scope === "live"
+                    ? "bg-[#7a0d27] text-white font-bold"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                Live DB Only
+              </button>
+              <button
+                type="button"
+                onClick={() => setScope("all")}
+                className={`px-3 py-1.5 rounded-lg transition ${
+                  scope === "all"
+                    ? "bg-[#7a0d27] text-white font-bold"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                + Demo ({data?.demoUsersCount ?? 0})
+              </button>
+            </div>
             <button
               type="button"
-              onClick={refreshOverview}
+              onClick={() => refreshOverview(scope)}
               disabled={loading}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-              Refresh Live Data
+              Sync Now
             </button>
             <Link
               href="/admin/users"
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-bold"
             >
-              <Users className="w-3.5 h-3.5" /> Manage Users
+              <Users className="w-3.5 h-3.5" /> Users
             </Link>
             <Link
               href="/admin/subscriptions"
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold"
             >
-              <CreditCard className="w-3.5 h-3.5" /> Plans &amp; Payments
+              <CreditCard className="w-3.5 h-3.5" /> Payments
             </Link>
           </div>
         </div>
@@ -303,183 +470,430 @@ export default function AdminOverviewPage() {
           </div>
         )}
 
-        {/* System Health & Live Infrastructure Bar */}
+        {/* MongoDB Infrastructure + Collection Counts */}
         {health && (
-          <div className="bg-white rounded-2xl border border-[#eadcdf] p-4 shadow-xs flex flex-wrap items-center justify-between gap-3 text-xs">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1 font-bold text-[#7a0d27] mr-1">
-                <Database className="w-3.5 h-3.5" /> Infrastructure:
-              </span>
-              <Badge tone={health.mongoConnected ? "green" : health.mongoConfigured ? "red" : "amber"}>
-                DB: {health.mongoConnected ? "MongoDB Connected" : health.mongoConfigured ? "Mongo Error" : "Local Store"}
-              </Badge>
-              <Badge tone={health.emailConfigured ? "green" : "amber"}>
-                Email OTP: {health.emailConfigured ? health.emailProvider.toUpperCase() : "Not Configured"}
-              </Badge>
-              <Badge tone={health.razorpayConfigured ? "green" : "red"}>
-                Razorpay: {health.razorpayConfigured ? `${health.razorpayMode.toUpperCase()} Ready` : "Unconfigured"}
-              </Badge>
-              <Badge tone={health.razorpayWebhookConfigured ? "green" : "amber"}>
-                Webhook: {health.razorpayWebhookConfigured ? "Signed Secret Active" : "Secret Missing"}
-              </Badge>
-              <Badge tone={health.dummyPaymentEnabled ? "blue" : "slate"}>
-                Dummy Sandbox: {health.dummyPaymentEnabled ? "ON" : "OFF"}
-              </Badge>
+          <div className="bg-white rounded-2xl border border-[#eadcdf] p-4 shadow-xs space-y-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1 font-bold text-[#7a0d27] mr-1">
+                  <Database className="w-3.5 h-3.5" /> Live Production Health:
+                </span>
+                <Badge tone={health.mongoConnected ? "green" : health.mongoConfigured ? "red" : "amber"}>
+                  {health.mongoConnected
+                    ? "MongoDB Atlas Connected"
+                    : health.mongoConfigured
+                    ? "MongoDB Error"
+                    : "Local File Store"}
+                </Badge>
+                <Badge tone={health.emailConfigured ? "green" : "amber"}>
+                  OTP Email: {health.emailConfigured ? health.emailProvider.toUpperCase() : "Unconfigured"}
+                </Badge>
+                <Badge tone={health.razorpayConfigured ? "green" : "red"}>
+                  Razorpay: {health.razorpayConfigured ? `${health.razorpayMode.toUpperCase()} Ready` : "Unconfigured"}
+                </Badge>
+                <Badge tone={health.razorpayWebhookConfigured ? "green" : "amber"}>
+                  Webhook: {health.razorpayWebhookConfigured ? "Signed Active" : "Secret Unset"}
+                </Badge>
+                <Badge tone={health.dummyPaymentEnabled ? "blue" : "slate"}>
+                  Dummy Checkout: {health.dummyPaymentEnabled ? "Enabled" : "Off"}
+                </Badge>
+              </div>
+              <button
+                type="button"
+                onClick={toggleMaintenance}
+                className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border transition ${
+                  health.maintenanceMode
+                    ? "bg-rose-600 text-white border-rose-700"
+                    : "bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100"
+                }`}
+              >
+                Maintenance Mode: {health.maintenanceMode ? "ON (Click to Disable)" : "OFF"}
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={toggleMaintenance}
-              className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border transition ${
-                health.maintenanceMode
-                  ? "bg-rose-600 text-white border-rose-700"
-                  : "bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100"
-              }`}
-            >
-              Maintenance Mode: {health.maintenanceMode ? "ON (Click to Disable)" : "OFF"}
-            </button>
+
+            {health.mongoCollectionCounts && (
+              <div className="pt-2 border-t border-slate-100 flex flex-wrap gap-2 text-[11px] text-slate-600">
+                <span className="font-bold text-slate-800 mr-1">MongoDB Collections:</span>
+                {Object.entries(health.mongoCollectionCounts).map(([col, count]) => (
+                  <span
+                    key={col}
+                    className="px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200 font-mono"
+                  >
+                    {col}: <strong>{count}</strong>
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
-        {/* Executive KPI Grid */}
+        {/* Executive KPI Grid (8 Live Database Cards) */}
         {m && (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-1">
               <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
-                <span>Registered Students</span>
+                <span>Students ({scope === "live" ? "Real DB" : "All"})</span>
                 <Users className="w-4 h-4 text-[#7a0d27]" />
               </div>
               <div className="text-2xl font-extrabold text-slate-900">{m.totalStudents}</div>
               <div className="text-[11px] text-slate-500">
-                Real signups: <strong>{m.realRegisteredStudents}</strong> • Verified:{" "}
-                <strong>{m.verifiedStudentsCount}</strong> • Pending OTP:{" "}
+                Verified: <strong>{m.verifiedStudentsCount}</strong> • Onboarded:{" "}
+                <strong>{m.onboardedStudentsCount}</strong> • Pending OTP:{" "}
                 <strong>{m.pendingOtpSignupsCount}</strong>
               </div>
             </div>
 
             <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-1">
               <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
-                <span>Total Verified Revenue</span>
+                <span>Verified Revenue</span>
                 <IndianRupee className="w-4 h-4 text-emerald-700" />
               </div>
               <div className="text-2xl font-extrabold text-emerald-700">
                 ₹{m.totalRevenueInr.toLocaleString("en-IN")}
               </div>
               <div className="text-[11px] text-slate-500">
-                Razorpay: <strong>₹{m.razorpayRevenueInr}</strong> • Sandbox:{" "}
-                <strong>₹{m.dummyRevenueInr}</strong> • Paid orders: <strong>{m.paidPaymentsCount}</strong>
+                Razorpay: <strong>₹{m.razorpayRevenueInr}</strong> • Dummy:{" "}
+                <strong>₹{m.dummyRevenueInr}</strong> ({m.paidPaymentsCount} paid)
               </div>
             </div>
 
             <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-1">
               <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
-                <span>Paid &amp; Active Plans</span>
+                <span>Paid Subscriptions</span>
                 <CreditCard className="w-4 h-4 text-amber-600" />
               </div>
               <div className="text-2xl font-extrabold text-slate-900">
                 {m.activePaidSubscriptions}{" "}
-                <span className="text-xs font-semibold text-slate-400">
-                  / {m.activeSubscriptions} subs
+                <span className="text-xs font-semibold text-emerald-700">
+                  ({m.paidConversionPct}% conv.)
                 </span>
               </div>
               <div className="text-[11px] text-slate-500">
-                Onboarded: <strong>{m.onboardedStudentsCount}</strong> • Active sessions:{" "}
-                <strong>{m.activeSessionsCount}</strong>
+                Active total: <strong>{m.activeSubscriptions}</strong> • Failed:{" "}
+                <strong>{m.failedPaymentsCount}</strong> • Refunded:{" "}
+                <strong>{m.refundedPaymentsCount}</strong>
               </div>
             </div>
 
             <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-1">
               <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
-                <span>Operations &amp; Content</span>
+                <span>Learning Activity &amp; AI</span>
                 <Activity className="w-4 h-4 text-blue-700" />
               </div>
               <div className="text-2xl font-extrabold text-slate-900">
-                {m.totalQuestions}{" "}
-                <span className="text-xs font-semibold text-slate-400">MCQs</span>
+                {m.totalStudyHoursLogged}h{" "}
+                <span className="text-xs font-semibold text-slate-500">
+                  ({m.testAttemptsCount} tests)
+                </span>
               </div>
               <div className="text-[11px] text-slate-500">
-                Study hrs: <strong>{m.totalStudyHoursLogged}h</strong> • AI Queue:{" "}
-                <strong>{m.pendingAiReviews}</strong> • Tickets: <strong>{m.openSupportTickets}</strong>
+                Accuracy: <strong>{m.avgTestAccuracy}%</strong> • AI Reqs:{" "}
+                <strong>{data?.aiStats.totalRequests ?? 0}</strong> (₹
+                {data?.aiStats.estimatedCostInr ?? 0})
               </div>
             </div>
           </div>
         )}
 
-        {/* Plan Distribution + Quick Navigation & Feature Flags */}
+        {/* 14-Day Real Time-Series Chart + Conversion Funnel */}
         {data && (
           <div className="grid lg:grid-cols-3 gap-6">
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
+            <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
+                    <TrendingUp className="w-4 h-4 text-[#7a0d27]" />
+                    14-Day Database Activity ({chartMetric === "revenueInr" ? `₹${seriesSum}` : seriesSum} total)
+                  </h2>
+                  <p className="text-[11px] text-slate-500">
+                    Computed strictly from recorded database timestamps ({scope === "live" ? "real users" : "all users"}).
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  {(
+                    [
+                      { id: "registrations", label: "Signups" },
+                      { id: "revenueInr", label: "Revenue ₹" },
+                      { id: "studyHours", label: "Study Hrs" },
+                      { id: "testAttempts", label: "Tests" },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setChartMetric(opt.id)}
+                      className={`px-2.5 py-1 rounded-lg font-bold border ${
+                        chartMetric === opt.id
+                          ? "bg-[#7a0d27] text-white border-[#7a0d27]"
+                          : "bg-slate-50 text-slate-700 border-slate-200"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={exportSeriesCsv}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-semibold text-slate-700"
+                  >
+                    <Download className="w-3 h-3" /> CSV
+                  </button>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto pb-1">
+                <div
+                  className="grid gap-1.5 items-end h-36 pt-3 border-b border-slate-100 pb-2 min-w-[440px]"
+                  style={{ gridTemplateColumns: "repeat(14, minmax(0, 1fr))" }}
+                >
+                  {data.dailySeries.map((pt) => {
+                    const val = pt[chartMetric];
+                    const heightPct = val > 0 ? Math.max(12, Math.round((val / maxSeriesVal) * 100)) : 4;
+                    return (
+                      <div
+                        key={pt.date}
+                        title={`${pt.date}: ${val}`}
+                        className="flex flex-col items-center justify-end h-full gap-1"
+                      >
+                        <span className="text-[9px] font-bold text-slate-700">
+                          {val > 0 ? (chartMetric === "revenueInr" ? `₹${val}` : val) : ""}
+                        </span>
+                        <div
+                          className={`w-full rounded-t transition-all ${
+                            val > 0 ? "bg-[#7a0d27]" : "bg-slate-200"
+                          }`}
+                          style={{ height: `${heightPct}%` }}
+                        />
+                        <span className="text-[9px] text-slate-400">{pt.label}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* Funnel + Plan Tiers + Exam Targets */}
+            <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="font-bold text-slate-900 text-sm">Students by Plan Tier</h2>
-                <Link href="/admin/subscriptions" className="text-xs font-bold text-[#7a0d27] hover:underline">
-                  Edit Prices →
+                <h2 className="font-bold text-slate-900 text-sm">Conversion &amp; Tier Mix</h2>
+                <Link href="/admin/analytics" className="text-xs font-bold text-[#7a0d27] hover:underline">
+                  Analytics →
                 </Link>
               </div>
-              <div className="space-y-2.5 text-xs">
-                {(
-                  [
-                    { code: "FREE", label: "Free (₹0)", color: "bg-slate-500" },
-                    { code: "STARTER", label: "Starter (₹99/mo)", color: "bg-sky-600" },
-                    { code: "AI_COACH", label: "AI Coach (₹199/mo)", color: "bg-amber-600" },
-                    { code: "PRO", label: "Pro (₹299/mo)", color: "bg-[#7a0d27]" },
-                  ] as const
-                ).map((item) => {
-                  const count = data.planBreakdown[item.code] || 0;
-                  const pct = Math.round((count / breakdownTotal) * 100);
+              <div className="space-y-2 text-xs">
+                {[
+                  { label: "1. Registered", val: data.conversionFunnel.registered },
+                  { label: "2. Email Verified", val: data.conversionFunnel.emailVerified },
+                  { label: "3. Onboarded", val: data.conversionFunnel.onboarded },
+                  { label: "4. Active Study/Tests", val: data.conversionFunnel.activeStudy },
+                  { label: "5. Paid Plan", val: data.conversionFunnel.paidTier },
+                ].map((step) => {
+                  const pct =
+                    data.conversionFunnel.registered > 0
+                      ? Math.round((step.val / data.conversionFunnel.registered) * 100)
+                      : 0;
                   return (
-                    <div key={item.code} className="space-y-1">
-                      <div className="flex justify-between">
-                        <span className="font-semibold text-slate-700">{item.label}</span>
+                    <div key={step.label} className="space-y-0.5">
+                      <div className="flex justify-between text-[11px]">
+                        <span className="font-semibold text-slate-700">{step.label}</span>
                         <span className="font-bold text-slate-900">
-                          {count} ({pct}%)
+                          {step.val} ({pct}%)
                         </span>
                       </div>
-                      <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
-                        <div className={`h-full ${item.color}`} style={{ width: `${pct}%` }} />
+                      <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                        <div className="h-full bg-[#7a0d27]" style={{ width: `${pct}%` }} />
                       </div>
                     </div>
                   );
                 })}
               </div>
-              <div className="pt-2 border-t border-slate-100 flex flex-wrap gap-2 text-[11px] text-slate-600">
-                <span>Staff: <strong>{data.metrics.staffCount}</strong></span>
-                <span>• Suspended: <strong>{data.metrics.suspendedStudents}</strong></span>
-                <span>• Locked: <strong>{data.metrics.lockedAccountsCount}</strong></span>
-              </div>
-            </div>
 
-            <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
-                  <Sparkles className="w-4 h-4 text-[#7a0d27]" /> Feature Flags &amp; Module Controls
-                </h2>
-                <Link href="/admin/settings" className="text-xs font-bold text-[#7a0d27] hover:underline">
-                  Global Settings →
-                </Link>
-              </div>
-              <div className="grid sm:grid-cols-2 gap-2.5">
-                {data.featureFlags.map((flag) => (
-                  <div
-                    key={flag.key}
-                    className="p-3 rounded-xl border border-slate-200 flex items-center justify-between gap-2 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <div className="font-bold text-slate-900 truncate">{flag.label}</div>
-                      <div className="text-[11px] text-slate-500 truncate">{flag.description}</div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => toggleFlag(flag)}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 ${
-                        flag.enabled
-                          ? "bg-emerald-600 hover:bg-emerald-700 text-white"
-                          : "bg-slate-200 hover:bg-slate-300 text-slate-700"
-                      }`}
-                    >
-                      {flag.enabled ? "ON" : "OFF"}
-                    </button>
+              <div className="pt-2 border-t border-slate-100 grid grid-cols-2 gap-2 text-[11px]">
+                {(
+                  [
+                    { code: "FREE", label: "Free" },
+                    { code: "STARTER", label: "Starter" },
+                    { code: "AI_COACH", label: "AI Coach" },
+                    { code: "PRO", label: "Pro" },
+                  ] as const
+                ).map((tier) => (
+                  <div key={tier.code} className="p-2 rounded-lg bg-slate-50 border border-slate-200 flex justify-between">
+                    <span className="font-semibold text-slate-600">{tier.label}</span>
+                    <strong className="text-slate-900">
+                      {data.planBreakdown[tier.code]} (
+                      {Math.round((data.planBreakdown[tier.code] / breakdownTotal) * 100)}%)
+                    </strong>
                   </div>
                 ))}
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* Broadcast Notification Tool + Live Active Sessions Monitor */}
+        {data && (
+          <div className="grid lg:grid-cols-2 gap-6">
+            <form
+              onSubmit={handleBroadcastNotification}
+              className="bg-white rounded-2xl border border-[#eadcdf] p-5 shadow-xs space-y-3 text-xs"
+            >
+              <div className="flex items-center justify-between">
+                <h2 className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
+                  <Bell className="w-4 h-4 text-[#7a0d27]" /> Send Student Notification / Announcement
+                </h2>
+                <Badge tone="maroon">MongoDB Live</Badge>
+              </div>
+              <div className="grid sm:grid-cols-2 gap-2">
+                <select
+                  value={notifTargetType}
+                  onChange={(e) =>
+                    setNotifTargetType(
+                      e.target.value as "ALL_STUDENTS" | "PLAN_TIER" | "SINGLE_USER"
+                    )
+                  }
+                  className="px-2.5 py-2 rounded-lg border border-slate-300 bg-white font-semibold"
+                >
+                  <option value="ALL_STUDENTS">All Active Students</option>
+                  <option value="PLAN_TIER">Students on Specific Plan</option>
+                  <option value="SINGLE_USER">Specific Student Account</option>
+                </select>
+                {notifTargetType === "PLAN_TIER" ? (
+                  <select
+                    value={notifPlan}
+                    onChange={(e) => setNotifPlan(e.target.value as PlanCode)}
+                    className="px-2.5 py-2 rounded-lg border border-slate-300 bg-white font-semibold"
+                  >
+                    <option value="FREE">FREE Plan</option>
+                    <option value="STARTER">STARTER Plan</option>
+                    <option value="AI_COACH">AI_COACH Plan</option>
+                    <option value="PRO">PRO Plan</option>
+                  </select>
+                ) : notifTargetType === "SINGLE_USER" ? (
+                  <select
+                    value={notifUserId}
+                    onChange={(e) => setNotifUserId(e.target.value)}
+                    required
+                    className="px-2.5 py-2 rounded-lg border border-slate-300 bg-white"
+                  >
+                    <option value="">Select user...</option>
+                    {data.recentRegistrations.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.fullName} ({u.email})
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    value={notifHref}
+                    onChange={(e) => setNotifHref(e.target.value)}
+                    placeholder="Target link (e.g. /subscription)"
+                    className="px-2.5 py-2 rounded-lg border border-slate-300"
+                  />
+                )}
+              </div>
+              <input
+                required
+                value={notifTitle}
+                onChange={(e) => setNotifTitle(e.target.value)}
+                placeholder="Announcement Title (e.g. MPSC Combined Test Live)"
+                className="w-full px-3 py-2 rounded-lg border border-slate-300"
+              />
+              <textarea
+                required
+                rows={2}
+                value={notifMessage}
+                onChange={(e) => setNotifMessage(e.target.value)}
+                placeholder="Message delivered directly to student bell notifications..."
+                className="w-full px-3 py-2 rounded-lg border border-slate-300"
+              />
+              <button
+                type="submit"
+                disabled={sendingNotif}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white font-bold"
+              >
+                <Send className="w-3.5 h-3.5" />
+                {sendingNotif ? "Sending..." : "Deliver In-App Notification"}
+              </button>
+            </form>
+
+            {/* Live Active Sessions Monitor */}
+            <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
+                  <Laptop className="w-4 h-4 text-[#7a0d27]" />
+                  Live Active Sessions ({data.metrics.activeSessionsCount})
+                </h2>
+                <span className="text-[11px] text-slate-500">MongoDB Session Registry</span>
+              </div>
+              {data.activeSessions.length === 0 ? (
+                <p className="text-xs text-slate-500 py-4">
+                  No active unexpired login sessions in this scope right now.
+                </p>
+              ) : (
+                <div className="divide-y divide-slate-100 max-h-56 overflow-y-auto">
+                  {data.activeSessions.map((sess) => (
+                    <div
+                      key={sess.id}
+                      className="py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-bold text-slate-900 truncate">
+                          {sess.userEmail || sess.userName}{" "}
+                          <Badge tone="slate">{sess.role}</Badge>
+                        </div>
+                        <div className="text-[11px] text-slate-500 truncate">
+                          IP: {sess.ipAddress} • Active {sess.lastActiveAt.slice(0, 16).replace("T", " ")}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRevokeSession(sess.id)}
+                        className="px-2.5 py-1 rounded-lg border border-rose-300 text-rose-700 hover:bg-rose-50 text-[11px] font-semibold shrink-0"
+                      >
+                        Revoke
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Feature Flags Quick Control */}
+        {data && (
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4 text-[#7a0d27]" /> Feature Flags &amp; Module Switches
+              </h2>
+              <Link href="/admin/settings" className="text-xs font-bold text-[#7a0d27] hover:underline">
+                Global Platform Settings →
+              </Link>
+            </div>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {data.featureFlags.map((flag) => (
+                <div
+                  key={flag.key}
+                  className="p-3 rounded-xl border border-slate-200 flex items-center justify-between gap-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="font-bold text-slate-900 truncate">{flag.label}</div>
+                    <div className="text-[11px] text-slate-500 truncate">{flag.description}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => toggleFlag(flag)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 ${
+                      flag.enabled
+                        ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                        : "bg-slate-200 hover:bg-slate-300 text-slate-700"
+                    }`}
+                  >
+                    {flag.enabled ? "ON" : "OFF"}
+                  </button>
+                </div>
+              ))}
             </div>
           </div>
         )}
@@ -490,111 +904,117 @@ export default function AdminOverviewPage() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="font-bold text-slate-900 text-sm">
-                  Registered Users &amp; Live Account Controls
+                  Registered Users ({data.metrics.totalUsers} in {scope === "live" ? "Live DB" : "All Scope"})
                 </h2>
                 <p className="text-[11px] text-slate-500">
-                  Review recent registrations, change active plans, suspend/restore accounts, or inspect full study &amp; payment history.
+                  Direct MongoDB user management: change plans, suspend/restore accounts, or inspect study &amp; payment records.
                 </p>
               </div>
               <Link href="/admin/users" className="text-xs font-bold text-[#7a0d27] hover:underline">
-                Open Full User Manager ({data.metrics.totalUsers}) →
+                Open Full User Manager →
               </Link>
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
-                  <tr>
-                    <th className="py-2.5 px-3">User</th>
-                    <th className="py-2.5 px-3">Registration / Login</th>
-                    <th className="py-2.5 px-3">Plan Override</th>
-                    <th className="py-2.5 px-3">Paid</th>
-                    <th className="py-2.5 px-3">Status</th>
-                    <th className="py-2.5 px-3">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {data.recentRegistrations.map((u) => (
-                    <tr key={u.id} className="hover:bg-slate-50/60">
-                      <td className="py-2.5 px-3">
-                        <div className="font-bold text-slate-900 flex items-center gap-1.5">
-                          <span>{u.fullName}</span>
-                          {!u.isDemoAccount && u.role === "student" && (
-                            <Badge tone="blue">Real</Badge>
-                          )}
-                          {u.role !== "student" && (
-                            <Badge tone="purple">{u.role}</Badge>
-                          )}
-                        </div>
-                        <div className="text-[11px] text-slate-500">{u.email}</div>
-                      </td>
-                      <td className="py-2.5 px-3 text-[11px] text-slate-600">
-                        <div>Joined: {u.createdAt.slice(0, 10)}</div>
-                        <div>
-                          Verified: {u.emailVerified ? "Yes" : "No"} • Onboarded:{" "}
-                          {u.onboardingCompleted ? "Yes" : "Pending"}
-                        </div>
-                      </td>
-                      <td className="py-2.5 px-3">
-                        <select
-                          aria-label={`Plan for ${u.email}`}
-                          value={u.planCode}
-                          onChange={(e) =>
-                            quickUpdateUser(u.id, { planCode: e.target.value })
-                          }
-                          className="px-2 py-1 rounded-lg border border-slate-300 bg-white font-semibold"
-                        >
-                          <option value="FREE">FREE</option>
-                          <option value="STARTER">STARTER</option>
-                          <option value="AI_COACH">AI_COACH</option>
-                          <option value="PRO">PRO</option>
-                        </select>
-                      </td>
-                      <td className="py-2.5 px-3 font-semibold text-slate-900">
-                        ₹{u.paidTotalInr}
-                      </td>
-                      <td className="py-2.5 px-3">
-                        <Badge
-                          tone={
-                            u.status !== "active"
-                              ? "red"
-                              : u.isLocked
-                              ? "amber"
-                              : "green"
-                          }
-                        >
-                          {u.isLocked ? "LOCKED" : u.status.toUpperCase()}
-                        </Badge>
-                      </td>
-                      <td className="py-2.5 px-3">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <Link
-                            href={`/admin/users?userId=${encodeURIComponent(u.id)}`}
-                            className="px-2.5 py-1 rounded-lg bg-[#fdf2f4] border border-[#e7c5ce] text-[#7a0d27] font-bold"
-                          >
-                            Details
-                          </Link>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              quickUpdateUser(u.id, {
-                                status: u.status === "active" ? "suspended" : "active",
-                              })
-                            }
-                            className="px-2.5 py-1 rounded-lg border border-slate-300 hover:bg-slate-100 font-semibold"
-                          >
-                            {u.status === "active" ? "Suspend" : "Restore"}
-                          </button>
-                        </div>
-                      </td>
+            {data.recentRegistrations.length === 0 ? (
+              <p className="text-xs text-slate-500 py-4">
+                No registered users found in current filter scope.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                    <tr>
+                      <th className="py-2.5 px-3">User</th>
+                      <th className="py-2.5 px-3">Registration / Verification</th>
+                      <th className="py-2.5 px-3">Plan Override</th>
+                      <th className="py-2.5 px-3">Paid</th>
+                      <th className="py-2.5 px-3">Status</th>
+                      <th className="py-2.5 px-3">Actions</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {data.recentRegistrations.map((u) => (
+                      <tr key={u.id} className="hover:bg-slate-50/60">
+                        <td className="py-2.5 px-3">
+                          <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                            <span>{u.fullName}</span>
+                            {!u.isDemoAccount && u.role === "student" && (
+                              <Badge tone="blue">Live</Badge>
+                            )}
+                            {u.role !== "student" && (
+                              <Badge tone="purple">{u.role}</Badge>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-slate-500">{u.email}</div>
+                        </td>
+                        <td className="py-2.5 px-3 text-[11px] text-slate-600">
+                          <div>Joined: {u.createdAt.slice(0, 10)}</div>
+                          <div>
+                            Verified: {u.emailVerified ? "Yes" : "No"} • Onboarded:{" "}
+                            {u.onboardingCompleted ? "Yes" : "Pending"}
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <select
+                            aria-label={`Plan for ${u.email}`}
+                            value={u.planCode}
+                            onChange={(e) =>
+                              quickUpdateUser(u.id, { planCode: e.target.value })
+                            }
+                            className="px-2 py-1 rounded-lg border border-slate-300 bg-white font-semibold"
+                          >
+                            <option value="FREE">FREE</option>
+                            <option value="STARTER">STARTER</option>
+                            <option value="AI_COACH">AI_COACH</option>
+                            <option value="PRO">PRO</option>
+                          </select>
+                        </td>
+                        <td className="py-2.5 px-3 font-semibold text-slate-900">
+                          ₹{u.paidTotalInr}
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <Badge
+                            tone={
+                              u.status !== "active"
+                                ? "red"
+                                : u.isLocked
+                                ? "amber"
+                                : "green"
+                            }
+                          >
+                            {u.isLocked ? "LOCKED" : u.status.toUpperCase()}
+                          </Badge>
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Link
+                              href={`/admin/users?userId=${encodeURIComponent(u.id)}`}
+                              className="px-2.5 py-1 rounded-lg bg-[#fdf2f4] border border-[#e7c5ce] text-[#7a0d27] font-bold"
+                            >
+                              Details
+                            </Link>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                quickUpdateUser(u.id, {
+                                  status: u.status === "active" ? "suspended" : "active",
+                                })
+                              }
+                              className="px-2.5 py-1 rounded-lg border border-slate-300 hover:bg-slate-100 font-semibold"
+                            >
+                              {u.status === "active" ? "Suspend" : "Restore"}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         )}
 
-        {/* Pending Email OTP Registrations (if any) */}
+        {/* Pending Email OTP Registrations */}
         {data && data.pendingRegistrations.length > 0 && (
           <div className="bg-white rounded-2xl border border-amber-200 p-5 shadow-xs space-y-3">
             <h2 className="font-bold text-amber-950 text-sm">
@@ -631,7 +1051,7 @@ export default function AdminOverviewPage() {
               </div>
               {data.recentPayments.length === 0 ? (
                 <p className="text-xs text-slate-500">
-                  No payment transactions recorded yet. Test orders created via Razorpay or Dummy checkout will appear here immediately.
+                  No payment orders recorded yet in MongoDB for this scope.
                 </p>
               ) : (
                 <div className="divide-y divide-slate-100">
@@ -684,8 +1104,8 @@ export default function AdminOverviewPage() {
                   View All →
                 </Link>
               </div>
-              <div className="divide-y divide-slate-100">
-                {data.recentAuditLogs.slice(0, 10).map((log) => (
+              <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto">
+                {data.recentAuditLogs.slice(0, 12).map((log) => (
                   <div key={log.id} className="py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div className="min-w-0">
                       <span className="font-bold text-slate-900">{log.action}</span>

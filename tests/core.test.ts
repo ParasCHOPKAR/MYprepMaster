@@ -101,7 +101,10 @@ import {
 import {
   applyAdminUserMutationInDraft,
   buildAdminOverviewData,
+  revokeAdminSessionInDraft,
+  sendAdminNotificationInDraft,
 } from "../src/lib/admin/service";
+import { buildCsvString } from "../src/lib/utils/csv";
 import { runAiTutor } from "../src/services/ai.service";
 import { runFreeChatbot } from "../src/services/chatbot.service";
 import { MAINS_HISTORY_UNITS, PRELIMS_HISTORY_UNITS } from "../src/lib/content/mpsc-history-syllabus";
@@ -2019,7 +2022,7 @@ test("41. Admin overview metrics, user mutations, self-lock guard & admin grant 
     },
   });
 
-  const overviewBefore = buildAdminOverviewData(db);
+  const overviewBefore = buildAdminOverviewData(db, { includeDemo: true });
   assert.equal(overviewBefore.metrics.pendingOtpSignupsCount >= 1, true);
   assert.equal(overviewBefore.planBreakdown.FREE >= 1, true);
 
@@ -2098,4 +2101,77 @@ test("42. Manual edits in MongoDB users collection reconcile into platform store
   ]);
   assert.equal(modified2.length, 1);
   assert.equal(target.planCode, "PRO");
+});
+
+test("43. Admin overview scope filtering, CSV escaping, broadcast notifications, and session revocation", () => {
+  const db = createSeedData();
+  const admin = db.users.find((u) => u.role === "super_admin")!;
+  const templateStudent = db.users.find((u) => u.email === "free@mpscmaster.in")!;
+
+  const nowIso = new Date().toISOString();
+  const liveStudent = {
+    ...templateStudent,
+    id: "usr_live_student_1",
+    fullName: "Live Aspirant",
+    email: "live.aspirant@gmail.com",
+    planCode: "STARTER" as const,
+    emailVerified: true,
+    onboardingCompleted: true,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+  db.users.push(liveStudent);
+  db.sessions.push({
+    id: "sess_live_1",
+    userId: liveStudent.id,
+    tokenHash: "hash_live_1",
+    ipAddress: "127.0.0.1",
+    expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+    lastActiveAt: nowIso,
+    createdAt: nowIso,
+  });
+
+  // Live scope excludes @mpscmaster.in seeded accounts while reporting demoUsersCount
+  const liveOverview = buildAdminOverviewData(db, { includeDemo: false });
+  assert.equal(liveOverview.scope, "live");
+  assert.equal(liveOverview.metrics.totalStudents, 1);
+  assert.ok(liveOverview.demoUsersCount >= 1);
+  assert.equal(liveOverview.dailySeries.length, 14);
+  assert.equal(liveOverview.activeSessions.length, 1);
+
+  // All scope includes seeded demo students as well
+  const allOverview = buildAdminOverviewData(db, { includeDemo: true });
+  assert.equal(allOverview.scope, "all");
+  assert.ok(allOverview.metrics.totalStudents > liveOverview.metrics.totalStudents);
+
+  // Broadcast notification delivers to matching real student(s)
+  const sent = sendAdminNotificationInDraft(db, admin, {
+    targetType: "SINGLE_USER",
+    targetUserId: liveStudent.id,
+    title: "Mains Schedule Update",
+    message: "Prelims revision mock is ready.",
+    href: "/mock-tests",
+  });
+  assert.ok("sentCount" in sent && sent.sentCount === 1);
+  assert.equal(
+    db.notifications.some(
+      (n) => n.userId === liveStudent.id && n.title === "Mains Schedule Update"
+    ),
+    true
+  );
+
+  // Revoke session marks revokedAt and drops activeSessions count
+  const revoked = revokeAdminSessionInDraft(db, admin, "sess_live_1");
+  assert.ok("revoked" in revoked && revoked.revoked);
+  const afterRevoke = buildAdminOverviewData(db, { includeDemo: false });
+  assert.equal(afterRevoke.activeSessions.length, 0);
+
+  // CSV formula-injection neutralization
+  const csv = buildCsvString(
+    ["Name", "Formula", "CommaFormula"],
+    [["=SUM(A1:A2)", "+CMD|calc", "=SUM(1,2)"]]
+  );
+  assert.ok(csv.includes("'=SUM(A1:A2)"));
+  assert.ok(csv.includes("'+CMD|calc"));
+  assert.ok(csv.includes("\"'=SUM(1,2)\""));
 });

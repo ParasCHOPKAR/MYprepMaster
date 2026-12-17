@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
+  Download,
   KeyRound,
   Lock,
   Plus,
@@ -15,6 +16,7 @@ import {
 import { AdminShell } from "@/components/layout/AdminShell";
 import { Badge } from "@/components/ui/Badge";
 import { normalizePlanCode } from "@/lib/permissions/entitlements";
+import { downloadCsvFile } from "@/lib/utils/csv";
 import type { AuditLog, PaymentRecord, PlanCode, Subscription, UserRole } from "@/types/domain";
 
 interface AdminUserRow {
@@ -264,6 +266,50 @@ function AdminUsersInner() {
   const paidCount = users.filter((u) => u.role === "student" && normalizePlanCode(u.planCode) !== "FREE").length;
   const lockedCount = users.filter((u) => u.status !== "active" || u.isLocked).length;
 
+  function exportUsersCsv() {
+    downloadCsvFile(
+      `myprepmaster-users-${new Date().toISOString().slice(0, 10)}.csv`,
+      [
+        "User ID",
+        "Full Name",
+        "Email",
+        "Role",
+        "Status",
+        "Plan",
+        "Demo Account",
+        "Email Verified",
+        "Onboarded",
+        "Target Exam",
+        "Target Date",
+        "Paid INR",
+        "Study Hours",
+        "Topics Completed",
+        "Test Accuracy %",
+        "Created At",
+        "Last Login At",
+      ],
+      filtered.map((u) => [
+        u.id,
+        u.fullName,
+        u.email,
+        u.role,
+        u.status,
+        normalizePlanCode(u.planCode),
+        u.isDemoAccount ? "yes" : "no",
+        u.emailVerified ? "yes" : "no",
+        u.onboardingCompleted ? "yes" : "no",
+        u.examGroup || "",
+        u.targetExamDate || "",
+        u.paidTotalInr,
+        u.studyHoursLogged,
+        `${u.completedTopicsCount}/${u.totalTopicsCount}`,
+        u.avgTestAccuracy,
+        u.createdAt,
+        u.lastLoginAt || "",
+      ])
+    );
+  }
+
   return (
     <AdminShell>
       <div className="space-y-6">
@@ -289,6 +335,13 @@ function AdminUsersInner() {
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold"
             >
               <RefreshCw className="w-3.5 h-3.5" /> Refresh
+            </button>
+            <button
+              type="button"
+              onClick={exportUsersCsv}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold"
+            >
+              <Download className="w-3.5 h-3.5" /> Export CSV
             </button>
             <button
               type="button"

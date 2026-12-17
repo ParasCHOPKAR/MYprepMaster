@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { Download, RefreshCw } from "lucide-react";
 import { AdminShell } from "@/components/layout/AdminShell";
 import { Badge } from "@/components/ui/Badge";
+import { downloadCsvFile } from "@/lib/utils/csv";
 import type { AuditLog } from "@/types/domain";
 
 export default function AdminAuditLogsPage() {
@@ -42,6 +43,14 @@ export default function AdminAuditLogsPage() {
     );
   });
 
+  function exportAuditLogsCsv() {
+    downloadCsvFile(
+      `myprepmaster-audit-logs-${new Date().toISOString().slice(0, 10)}.csv`,
+      ["Timestamp", "Actor Email", "Role", "Action", "Details"],
+      filtered.map((l) => [l.createdAt, l.actorEmail, l.actorRole, l.action, l.details])
+    );
+  }
+
   return (
     <AdminShell>
       <div className="space-y-6">
@@ -79,6 +88,13 @@ export default function AdminAuditLogsPage() {
               className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-semibold"
             >
               <RefreshCw className="w-3.5 h-3.5" /> Refresh
+            </button>
+            <button
+              type="button"
+              onClick={exportAuditLogsCsv}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-semibold"
+            >
+              <Download className="w-3.5 h-3.5" /> Export CSV
             </button>
           </div>
         </div>

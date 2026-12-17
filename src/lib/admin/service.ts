@@ -7,6 +7,7 @@ import { addDaysIso, todayIsoDate } from "@/lib/utils/format";
 import type {
   DatabaseSchema,
   LanguagePref,
+  NotificationItem,
   PlanCode,
   User,
   UserRole,
@@ -124,8 +125,21 @@ export function buildPendingRegistrationsList(db: DatabaseSchema) {
     .sort((a, b) => b.lastSentAt.localeCompare(a.lastSentAt));
 }
 
-export function buildAdminOverviewData(db: DatabaseSchema) {
-  const activeUsers = db.users.filter((u) => u.status !== "deleted");
+export function buildAdminOverviewData(
+  db: DatabaseSchema,
+  options?: { includeDemo?: boolean }
+) {
+  const includeDemo = options?.includeDemo === true;
+  const allActiveUsers = db.users.filter((u) => u.status !== "deleted");
+  const demoUsersCount = allActiveUsers.filter((u) =>
+    u.email.toLowerCase().endsWith("@mpscmaster.in")
+  ).length;
+
+  const isInScopeUser = (u: User) =>
+    includeDemo || !u.email.toLowerCase().endsWith("@mpscmaster.in");
+
+  const activeUsers = allActiveUsers.filter(isInScopeUser);
+  const scopedUserIds = new Set(activeUsers.map((u) => u.id));
   const students = activeUsers.filter((u) => u.role === "student");
   const staff = activeUsers.filter((u) => u.role !== "student");
   const realStudents = students.filter(
@@ -133,10 +147,13 @@ export function buildAdminOverviewData(db: DatabaseSchema) {
   );
   const nowMs = Date.now();
 
-  const paidPayments = db.payments.filter((p) => p.status === "PAID");
-  const failedPayments = db.payments.filter((p) => p.status === "FAILED");
-  const createdPayments = db.payments.filter((p) => p.status === "CREATED");
-  const refundedPayments = db.payments.filter((p) => p.status === "REFUNDED");
+  const scopedPayments = db.payments.filter(
+    (p) => includeDemo || scopedUserIds.has(p.userId)
+  );
+  const paidPayments = scopedPayments.filter((p) => p.status === "PAID");
+  const failedPayments = scopedPayments.filter((p) => p.status === "FAILED");
+  const createdPayments = scopedPayments.filter((p) => p.status === "CREATED");
+  const refundedPayments = scopedPayments.filter((p) => p.status === "REFUNDED");
 
   const razorpayRevenueInr = paidPayments
     .filter((p) => p.gateway === "RAZORPAY")
@@ -157,13 +174,131 @@ export function buildAdminOverviewData(db: DatabaseSchema) {
     planBreakdown[norm] += 1;
   }
 
+  const examBreakdown = {
+    GROUP_B: 0,
+    GROUP_C: 0,
+    BOTH: 0,
+    NO_GOAL: 0,
+  };
+  for (const s of students) {
+    const g = db.userGoals.find((x) => x.userId === s.id && x.isActive);
+    if (!g) examBreakdown.NO_GOAL += 1;
+    else if (g.examGroup === "GROUP_B") examBreakdown.GROUP_B += 1;
+    else if (g.examGroup === "GROUP_C") examBreakdown.GROUP_C += 1;
+    else examBreakdown.BOTH += 1;
+  }
+
   const pendingRegistrations = buildPendingRegistrationsList(db);
-  const productAnalytics = computeAdminProductAnalytics(db);
+  const rawProductAnalytics = computeAdminProductAnalytics(db);
+
+  const scopedSessions = db.studySessions.filter((s) => scopedUserIds.has(s.userId));
+  const scopedCompletedSessions = scopedSessions.filter((s) => s.status === "COMPLETED");
+  const studyMinutesTotal = scopedCompletedSessions.reduce(
+    (acc, s) => acc + (s.actualMinutes || s.scheduledMinutes || 0),
+    0
+  );
+
+  const scopedAttempts = db.testAttempts.filter(
+    (a) => scopedUserIds.has(a.userId) && a.status === "SUBMITTED"
+  );
+  const avgTestAccuracy =
+    scopedAttempts.length > 0
+      ? Math.round(
+          scopedAttempts.reduce((acc, a) => acc + (a.accuracy || 0), 0) /
+            scopedAttempts.length
+        )
+      : 0;
+
+  const scopedSubscriptions = db.subscriptions.filter((s) => scopedUserIds.has(s.userId));
+  const activeSubs = scopedSubscriptions.filter((s) => s.status === "ACTIVE");
+  const activePaidSubs = activeSubs.filter(
+    (s) => normalizePlanCode(s.planCode) !== "FREE"
+  );
+
+  const scopedAiLogs = db.aiUsageLogs.filter((l) => scopedUserIds.has(l.userId));
+  const scopedAiFeedbacks = db.aiFeedbacks.filter((f) => scopedUserIds.has(f.userId));
+  const positiveRatings = scopedAiFeedbacks.filter((f) => f.rating === "UP").length;
+  const featureCountMap = new Map<string, number>();
+  for (const l of scopedAiLogs) {
+    featureCountMap.set(l.feature, (featureCountMap.get(l.feature) ?? 0) + 1);
+  }
+  const aiStats = {
+    totalRequests: scopedAiLogs.length,
+    estimatedCostInr: Number(
+      scopedAiLogs.reduce((acc, l) => acc + (l.estimatedCostInr ?? 0.12), 0).toFixed(2)
+    ),
+    totalRatings: scopedAiFeedbacks.length,
+    positiveRatings,
+    helpfulPct:
+      scopedAiFeedbacks.length > 0
+        ? Math.round((positiveRatings / scopedAiFeedbacks.length) * 100)
+        : 0,
+    byFeature: Array.from(featureCountMap.entries()).map(([feature, count]) => ({
+      feature,
+      count,
+    })),
+  };
+
+  // Real 14-day time-series strictly computed from live database timestamps
+  const todayStr = todayIsoDate();
+  const dailyMap = new Map<
+    string,
+    {
+      date: string;
+      label: string;
+      registrations: number;
+      paidOrders: number;
+      revenueInr: number;
+      studyHours: number;
+      testAttempts: number;
+    }
+  >();
+  for (let offset = -13; offset <= 0; offset += 1) {
+    const d = addDaysIso(todayStr, offset);
+    dailyMap.set(d, {
+      date: d,
+      label: d.slice(5),
+      registrations: 0,
+      paidOrders: 0,
+      revenueInr: 0,
+      studyHours: 0,
+      testAttempts: 0,
+    });
+  }
+
+  for (const u of activeUsers) {
+    const d = u.createdAt.slice(0, 10);
+    const bucket = dailyMap.get(d);
+    if (bucket) bucket.registrations += 1;
+  }
+  for (const p of paidPayments) {
+    const d = (p.paidAt || p.createdAt).slice(0, 10);
+    const bucket = dailyMap.get(d);
+    if (bucket) {
+      bucket.paidOrders += 1;
+      bucket.revenueInr += p.amountInr;
+    }
+  }
+  for (const s of scopedCompletedSessions) {
+    const d = (s.completedAt || s.date || "").slice(0, 10);
+    const bucket = dailyMap.get(d);
+    if (bucket) {
+      bucket.studyHours = Number(
+        (bucket.studyHours + (s.actualMinutes || s.scheduledMinutes || 0) / 60).toFixed(1)
+      );
+    }
+  }
+  for (const a of scopedAttempts) {
+    const d = (a.submittedAt || a.startedAt).slice(0, 10);
+    const bucket = dailyMap.get(d);
+    if (bucket) bucket.testAttempts += 1;
+  }
+  const dailySeries = Array.from(dailyMap.values());
 
   const userById = new Map(db.users.map((u) => [u.id, u]));
-  const recentPayments = [...db.payments]
+  const recentPayments = [...scopedPayments]
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .slice(0, 15)
+    .slice(0, 20)
     .map((p) => {
       const owner = userById.get(p.userId);
       return {
@@ -175,14 +310,54 @@ export function buildAdminOverviewData(db: DatabaseSchema) {
 
   const recentRegistrations = [...activeUsers]
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .slice(0, 12)
+    .slice(0, 15)
     .map((u) => buildAdminUserSummary(db, u));
 
-  const studyMinutesTotal = db.studySessions
-    .filter((s) => s.status === "COMPLETED")
-    .reduce((acc, s) => acc + (s.actualMinutes || s.scheduledMinutes || 0), 0);
+  const liveSessions = db.sessions
+    .filter(
+      (s) =>
+        !s.revokedAt &&
+        new Date(s.expiresAt).getTime() > nowMs &&
+        (includeDemo || scopedUserIds.has(s.userId))
+    )
+    .sort((a, b) =>
+      (b.lastActiveAt || b.createdAt).localeCompare(a.lastActiveAt || a.createdAt)
+    )
+    .slice(0, 20)
+    .map((s) => {
+      const owner = userById.get(s.userId);
+      return {
+        id: s.id,
+        userId: s.userId,
+        userName: owner?.fullName || s.userId,
+        userEmail: owner?.email || "",
+        role: owner?.role || "student",
+        ipAddress: s.ipAddress || "—",
+        userAgent: s.userAgent || "Browser",
+        lastActiveAt: s.lastActiveAt || s.createdAt,
+        expiresAt: s.expiresAt,
+      };
+    });
+
+  const activeStudiers = students.filter(
+    (s) =>
+      scopedCompletedSessions.some((ss) => ss.userId === s.id) ||
+      scopedAttempts.some((a) => a.userId === s.id)
+  ).length;
+  const paidStudentsCount = students.filter(
+    (s) => normalizePlanCode(s.planCode) !== "FREE"
+  ).length;
+
+  const verifiedStudentsCount = students.filter((s) => s.emailVerified).length;
+  const onboardedStudentsCount = students.filter((s) =>
+    isUserOnboardingCompleted(db, s)
+  ).length;
+  const paidConversionPct =
+    students.length > 0 ? Math.round((paidStudentsCount / students.length) * 100) : 0;
 
   return {
+    scope: includeDemo ? ("all" as const) : ("live" as const),
+    demoUsersCount,
     metrics: {
       totalUsers: activeUsers.length,
       totalStudents: students.length,
@@ -190,15 +365,13 @@ export function buildAdminOverviewData(db: DatabaseSchema) {
       staffCount: staff.length,
       activeStudents: students.filter((s) => s.status === "active").length,
       suspendedStudents: students.filter((s) => s.status === "suspended").length,
-      verifiedStudentsCount: students.filter((s) => s.emailVerified).length,
-      onboardedStudentsCount: students.filter((s) => isUserOnboardingCompleted(db, s)).length,
+      verifiedStudentsCount,
+      onboardedStudentsCount,
       lockedAccountsCount: activeUsers.filter(
         (u) => u.lockedUntil && new Date(u.lockedUntil).getTime() > nowMs
       ).length,
       pendingOtpSignupsCount: pendingRegistrations.length,
-      activeSessionsCount: db.sessions.filter(
-        (s) => !s.revokedAt && new Date(s.expiresAt).getTime() > nowMs
-      ).length,
+      activeSessionsCount: liveSessions.length,
       publishedSyllabusVersions: db.syllabusVersions.filter(
         (v) => v.publicationStatus === "PUBLISHED"
       ).length,
@@ -208,15 +381,14 @@ export function buildAdminOverviewData(db: DatabaseSchema) {
       totalTests: db.tests.length,
       publishedResources: db.resources.filter((r) => r.publicationStatus === "PUBLISHED")
         .length,
-      activeSubscriptions: db.subscriptions.filter((s) => s.status === "ACTIVE").length,
-      activePaidSubscriptions: db.subscriptions.filter(
-        (s) => s.status === "ACTIVE" && normalizePlanCode(s.planCode) !== "FREE"
-      ).length,
+      activeSubscriptions: activeSubs.length,
+      activePaidSubscriptions: activePaidSubs.length,
+      paidConversionPct,
       pendingAiReviews: db.aiContentReviews.filter(
         (r) => r.status === "GENERATED" || r.status === "UNDER_REVIEW"
       ).length,
-      openSupportTickets: productAnalytics.operations.openSupportTickets,
-      totalPaymentsCount: db.payments.length,
+      openSupportTickets: rawProductAnalytics.operations.openSupportTickets,
+      totalPaymentsCount: scopedPayments.length,
       paidPaymentsCount: paidPayments.length,
       failedPaymentsCount: failedPayments.length,
       createdPaymentsCount: createdPayments.length,
@@ -225,17 +397,147 @@ export function buildAdminOverviewData(db: DatabaseSchema) {
       dummyRevenueInr,
       totalRevenueInr,
       totalStudyHoursLogged: Number((studyMinutesTotal / 60).toFixed(1)),
+      testAttemptsCount: scopedAttempts.length,
+      avgTestAccuracy,
     },
     planBreakdown,
+    examBreakdown,
+    conversionFunnel: {
+      registered: students.length,
+      emailVerified: verifiedStudentsCount,
+      onboarded: onboardedStudentsCount,
+      activeStudy: activeStudiers,
+      paidTier: paidStudentsCount,
+    },
+    dailySeries,
+    aiStats,
+    activeSessions: liveSessions,
     recentRegistrations,
     pendingRegistrations,
     recentPayments,
-    productAnalytics,
+    productAnalytics: {
+      ...rawProductAnalytics,
+      product: {
+        totalStudents: students.length,
+        onboardedStudents: onboardedStudentsCount,
+        onboardingCompletionPct:
+          students.length > 0
+            ? Math.round((onboardedStudentsCount / students.length) * 100)
+            : 0,
+        avgWmpd: rawProductAnalytics.product.avgWmpd,
+      },
+      ai: {
+        totalRequests: aiStats.totalRequests,
+        estimatedCostInr: aiStats.estimatedCostInr,
+        totalFeedbacks: aiStats.totalRatings,
+        aiHelpfulPct: aiStats.helpfulPct,
+      },
+      business: {
+        activePaidSubscriptions: activePaidSubs.length,
+        paidConversionPct,
+        totalRevenueInr,
+      },
+    },
     subscriptionPlans: db.subscriptionPlans,
     featureFlags: db.featureFlags,
     platformSettings: db.platformSettings,
-    recentAuditLogs: db.auditLogs.slice(0, 20),
+    recentAuditLogs: db.auditLogs.slice(0, 25),
   };
+}
+
+export function sendAdminNotificationInDraft(
+  db: DatabaseSchema,
+  actorUser: Pick<User, "id" | "email" | "role">,
+  params: {
+    targetType: "ALL_STUDENTS" | "PLAN_TIER" | "SINGLE_USER";
+    targetPlan?: PlanCode;
+    targetUserId?: string;
+    type?: NotificationItem["type"];
+    title: string;
+    message: string;
+    href?: string;
+  }
+): { error: string; status: number } | { sentCount: number } {
+  const title = params.title.trim().slice(0, 120);
+  const message = params.message.trim().slice(0, 500);
+  if (!title || !message) {
+    return { error: "Notification title and message are required.", status: 400 };
+  }
+
+  let recipients = db.users.filter(
+    (u) =>
+      u.status === "active" &&
+      u.role === "student" &&
+      !u.email.toLowerCase().endsWith("@mpscmaster.in")
+  );
+  if (recipients.length === 0 && params.targetType !== "SINGLE_USER") {
+    recipients = db.users.filter((u) => u.status === "active" && u.role === "student");
+  }
+
+  if (params.targetType === "PLAN_TIER" && params.targetPlan) {
+    const wantPlan = normalizePlanCode(params.targetPlan);
+    recipients = recipients.filter((u) => normalizePlanCode(u.planCode) === wantPlan);
+  } else if (params.targetType === "SINGLE_USER") {
+    recipients = db.users.filter(
+      (u) => u.id === params.targetUserId && u.status !== "deleted"
+    );
+  }
+
+  if (recipients.length === 0) {
+    return { error: "No matching active users found for this notification.", status: 404 };
+  }
+
+  const nowIso = new Date().toISOString();
+  const notifType: NotificationItem["type"] = params.type || "CONTENT_UPDATE";
+  const href = params.href?.trim() || "/dashboard";
+
+  for (const r of recipients) {
+    db.notifications.unshift({
+      id: generateId("notif"),
+      userId: r.id,
+      type: notifType,
+      title,
+      message,
+      href,
+      read: false,
+      createdAt: nowIso,
+    });
+  }
+
+  appendAuditLog(db, {
+    actorId: actorUser.id,
+    actorEmail: actorUser.email,
+    actorRole: actorUser.role,
+    action: "ADMIN_BROADCAST_NOTIFICATION",
+    entityType: "Notification",
+    entityId: params.targetType,
+    details: `Sent "${title}" to ${recipients.length} user(s) (${params.targetType}${params.targetPlan ? `:${params.targetPlan}` : ""})`,
+  });
+
+  return { sentCount: recipients.length };
+}
+
+export function revokeAdminSessionInDraft(
+  db: DatabaseSchema,
+  actorUser: Pick<User, "id" | "email" | "role">,
+  sessionId: string
+): { error: string; status: number } | { revoked: true } {
+  const sess = db.sessions.find((s) => s.id === sessionId);
+  if (!sess) return { error: "Session not found", status: 404 };
+
+  if (!sess.revokedAt) {
+    sess.revokedAt = new Date().toISOString();
+    appendAuditLog(db, {
+      actorId: actorUser.id,
+      actorEmail: actorUser.email,
+      actorRole: actorUser.role,
+      action: "ADMIN_REVOKE_SESSION",
+      entityType: "Session",
+      entityId: sess.id,
+      details: `Revoked session for user ${sess.userId} (IP ${sess.ipAddress || "unknown"})`,
+    });
+  }
+  return { revoked: true };
 }
 
 export function applyAdminUserMutationInDraft(

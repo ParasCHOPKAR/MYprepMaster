@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { CreditCard, Plus, RefreshCw } from "lucide-react";
+import { CreditCard, Download, Plus, RefreshCw } from "lucide-react";
 import { AdminShell } from "@/components/layout/AdminShell";
 import { Badge } from "@/components/ui/Badge";
+import { downloadCsvFile } from "@/lib/utils/csv";
 import type { PaymentRecord, PlanCode, Subscription, SubscriptionPlan } from "@/types/domain";
 
 interface EnrichedPayment extends PaymentRecord {
@@ -233,6 +234,38 @@ export default function AdminSubscriptionsPage() {
     );
   });
 
+  function exportPaymentsCsv() {
+    downloadCsvFile(
+      `myprepmaster-payments-${new Date().toISOString().slice(0, 10)}.csv`,
+      [
+        "Invoice Number",
+        "Order ID",
+        "Payment ID",
+        "Gateway",
+        "Student Name",
+        "Email",
+        "Plan",
+        "Billing Cycle",
+        "Amount INR",
+        "Status",
+        "Created At",
+      ],
+      filteredPayments.map((p) => [
+        p.invoiceNumber || "",
+        p.orderId,
+        p.paymentId || "",
+        p.gateway || "DUMMY",
+        p.userName,
+        p.userEmail,
+        p.planCode,
+        p.billingCycle,
+        p.amountInr,
+        p.status,
+        p.createdAt,
+      ])
+    );
+  }
+
   return (
     <AdminShell>
       <div className="space-y-6">
@@ -245,13 +278,22 @@ export default function AdminSubscriptionsPage() {
               Configure SaaS pricing &amp; quotas, issue manual plan grants, verify/refund Razorpay or Dummy payments, and control active subscriptions.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={loadBillingAdmin}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold"
-          >
-            <RefreshCw className="w-3.5 h-3.5" /> Refresh Ledger
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={loadBillingAdmin}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold"
+            >
+              <RefreshCw className="w-3.5 h-3.5" /> Refresh Ledger
+            </button>
+            <button
+              type="button"
+              onClick={exportPaymentsCsv}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold"
+            >
+              <Download className="w-3.5 h-3.5" /> Export CSV
+            </button>
+          </div>
         </div>
 
         {/* Gateway & Revenue Cards */}
