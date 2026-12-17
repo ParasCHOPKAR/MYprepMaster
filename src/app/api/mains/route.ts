@@ -53,7 +53,7 @@ export async function POST(req: Request) {
     const quota = checkAndLogAiQuota(db, auth.user, "MAINS_EVAL", String(answerText));
     if (!quota.allowed) {
       return {
-        error: `Monthly AI quota reached (${quota.used}/${quota.limit}). Upgrade to AI Premium for more evaluations.`,
+        error: `Monthly AI quota reached (${quota.used}/${quota.limit}). Upgrade to Pro for higher evaluation limits.`,
         status: 403,
       };
     }

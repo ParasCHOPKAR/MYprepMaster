@@ -29,6 +29,13 @@ export async function POST(req: Request) {
   const auth = await requireAuth();
   if (auth.error) return auth.error;
 
+  if (!hasPlanFeature(auth.user, "AI_COACH")) {
+    return NextResponse.json(
+      { error: "AI Memory requires the AI Coach or Pro plan." },
+      { status: 403 }
+    );
+  }
+
   const body = await req.json();
   const parsed = aiMemorySchema.safeParse(body);
   if (!parsed.success) {
@@ -56,6 +63,13 @@ export async function PATCH(req: Request) {
   const auth = await requireAuth();
   if (auth.error) return auth.error;
 
+  if (!hasPlanFeature(auth.user, "AI_COACH")) {
+    return NextResponse.json(
+      { error: "AI Memory requires the AI Coach or Pro plan." },
+      { status: 403 }
+    );
+  }
+
   const { id, value, optIn } = await req.json();
   if (!id) return NextResponse.json({ error: "Memory id required" }, { status: 400 });
 
@@ -75,6 +89,13 @@ export async function PATCH(req: Request) {
 export async function DELETE(req: Request) {
   const auth = await requireAuth();
   if (auth.error) return auth.error;
+
+  if (!hasPlanFeature(auth.user, "AI_COACH")) {
+    return NextResponse.json(
+      { error: "AI Memory requires the AI Coach or Pro plan." },
+      { status: 403 }
+    );
+  }
 
   const { searchParams } = new URL(req.url);
   const id = searchParams.get("id");

@@ -8,6 +8,7 @@ import {
   sanitizeUser,
 } from "@/lib/auth/session";
 import { appendAuditLog } from "@/lib/auth/audit";
+import { normalizePlanCode } from "@/lib/permissions/entitlements";
 import { addDaysIso, todayIsoDate } from "@/lib/utils/format";
 import { verifyOtpSchema } from "@/validators/schemas";
 import type { User } from "@/types/domain";
@@ -61,6 +62,7 @@ export async function POST(req: Request) {
       }
 
       const pending = record.pendingRegistration;
+      const requestedPlan = normalizePlanCode(pending?.planCode);
 
       if (!user) {
         if (!pending) {
@@ -70,6 +72,8 @@ export async function POST(req: Request) {
           };
         }
 
+        // Paid tiers stay on FREE until Razorpay / payment verification succeeds on the server.
+        const initialActivePlan = "FREE" as const;
         const newUserId = generateId("usr");
         const createdUser: User = {
           id: newUserId,
@@ -81,7 +85,7 @@ export async function POST(req: Request) {
           onboardingCompleted: false,
           status: "active",
           preferredLanguage: "BOTH",
-          planCode: pending.planCode || "FREE",
+          planCode: initialActivePlan,
           failedLoginAttempts: 0,
           lastLoginAt: nowIso,
           createdAt: nowIso,
@@ -93,11 +97,11 @@ export async function POST(req: Request) {
         db.subscriptions.unshift({
           id: generateId("sub"),
           userId: newUserId,
-          planCode: createdUser.planCode,
+          planCode: initialActivePlan,
           billingCycle: "MONTHLY",
           status: "ACTIVE",
           startedAt: today,
-          expiresAt: addDaysIso(today, 30),
+          expiresAt: addDaysIso(today, 365),
           autoRenew: true,
         });
 
@@ -128,19 +132,20 @@ export async function POST(req: Request) {
           action: "AUTH_REGISTER_VERIFIED",
           entityType: "User",
           entityId: newUserId,
-          details: `Verified email & created student account on ${createdUser.planCode} plan`,
+          details:
+            requestedPlan !== "FREE"
+              ? `Verified email & created student account on FREE pending ${requestedPlan} checkout`
+              : "Verified email & created student account on FREE plan",
         });
       } else {
         if (pending) {
           user.fullName = pending.fullName;
           user.passwordHash = pending.passwordHash;
-          user.planCode = pending.planCode || user.planCode;
+          // Preserve existing paid entitlements; never auto-grant unpaid paid plans on re-verification
           const existingSub = db.subscriptions.find(
             (s) => s.userId === user!.id && s.status === "ACTIVE"
           );
-          if (existingSub) {
-            existingSub.planCode = user.planCode;
-          } else {
+          if (!existingSub) {
             db.subscriptions.unshift({
               id: generateId("sub"),
               userId: user.id,
@@ -148,7 +153,7 @@ export async function POST(req: Request) {
               billingCycle: "MONTHLY",
               status: "ACTIVE",
               startedAt: today,
-              expiresAt: addDaysIso(today, 30),
+              expiresAt: addDaysIso(today, 365),
               autoRenew: true,
             });
           }
@@ -173,7 +178,7 @@ export async function POST(req: Request) {
       record.consumedAt = nowIso;
       record.pendingRegistration = undefined;
 
-      return { user };
+      return { user, intendedPlan: requestedPlan };
     });
 
     if ("error" in outcome) {
@@ -192,6 +197,7 @@ export async function POST(req: Request) {
       user: sanitizeUser(outcome.user, onboardingCompleted),
       hasGoal,
       onboardingCompleted,
+      intendedPlan: outcome.intendedPlan,
     });
     attachSessionCookie(res, cookieValue, req);
     return res;

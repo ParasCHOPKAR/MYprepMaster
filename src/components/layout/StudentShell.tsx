@@ -43,6 +43,7 @@ import {
   ListChecks,
   AlertTriangle,
   SlidersHorizontal,
+  Lock,
 } from "lucide-react";
 import { useAppStore } from "@/stores/app-store";
 import { cn } from "@/lib/utils/format";
@@ -123,6 +124,27 @@ const NAV_SECTIONS = [
     ],
   },
 ];
+
+const PLAN_UPGRADE_DETAILS: Record<
+  "STARTER" | "AI_COACH" | "PRO",
+  { name: string; price: string; summary: string }
+> = {
+  STARTER: {
+    name: "Starter",
+    price: "₹99/month",
+    summary: "Unlocks full adaptive planner, timer & calendar, spaced repetition (1/3/7/15/30/60d), and 100 daily MCQs.",
+  },
+  AI_COACH: {
+    name: "AI Coach",
+    price: "₹199/month",
+    summary: "Unlocks everything in Starter plus the Bilingual AI Tutor, AI Quiz & Flashcard Generators, and AI Memory.",
+  },
+  PRO: {
+    name: "Pro",
+    price: "₹299/month",
+    summary: "Unlocks all unlimited Prelims & Mains mock tests, complete PYQ archive, Explainable Readiness, and Mains Evaluation.",
+  },
+};
 
 const SUBJECT_PATHS = [
   "/polity",
@@ -334,14 +356,12 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const visibleSections = NAV_SECTIONS.map((sec) => ({
-    ...sec,
-    items: user
-      ? sec.items.filter((item) => isRouteAllowedForPlan(user, item.href))
-      : sec.items,
-  })).filter((sec) => sec.items.length > 0);
+  const visibleSections = NAV_SECTIONS;
   const routeAllowed = user ? isRouteAllowedForPlan(user, pathname) : true;
   const requiredPlan = getRequiredPlanForRoute(pathname);
+  const normalizedRequiredPlan = normalizePlanCode(requiredPlan);
+  const requiredUpgradeInfo =
+    normalizedRequiredPlan !== "FREE" ? PLAN_UPGRADE_DETAILS[normalizedRequiredPlan] : null;
   const currentPlanLabel = activePlan?.name || normalizePlanCode(user?.planCode).replace("_", " ");
   const isSubjectRoute = SUBJECT_PATHS.some((p) => pathname.startsWith(p));
   const showSubjects = subjectsExpanded || isSubjectRoute;
@@ -397,25 +417,37 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
                       const isActive =
                         pathname === item.href ||
                         (item.href !== "/dashboard" && pathname.startsWith(item.href));
+                      const itemAllowed = user ? isRouteAllowedForPlan(user, item.href) : true;
+                      const itemMinPlan = normalizePlanCode(getRequiredPlanForRoute(item.href));
                       return (
                         <Link
                           key={item.href}
                           href={item.href}
                           className={cn(
-                            "flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium transition-colors",
+                            "flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13px] font-medium transition-colors",
                             isActive
                               ? "bg-[#7a0d27] text-white font-semibold shadow-xs"
-                              : "text-[#ebd4da] hover:bg-[#620c21] hover:text-white"
+                              : itemAllowed
+                              ? "text-[#ebd4da] hover:bg-[#620c21] hover:text-white"
+                              : "text-[#cfa9b3] hover:bg-[#620c21]/70 hover:text-white"
                           )}
                         >
-                          <Icon className="w-4 h-4 shrink-0" />
-                          <span className="truncate">
-                            {lang === "MR"
-                              ? item.labelMr
-                              : lang === "HI"
-                              ? item.labelHi
-                              : item.label}
+                          <span className="flex items-center gap-2.5 min-w-0">
+                            <Icon className="w-4 h-4 shrink-0" />
+                            <span className="truncate">
+                              {lang === "MR"
+                                ? item.labelMr
+                                : lang === "HI"
+                                ? item.labelHi
+                                : item.label}
+                            </span>
                           </span>
+                          {!itemAllowed && (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#360410] border border-[#70162b] text-[9px] font-bold uppercase text-[#e5b339] shrink-0">
+                              <Lock className="w-2.5 h-2.5" />
+                              {itemMinPlan === "AI_COACH" ? "AI" : itemMinPlan}
+                            </span>
+                          )}
                         </Link>
                       );
                     })}
@@ -487,24 +519,38 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
                     const isActive =
                       pathname === item.href ||
                       (item.href !== "/dashboard" && pathname.startsWith(item.href));
+                    const itemAllowed = user ? isRouteAllowedForPlan(user, item.href) : true;
+                    const itemMinPlan = normalizePlanCode(getRequiredPlanForRoute(item.href));
                     return (
                       <Link
                         key={item.href}
                         href={item.href}
                         onClick={() => setMobileOpen(false)}
                         className={cn(
-                          "flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium",
-                          isActive ? "bg-[#7a0d27] text-white border-l-4 border-[#e5b339]" : "text-[#ebd4da] hover:bg-[#620c21]"
+                          "flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm font-medium",
+                          isActive
+                            ? "bg-[#7a0d27] text-white border-l-4 border-[#e5b339]"
+                            : itemAllowed
+                            ? "text-[#ebd4da] hover:bg-[#620c21]"
+                            : "text-[#cfa9b3] hover:bg-[#620c21]/70"
                         )}
                       >
-                        <Icon className="w-4 h-4 shrink-0" />
-                        <span className="truncate">
-                          {lang === "MR"
-                            ? item.labelMr
-                            : lang === "HI"
-                            ? item.labelHi
-                            : item.label}
+                        <span className="flex items-center gap-3 min-w-0">
+                          <Icon className="w-4 h-4 shrink-0" />
+                          <span className="truncate">
+                            {lang === "MR"
+                              ? item.labelMr
+                              : lang === "HI"
+                              ? item.labelHi
+                              : item.label}
+                          </span>
                         </span>
+                        {!itemAllowed && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#360410] border border-[#70162b] text-[9px] font-bold uppercase text-[#e5b339] shrink-0">
+                            <Lock className="w-2.5 h-2.5" />
+                            {itemMinPlan === "AI_COACH" ? "AI" : itemMinPlan}
+                          </span>
+                        )}
                       </Link>
                     );
                   })}
@@ -683,29 +729,41 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
             children
           ) : (
             <div className="max-w-lg mx-auto my-12 bg-white rounded-2xl border border-[#eadcdf] p-8 text-center space-y-4 shadow-sm">
-              <div className="inline-flex px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold">
+                <Lock className="w-3.5 h-3.5" />
                 Active Plan: {currentPlanLabel}
               </div>
               <h1 className="text-xl font-bold text-[#1f1216]">
-                Feature Not Included in Your Selected Plan
+                Upgrade to {requiredUpgradeInfo?.name || requiredPlan.replace("_", " ")} to Unlock This Feature
               </h1>
               <p className="text-xs text-[#6e5a60] leading-relaxed">
-                Your account is currently using the <b>{currentPlanLabel}</b> plan, so only
-                features included in {currentPlanLabel} are active. This section requires the{" "}
-                <b>{requiredPlan.replace("_", " ")}</b> plan.
+                Your account is currently on the <b>{currentPlanLabel}</b> plan. This module requires{" "}
+                <b>
+                  {requiredUpgradeInfo
+                    ? `${requiredUpgradeInfo.name} (${requiredUpgradeInfo.price})`
+                    : requiredPlan.replace("_", " ")}
+                </b>
+                .{requiredUpgradeInfo ? ` ${requiredUpgradeInfo.summary}` : ""}
               </p>
               <div className="flex flex-wrap justify-center gap-3 pt-2">
                 <Link
-                  href="/dashboard"
-                  className="px-4 py-2 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-semibold"
+                  href={`/subscription?upgrade=${normalizedRequiredPlan}&billing=MONTHLY&checkout=1`}
+                  className="px-4 py-2.5 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-bold"
                 >
-                  Back to Dashboard
+                  Upgrade to {requiredUpgradeInfo?.name || requiredPlan.replace("_", " ")}
+                  {requiredUpgradeInfo ? ` (${requiredUpgradeInfo.price})` : ""} →
                 </Link>
                 <Link
-                  href="/subscription"
-                  className="px-4 py-2 rounded-xl border border-[#e3cfd4] text-[#4b232d] text-xs font-semibold hover:bg-[#faf6f2]"
+                  href="/pricing"
+                  className="px-4 py-2.5 rounded-xl border border-[#e3cfd4] text-[#4b232d] text-xs font-semibold hover:bg-[#faf6f2]"
                 >
-                  View My Plan
+                  Compare All Plans
+                </Link>
+                <Link
+                  href="/dashboard"
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50"
+                >
+                  Back to Dashboard
                 </Link>
               </div>
             </div>

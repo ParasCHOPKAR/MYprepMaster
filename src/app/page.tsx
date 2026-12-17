@@ -25,6 +25,7 @@ import { PublicFooter, PublicHeader } from "@/components/layout/PublicHeaderFoot
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { MpscMasterSubjectsDirectory } from "@/components/exams/MpscMasterSubjectsDirectory";
 import { FreeChatbotWidget } from "@/components/chat/FreeChatbotWidget";
+import { PricingGrid } from "@/components/payments/PricingGrid";
 
 export const dynamic = "force-dynamic";
 
@@ -486,7 +487,7 @@ export default async function HomePage() {
 
       {/* PRICING SECTION (Matches Plan-Scoped Signup Flow) */}
       <section id="pricing" className="py-14 px-4 sm:px-6 max-w-7xl mx-auto w-full">
-        <div className="text-center max-w-2xl mx-auto mb-10">
+        <div className="text-center max-w-2xl mx-auto mb-8">
           <div className="inline-block px-3 py-1 rounded-full bg-[#fef7e5] border border-[#edd086] text-[#8a5d07] text-[11px] font-bold uppercase tracking-wider mb-2">
             Transparent Plans
           </div>
@@ -494,98 +495,19 @@ export default async function HomePage() {
             Choose the Exact Plan You Need
           </h2>
           <p className="text-xs sm:text-sm text-[#6e5a60] mt-2">
-            After signing in, your workspace displays only the features included in your selected plan.
+            Select a plan, sign in or register, and complete secure Razorpay checkout to unlock premium access immediately.{" "}
+            <Link href="/pricing" className="text-[#7a0d27] font-bold hover:underline">
+              Full plan comparison →
+            </Link>
           </p>
         </div>
 
-        <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
-          {plans.map((plan) => {
-            const isFeatured = plan.code === "PRO" || plan.code === "AI_PREMIUM";
-            return (
-              <div
-                key={plan.id}
-                className={`rounded-2xl p-6 flex flex-col border transition-all ${
-                  isFeatured
-                    ? "bg-gradient-to-b from-[#7a0d27] to-[#4d0718] text-white border-[#7a0d27] shadow-xl shadow-[#7a0d27]/15"
-                    : "bg-white text-[#1f1216] border-[#eadcdf] shadow-sm"
-                }`}
-              >
-                <div
-                  className={`text-xs font-bold uppercase tracking-wider ${
-                    isFeatured ? "text-[#e5b339]" : "text-[#7a0d27]"
-                  }`}
-                >
-                  {plan.code.replace("_", " ")}
-                </div>
-                <h3 className="text-xl font-bold mt-1">{plan.name}</h3>
-                <p
-                  className={`text-xs mt-1 ${
-                    isFeatured ? "text-[#f4d8df]" : "text-[#6e5a60]"
-                  }`}
-                >
-                  {plan.tagline}
-                </p>
-                <div className="my-5">
-                  <span className="text-3xl font-extrabold">₹{plan.monthlyPriceInr}</span>
-                  <span className="text-xs opacity-75"> / month</span>
-                  {plan.annualPriceInr > 0 && (
-                    <div className="text-xs opacity-80 mt-1">
-                      or ₹{plan.annualPriceInr}/year
-                    </div>
-                  )}
-                </div>
-                <ul className="space-y-2 text-xs flex-1 mb-6">
-                  {plan.features.map((feat) => (
-                    <li key={feat} className="flex items-start gap-2">
-                      <CheckCircle2
-                        className={`w-4 h-4 shrink-0 mt-0.5 ${
-                          isFeatured ? "text-[#e5b339]" : "text-[#7a0d27]"
-                        }`}
-                      />
-                      <span>{feat}</span>
-                    </li>
-                  ))}
-                </ul>
-                {sessionUser ? (
-                  normalizePlanCode(plan.code) === activeNormPlan ? (
-                    <Link
-                      href={workspaceHref}
-                      className={`w-full text-center py-2.5 rounded-xl text-sm font-bold transition-colors ${
-                        isFeatured
-                          ? "bg-[#e5b339] hover:bg-[#d49a24] text-[#2b1016]"
-                          : "bg-emerald-700 hover:bg-emerald-800 text-white"
-                      }`}
-                    >
-                      Active Plan &bull; Open Dashboard
-                    </Link>
-                  ) : (
-                    <Link
-                      href={`/subscription?upgrade=${plan.code}`}
-                      className={`w-full text-center py-2.5 rounded-xl text-sm font-bold transition-colors ${
-                        isFeatured
-                          ? "bg-white/15 hover:bg-white/25 text-white border border-white/30"
-                          : "border border-[#d8b8c0] text-[#7a0d27] hover:bg-[#fdf2f4]"
-                      }`}
-                    >
-                      Switch to {plan.name}
-                    </Link>
-                  )
-                ) : (
-                  <Link
-                    href={`/auth?plan=${plan.code}`}
-                    className={`w-full text-center py-2.5 rounded-xl text-sm font-bold transition-colors ${
-                      isFeatured
-                        ? "bg-[#e5b339] hover:bg-[#d49a24] text-[#2b1016]"
-                        : "bg-[#7a0d27] hover:bg-[#5e091e] text-white"
-                    }`}
-                  >
-                    Choose {plan.name}
-                  </Link>
-                )}
-              </div>
-            );
-          })}
-        </div>
+        <PricingGrid
+          plans={plans}
+          isAuthenticated={Boolean(sessionUser)}
+          activePlanCode={sessionUser?.planCode}
+          workspaceHref={workspaceHref}
+        />
       </section>
 
       {/* FAQ */}

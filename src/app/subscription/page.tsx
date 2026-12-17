@@ -13,6 +13,9 @@ import type { PaymentRecord, PlanCode, Subscription, SubscriptionPlan } from "@/
 function SubscriptionInner() {
   const searchParams = useSearchParams();
   const upgradeParam = searchParams.get("upgrade")?.toUpperCase() as PlanCode | undefined;
+  const billingParam = searchParams.get("billing")?.toUpperCase();
+  const checkoutParam = searchParams.get("checkout") === "1";
+  const afterParam = searchParams.get("after");
 
   const { user, setUser, setActivePlan } = useAppStore();
   const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
@@ -22,7 +25,9 @@ function SubscriptionInner() {
   const [razorpayMode, setRazorpayMode] = useState<"test" | "live" | "unconfigured">("unconfigured");
   const [dummyPaymentEnabled, setDummyPaymentEnabled] = useState(true);
 
-  const [billingCycle, setBillingCycle] = useState<"MONTHLY" | "ANNUAL">("ANNUAL");
+  const [billingCycle, setBillingCycle] = useState<"MONTHLY" | "ANNUAL">(
+    billingParam === "MONTHLY" ? "MONTHLY" : "ANNUAL"
+  );
   const [showOtherPlans, setShowOtherPlans] = useState(Boolean(upgradeParam));
   const [checkoutPlan, setCheckoutPlan] = useState<SubscriptionPlan | null>(null);
   const [selectedReceipt, setSelectedReceipt] = useState<PaymentRecord | null>(null);
@@ -56,17 +61,33 @@ function SubscriptionInner() {
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (!active || !d) return;
-        setPlans(d.plans || []);
+        const loadedPlans: SubscriptionPlan[] = d.plans || [];
+        setPlans(loadedPlans);
         setSubscription(d.subscription);
         setPayments(d.payments || []);
         setRazorpayConfigured(Boolean(d.razorpayConfigured));
         setRazorpayMode(d.razorpayMode || "unconfigured");
         setDummyPaymentEnabled(d.dummyPaymentEnabled !== false);
+
+        if (checkoutParam && upgradeParam) {
+          const normTarget = normalizePlanCode(upgradeParam);
+          const currentActive = d.subscription?.planCode
+            ? normalizePlanCode(d.subscription.planCode)
+            : null;
+          if (normTarget !== "FREE" && normTarget !== currentActive) {
+            const targetPlan = loadedPlans.find(
+              (p) => normalizePlanCode(p.code) === normTarget
+            );
+            if (targetPlan && targetPlan.monthlyPriceInr > 0) {
+              setCheckoutPlan(targetPlan);
+            }
+          }
+        }
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [checkoutParam, upgradeParam]);
 
   async function handleSelectPlan(plan: SubscriptionPlan) {
     setMessage("");
@@ -363,6 +384,16 @@ function SubscriptionInner() {
           razorpayConfigured={razorpayConfigured}
           razorpayMode={razorpayMode}
           dummyPaymentEnabled={dummyPaymentEnabled}
+          afterHref={
+            afterParam === "onboarding" || (user && !user.onboardingCompleted)
+              ? "/onboarding"
+              : "/dashboard"
+          }
+          afterLabel={
+            afterParam === "onboarding" || (user && !user.onboardingCompleted)
+              ? "Continue to Onboarding"
+              : "Open Unlocked Dashboard"
+          }
           onClose={() => setCheckoutPlan(null)}
           onCompleted={async (res) => {
             setMessage(res.message);

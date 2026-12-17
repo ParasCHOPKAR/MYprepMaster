@@ -89,7 +89,10 @@ import {
   isDummyPaymentAllowed,
   isRazorpayConfigured,
 } from "../src/lib/payments/config";
-import { processRazorpayWebhook } from "../src/lib/payments/service";
+import {
+  activateVerifiedOrderInDraft,
+  processRazorpayWebhook,
+} from "../src/lib/payments/service";
 import { runAiTutor } from "../src/services/ai.service";
 import { runFreeChatbot } from "../src/services/chatbot.service";
 import { MAINS_HISTORY_UNITS, PRELIMS_HISTORY_UNITS } from "../src/lib/content/mpsc-history-syllabus";
@@ -1809,4 +1812,94 @@ test("38. Razorpay test/live mode detection and raw-body webhook signature guard
     if (prevNodeEnv === undefined) delete mutableEnv.NODE_ENV;
     else mutableEnv.NODE_ENV = prevNodeEnv;
   }
+});
+
+test("39. Plan pricing/feature entitlements and duplicate-safe payment/webhook activation", async () => {
+  const db = createSeedData();
+  const byCode = new Map(db.subscriptionPlans.map((p) => [p.code, p]));
+  assert.equal(byCode.get("FREE")?.monthlyPriceInr, 0);
+  assert.equal(byCode.get("STARTER")?.monthlyPriceInr, 99);
+  assert.equal(byCode.get("AI_COACH")?.monthlyPriceInr, 199);
+  assert.equal(byCode.get("PRO")?.monthlyPriceInr, 299);
+
+  // Entitlement enforcement: Free cannot unlock Starter/AI Coach/Pro features
+  const freeStudent = { role: "student" as const, planCode: "FREE" as const };
+  assert.equal(hasPlanFeature(freeStudent, "SPACED_REVISION"), false);
+  assert.equal(hasPlanFeature(freeStudent, "AI_COACH"), false);
+  assert.equal(hasPlanFeature(freeStudent, "PYQ_LIBRARY"), false);
+  assert.equal(hasPlanFeature(freeStudent, "MAINS_EVAL"), false);
+
+  const starterStudent = { role: "student" as const, planCode: "STARTER" as const };
+  assert.equal(hasPlanFeature(starterStudent, "SPACED_REVISION"), true);
+  assert.equal(hasPlanFeature(starterStudent, "AI_COACH"), false);
+
+  const coachStudent = { role: "student" as const, planCode: "AI_COACH" as const };
+  assert.equal(hasPlanFeature(coachStudent, "AI_COACH"), true);
+  assert.equal(hasPlanFeature(coachStudent, "MAINS_EVAL"), false);
+
+  const targetUser = db.users.find((u) => u.email === "free@mpscmaster.in");
+  assert.ok(targetUser);
+  db.payments.unshift({
+    id: "pay_rec_dup_test",
+    userId: targetUser.id,
+    planCode: "PRO",
+    billingCycle: "MONTHLY",
+    amountInr: 299,
+    orderId: "order_rzp_dup_1",
+    invoiceNumber: "INV-2026-9991",
+    gateway: "RAZORPAY",
+    signatureVerified: false,
+    status: "CREATED",
+    createdAt: new Date().toISOString(),
+  });
+
+  const subsBefore = db.subscriptions.length;
+  const notifsBefore = db.notifications.length;
+  const auditsBefore = db.auditLogs.length;
+
+  const firstActivation = activateVerifiedOrderInDraft(db, {
+    orderId: "order_rzp_dup_1",
+    paymentId: "pay_rzp_dup_1",
+    paymentMethod: "UPI",
+    paymentDetailsLabel: "Razorpay UPI • success@razorpay",
+    sourceLabel: "webhook:payment.captured",
+    webhookEventId: "evt_rzp_001",
+  });
+  assert.equal("error" in firstActivation, false);
+  assert.equal("alreadyProcessed" in firstActivation, false);
+  assert.equal(targetUser.planCode, "PRO");
+  assert.equal(db.subscriptions.length, subsBefore + 1);
+  assert.equal(db.notifications.length, notifsBefore + 1);
+  assert.equal(db.auditLogs.length, auditsBefore + 1);
+
+  // Overlapping duplicate event (e.g. order.paid or retry) must NOT duplicate subscriptions/notifications
+  const secondActivation = activateVerifiedOrderInDraft(db, {
+    orderId: "order_rzp_dup_1",
+    paymentId: "pay_rzp_dup_1",
+    paymentMethod: "UPI",
+    paymentDetailsLabel: "Razorpay UPI • success@razorpay",
+    sourceLabel: "webhook:order.paid",
+    webhookEventId: "evt_rzp_002",
+  });
+  assert.equal("alreadyProcessed" in secondActivation && secondActivation.alreadyProcessed, true);
+  assert.equal(db.subscriptions.length, subsBefore + 1);
+  assert.equal(db.notifications.length, notifsBefore + 1);
+  assert.equal(db.auditLogs.length, auditsBefore + 1);
+
+  const savedOrder = db.payments.find((p) => p.orderId === "order_rzp_dup_1");
+  assert.deepEqual(savedOrder?.processedWebhookEvents, ["evt_rzp_001", "evt_rzp_002"]);
+
+  await new PaymentModel({
+    recordId: "pay_rzp_model_events",
+    userId: targetUser.id,
+    planCode: "PRO",
+    billingCycle: "MONTHLY",
+    amountInr: 299,
+    orderId: "order_rzp_dup_1",
+    paymentId: "pay_rzp_dup_1",
+    gateway: "RAZORPAY",
+    signatureVerified: true,
+    processedWebhookEvents: ["evt_rzp_001", "evt_rzp_002"],
+    status: "PAID",
+  }).validate();
 });

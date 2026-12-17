@@ -14,6 +14,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { BrandLogo } from "@/components/ui/BrandLogo";
+import { normalizePlanCode } from "@/lib/permissions/entitlements";
 import { useAppStore, type ClientUser } from "@/stores/app-store";
 
 type AuthStep = "EMAIL" | "LOGIN" | "REGISTER" | "VERIFY_OTP" | "FORGOT";
@@ -115,6 +116,8 @@ function UnifiedAuthInner() {
   const router = useRouter();
   const params = useSearchParams();
   const initialPlan = parsePlanParam(params.get("plan"));
+  const billingParam = params.get("billing")?.toUpperCase() === "ANNUAL" ? "ANNUAL" : "MONTHLY";
+  const hasCheckoutIntent = params.get("checkout") === "1" || Boolean(params.get("plan"));
   const initialEmail = params.get("email")?.trim() || "";
   const initialMode = params.get("mode");
   const nextParam = resolveSafeNextUrl(params.get("next"));
@@ -181,6 +184,7 @@ function UnifiedAuthInner() {
       user?: ClientUser;
       onboardingCompleted?: boolean;
       hasGoal?: boolean;
+      intendedPlan?: string;
     },
     preferredDest?: string
   ) {
@@ -202,6 +206,20 @@ function UnifiedAuthInner() {
     }
 
     const doneOnboarding = Boolean(data.onboardingCompleted ?? data.hasGoal);
+    const candidatePaidPlan = parsePlanParam(
+      data.intendedPlan || (hasCheckoutIntent ? selectedPlan : null)
+    );
+    const activeNormPlan = normalizePlanCode(data.user?.planCode);
+
+    if (candidatePaidPlan !== "FREE" && activeNormPlan !== candidatePaidPlan) {
+      const afterSuffix = !doneOnboarding ? "&after=onboarding" : "";
+      router.push(
+        `/subscription?upgrade=${candidatePaidPlan}&billing=${billingParam}&checkout=1${afterSuffix}`
+      );
+      router.refresh();
+      return;
+    }
+
     if (!doneOnboarding) {
       router.push("/onboarding");
     } else {
@@ -817,6 +835,13 @@ function UnifiedAuthInner() {
                   );
                 })}
               </div>
+              {selectedPlan !== "FREE" && (
+                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-950">
+                  Paid plans ({PLAN_OPTIONS.find((p) => p.code === selectedPlan)?.name} &bull;{" "}
+                  {PLAN_OPTIONS.find((p) => p.code === selectedPlan)?.price}) start on Free until
+                  Razorpay checkout completes right after your email verification.
+                </div>
+              )}
             </div>
 
             <div>

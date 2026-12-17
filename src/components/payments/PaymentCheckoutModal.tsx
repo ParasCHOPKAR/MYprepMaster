@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
   Building2,
@@ -32,6 +33,8 @@ interface CheckoutModalProps {
   razorpayConfigured: boolean;
   razorpayMode?: "test" | "live" | "unconfigured";
   dummyPaymentEnabled: boolean;
+  afterHref?: string;
+  afterLabel?: string;
   onClose: () => void;
   onCompleted: (result: {
     ok: boolean;
@@ -70,6 +73,8 @@ export function PaymentCheckoutModal({
   razorpayConfigured,
   razorpayMode = "unconfigured",
   dummyPaymentEnabled,
+  afterHref = "/dashboard",
+  afterLabel = "Open Student Dashboard",
   onClose,
   onCompleted,
 }: CheckoutModalProps) {
@@ -223,30 +228,37 @@ export function PaymentCheckoutModal({
         },
         theme: { color: "#7a0d27" },
         handler: async (resp: Record<string, string>) => {
-          const verifyRes = await fetch("/api/payments", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              action: "verify",
-              razorpay_order_id: resp.razorpay_order_id,
-              razorpay_payment_id: resp.razorpay_payment_id,
-              razorpay_signature: resp.razorpay_signature,
-              paymentMethod: "UPI",
-              paymentDetailsLabel: "Razorpay Verified Checkout",
-            }),
-          });
-          const verifyData = await verifyRes.json();
-          if (verifyRes.ok) {
-            setPaidReceipt(verifyData.payment);
-            await onCompleted({
-              ok: true,
-              message: `${plan.name} Plan activated via Razorpay (${orderData.invoiceNumber}).`,
-              payment: verifyData.payment,
+          try {
+            const verifyRes = await fetch("/api/payments", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                action: "verify",
+                razorpay_order_id: resp.razorpay_order_id,
+                razorpay_payment_id: resp.razorpay_payment_id,
+                razorpay_signature: resp.razorpay_signature,
+                paymentMethod: "UPI",
+                paymentDetailsLabel: "Razorpay Verified Checkout",
+              }),
             });
-          } else {
-            setError(verifyData.error || "Razorpay verification failed");
+            const verifyData = await verifyRes.json();
+            if (verifyRes.ok) {
+              setPaidReceipt(verifyData.payment);
+              await onCompleted({
+                ok: true,
+                message: `${plan.name} Plan activated via Razorpay (${orderData.invoiceNumber}).`,
+                payment: verifyData.payment,
+              });
+            } else {
+              setError(verifyData.error || "Razorpay verification failed");
+            }
+          } catch {
+            setError(
+              "Could not verify payment right away. If deducted, our webhook will confirm it shortly."
+            );
+          } finally {
+            setBusy(false);
           }
-          setBusy(false);
         },
         modal: {
           ondismiss: () => setBusy(false),
@@ -343,13 +355,22 @@ export function PaymentCheckoutModal({
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={onClose}
-                className="w-full py-2.5 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white text-sm font-bold"
-              >
-                Done &amp; Return to Subscription
-              </button>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <Link
+                  href={afterHref}
+                  onClick={onClose}
+                  className="flex-1 text-center py-2.5 px-4 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white text-sm font-bold"
+                >
+                  {afterLabel} →
+                </Link>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="py-2.5 px-4 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-bold"
+                >
+                  View Billing &amp; Invoices
+                </button>
+              </div>
             </div>
           ) : (
             <>

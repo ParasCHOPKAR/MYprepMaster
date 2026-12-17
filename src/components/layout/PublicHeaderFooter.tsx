@@ -51,7 +51,14 @@ export function PublicHeader({
           <Link href="/docs" className="inline-flex items-center gap-1 py-1 hover:text-[#7a0d27]">
             Resources <ChevronDown className="w-3.5 h-3.5 opacity-70" />
           </Link>
-          <Link href="/#pricing" className="py-1 hover:text-[#7a0d27]">
+          <Link
+            href="/pricing"
+            className={`py-1 transition-colors ${
+              activeNav === "pricing"
+                ? "text-[#7a0d27] font-bold border-b-2 border-[#7a0d27]"
+                : "hover:text-[#7a0d27]"
+            }`}
+          >
             Pricing
           </Link>
         </nav>

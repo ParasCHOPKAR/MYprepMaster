@@ -428,6 +428,7 @@ const ADAPTERS: CollectionSyncAdapter<any>[] = [
       failureReason: p.failureReason,
       paidAt: p.paidAt,
       signatureVerified: Boolean(p.signatureVerified),
+      processedWebhookEvents: p.processedWebhookEvents ?? [],
       status: p.status,
     }),
   } as CollectionSyncAdapter<PaymentRecord>,

@@ -13,6 +13,7 @@ import {
   TrendingUp,
   AlertTriangle,
   ArrowRight,
+  Lock,
 } from "lucide-react";
 import { StudentShell } from "@/components/layout/StudentShell";
 import { Badge } from "@/components/ui/Badge";
@@ -607,44 +608,93 @@ export default function DashboardPage() {
             )}
           </div>
 
-          {/* D & G. Revision + AI Coach (Plan-Scoped) */}
-          {(canAiCoach || canRecovery || canProAnalytics) && (
-            <div className="space-y-6">
-              {canAiCoach && (
-                <div className="bg-white rounded-2xl border border-[#eadcdf] p-5 shadow-sm space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h2 className="font-extrabold text-[#1f1216] text-sm flex items-center gap-2">
-                      <Sparkles className="w-4 h-4 text-[#7a0d27]" />
-                      AI Revision Coach
-                    </h2>
-                    <button
-                      onClick={loadAiCoach}
-                      className="text-xs font-bold text-[#7a0d27] hover:underline"
-                    >
-                      Refresh Insights
-                    </button>
-                  </div>
-                  {coachTips.length > 0 ? (
-                    <ul className="space-y-2 text-xs text-[#4a373c]">
-                      {coachTips.map((tip, i) => (
-                        <li key={i} className="p-2.5 rounded-lg bg-[#fdf4f6] border border-[#ebd2d8]">
-                          {tip}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="text-xs text-[#5d4249]">
-                      Click &ldquo;Refresh Insights&rdquo; to analyse your overdue revisions, weak topics, and study consistency.
-                    </p>
-                  )}
-                  <Link
-                    href="/ai-tutor"
-                    className="inline-flex items-center gap-1 text-xs font-extrabold text-[#7a0d27] hover:underline"
+          {/* D & G. Revision + AI Coach (Plan-Scoped or Upgrade Prompt) */}
+          <div className="space-y-6">
+            {canAiCoach ? (
+              <div className="bg-white rounded-2xl border border-[#eadcdf] p-5 shadow-sm space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-extrabold text-[#1f1216] text-sm flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-[#7a0d27]" />
+                    AI Revision Coach
+                  </h2>
+                  <button
+                    onClick={loadAiCoach}
+                    className="text-xs font-bold text-[#7a0d27] hover:underline"
                   >
-                    Open AI Tutor &amp; Generators <ArrowRight className="w-3.5 h-3.5" />
+                    Refresh Insights
+                  </button>
+                </div>
+                {coachTips.length > 0 ? (
+                  <ul className="space-y-2 text-xs text-[#4a373c]">
+                    {coachTips.map((tip, i) => (
+                      <li key={i} className="p-2.5 rounded-lg bg-[#fdf4f6] border border-[#ebd2d8]">
+                        {tip}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-xs text-[#5d4249]">
+                    Click &ldquo;Refresh Insights&rdquo; to analyse your overdue revisions, weak topics, and study consistency.
+                  </p>
+                )}
+                <Link
+                  href="/ai-tutor"
+                  className="inline-flex items-center gap-1 text-xs font-extrabold text-[#7a0d27] hover:underline"
+                >
+                  Open AI Tutor &amp; Generators <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+            ) : (
+              <div className="bg-white rounded-2xl border border-[#eadcdf] p-5 shadow-sm space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="font-extrabold text-[#1f1216] text-sm flex items-center gap-2">
+                    <Lock className="w-4 h-4 text-[#7a0d27]" />
+                    AI Study Coach &amp; Quiz Generator
+                  </h2>
+                  <Badge tone="gold">AI Coach ₹199/mo</Badge>
+                </div>
+                <p className="text-xs text-[#5d4249] leading-relaxed">
+                  Unlock the Bilingual AI Tutor, topic notes summariser, AI quiz generator, and adaptive memory on the <strong>AI Coach</strong> plan or higher.
+                </p>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <Link
+                    href="/subscription?upgrade=AI_COACH&billing=MONTHLY&checkout=1"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-bold"
+                  >
+                    Upgrade to AI Coach (₹199/mo) <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                  <Link
+                    href="/ai-coach"
+                    className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-[#e3cfd4] text-[#4b232d] text-xs font-semibold hover:bg-[#faf6f2]"
+                  >
+                    Open AI Coach
                   </Link>
                 </div>
-              )}
+              </div>
+            )}
+
+            {!canProAnalytics && (
+              <div className="bg-white rounded-2xl border border-[#eadcdf] p-5 shadow-sm space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="font-extrabold text-[#1f1216] text-sm flex items-center gap-2">
+                    <Lock className="w-4 h-4 text-[#7a0d27]" />
+                    Full Mocks, PYQs &amp; Mains Evaluation
+                  </h2>
+                  <Badge tone="maroon">Pro ₹299/mo</Badge>
+                </div>
+                <p className="text-xs text-[#5d4249] leading-relaxed">
+                  Access unlimited MPSC Prelims &amp; Mains mock tests, complete official PYQ archive, Explainable Readiness Score, and Mains answer rubric feedback.
+                </p>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <Link
+                    href="/subscription?upgrade=PRO&billing=MONTHLY&checkout=1"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-bold"
+                  >
+                    Upgrade to Pro (₹299/mo) <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              </div>
+            )}
 
               {/* Evening Check-in (Starter+) */}
               {canRecovery && (
@@ -733,8 +783,7 @@ export default function DashboardPage() {
                   )}
                 </div>
               )}
-            </div>
-          )}
+          </div>
         </div>
 
         {/* E. Performance & Subject Progress Overview */}

@@ -7,6 +7,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Empty webhook payload" }, { status: 400 });
   }
   const signature = req.headers.get("x-razorpay-signature") || "";
-  const outcome = await processRazorpayWebhook({ rawBody, signature });
+  const eventId = req.headers.get("x-razorpay-event-id") || undefined;
+  const outcome = await processRazorpayWebhook({ rawBody, signature, eventId });
   return NextResponse.json(outcome.body, { status: outcome.status });
 }

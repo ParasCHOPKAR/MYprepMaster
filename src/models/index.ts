@@ -715,6 +715,7 @@ const PaymentSchema = new Schema(
     failureReason: String,
     paidAt: String,
     signatureVerified: { type: Boolean, default: false },
+    processedWebhookEvents: { type: [String], default: [] },
     status: { type: String, enum: ["CREATED", "PAID", "FAILED", "REFUNDED"], default: "CREATED" },
   },
   { timestamps: true }

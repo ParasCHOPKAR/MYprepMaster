@@ -1125,6 +1125,7 @@ export interface PaymentRecord {
   failureReason?: string;
   paidAt?: string;
   signatureVerified: boolean;
+  processedWebhookEvents?: string[];
   status: "CREATED" | "PAID" | "FAILED" | "REFUNDED";
   createdAt: string;
 }

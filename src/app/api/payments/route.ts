@@ -61,8 +61,17 @@ async function createLiveRazorpayOrder(params: {
   });
 
   if (!res.ok) {
-    const body = await res.text().catch(() => "");
-    throw new Error(body || `Razorpay order creation failed (${res.status})`);
+    const rawErr = await res.text().catch(() => "");
+    let description = rawErr;
+    try {
+      const parsedErr = JSON.parse(rawErr) as { error?: { description?: string } };
+      if (parsedErr?.error?.description) {
+        description = `Razorpay error: ${parsedErr.error.description}. Check RAZORPAY_KEY_ID & RAZORPAY_KEY_SECRET.`;
+      }
+    } catch {
+      // Preserve raw error text if non-JSON
+    }
+    throw new Error(description || `Razorpay order creation failed (${res.status})`);
   }
 
   return (await res.json()) as { id: string };
@@ -112,8 +121,9 @@ export async function POST(req: Request) {
 
   // Real Razorpay server-to-server webhook carries `x-razorpay-signature` over rawBody
   const webhookSig = req.headers.get("x-razorpay-signature");
+  const eventId = req.headers.get("x-razorpay-event-id") || undefined;
   if (webhookSig) {
-    const outcome = await processRazorpayWebhook({ rawBody, signature: webhookSig });
+    const outcome = await processRazorpayWebhook({ rawBody, signature: webhookSig, eventId });
     return NextResponse.json(outcome.body, { status: outcome.status });
   }
 
@@ -363,11 +373,28 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Payment signature verification failed" }, { status: 400 });
     }
 
+    if (targetOrder.status === "PAID" && targetOrder.paymentId && targetOrder.paymentId !== razorpay_payment_id) {
+      return NextResponse.json(
+        { error: "Order has already been fulfilled with another payment transaction." },
+        { status: 409 }
+      );
+    }
+
     if (gateway === "RAZORPAY") {
       const fetched = await fetchRazorpayPaymentDetails(razorpay_payment_id);
       if (fetched) {
-        if (fetched.status === "failed") {
-          return NextResponse.json({ error: "Payment was not captured by Razorpay" }, { status: 400 });
+        if (fetched.order_id && fetched.order_id !== razorpay_order_id) {
+          return NextResponse.json({ error: "Razorpay payment order ID mismatch" }, { status: 400 });
+        }
+        if (fetched.currency && fetched.currency.toUpperCase() !== "INR") {
+          return NextResponse.json({ error: "Unexpected Razorpay payment currency" }, { status: 400 });
+        }
+        const statusLower = String(fetched.status || "").toLowerCase();
+        if (statusLower !== "captured" && statusLower !== "authorized") {
+          return NextResponse.json(
+            { error: "Payment was not authorized or captured by Razorpay" },
+            { status: 400 }
+          );
         }
         if (fetched.amount !== Math.round(targetOrder.amountInr * 100)) {
           return NextResponse.json({ error: "Captured Razorpay amount mismatch" }, { status: 400 });

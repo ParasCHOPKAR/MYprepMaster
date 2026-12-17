@@ -82,6 +82,7 @@ export function activateVerifiedOrderInDraft(
     paymentMethod?: PaymentRecord["paymentMethod"];
     paymentDetailsLabel?: string;
     sourceLabel: string;
+    webhookEventId?: string;
   }
 ):
   | { error: string; status: number }
@@ -91,6 +92,13 @@ export function activateVerifiedOrderInDraft(
     (p) => p.orderId === params.orderId && (!params.userId || p.userId === params.userId)
   );
   if (!payment) return { error: "Order not found", status: 404 };
+
+  if (params.webhookEventId) {
+    const existingEvents = payment.processedWebhookEvents ?? [];
+    if (!existingEvents.includes(params.webhookEventId)) {
+      payment.processedWebhookEvents = [...existingEvents, params.webhookEventId].slice(-20);
+    }
+  }
 
   if (payment.status === "PAID") {
     const currentSub =
@@ -166,12 +174,19 @@ export function markOrderFailedInDraft(
     orderId: string;
     userId?: string;
     reason: string;
+    webhookEventId?: string;
   }
 ): PaymentRecord | null {
   const payment = db.payments.find(
     (p) => p.orderId === params.orderId && (!params.userId || p.userId === params.userId)
   );
   if (!payment) return null;
+  if (params.webhookEventId) {
+    const existingEvents = payment.processedWebhookEvents ?? [];
+    if (!existingEvents.includes(params.webhookEventId)) {
+      payment.processedWebhookEvents = [...existingEvents, params.webhookEventId].slice(-20);
+    }
+  }
   if (payment.status !== "PAID") {
     payment.status = "FAILED";
     payment.failureReason = params.reason;
@@ -196,6 +211,7 @@ export function markOrderFailedInDraft(
 export async function processRazorpayWebhook(params: {
   rawBody: string;
   signature: string;
+  eventId?: string;
   overrideWebhookSecret?: string;
 }): Promise<{ ok: boolean; status: number; body: Record<string, unknown> }> {
   const configuredSecret =
@@ -230,14 +246,20 @@ export async function processRazorpayWebhook(params: {
 
   const orderId = String(entity.order_id || orderEntity.id || "").trim();
   const paymentId = String(entity.id || "").trim();
+  const eventId = params.eventId?.trim() || undefined;
 
   if ((event === "payment.captured" || event === "order.paid") && orderId && paymentId) {
     const amountPaise = Number(entity.amount || orderEntity.amount || 0);
+    const currency = String(entity.currency || orderEntity.currency || "INR").toUpperCase();
+    if (currency !== "INR") {
+      return { ok: false, status: 400, body: { error: "Unsupported webhook payment currency" } };
+    }
+
     const info: VerifiedRazorpayPaymentInfo = {
       id: paymentId,
       order_id: orderId,
       amount: amountPaise,
-      currency: String(entity.currency || "INR"),
+      currency,
       status: String(entity.status || "captured"),
       method: entity.method ? String(entity.method) : undefined,
       vpa: entity.vpa ? String(entity.vpa) : undefined,
@@ -247,8 +269,12 @@ export async function processRazorpayWebhook(params: {
     };
 
     const result = await mutateDbAsync((db) => {
+      if (eventId && db.payments.some((p) => p.processedWebhookEvents?.includes(eventId))) {
+        return { duplicateEvent: true as const };
+      }
+
       const target = db.payments.find((p) => p.orderId === orderId);
-      if (!target) return { ignored: "Order not found in store" };
+      if (!target) return { ignored: "Order not found in store" as const };
       if (amountPaise > 0 && amountPaise !== Math.round(target.amountInr * 100)) {
         return { error: "Webhook amount mismatch", status: 400 };
       }
@@ -258,6 +284,7 @@ export async function processRazorpayWebhook(params: {
         paymentMethod: normalizePaymentMethod(info.method),
         paymentDetailsLabel: buildRazorpayDetailsLabel(info),
         sourceLabel: `webhook:${event}`,
+        webhookEventId: eventId,
       });
     });
 
@@ -269,16 +296,48 @@ export async function processRazorpayWebhook(params: {
       };
     }
 
-    return { ok: true, status: 200, body: { received: true, event, reconciled: true } };
+    if ("duplicateEvent" in result || "alreadyProcessed" in result) {
+      return {
+        ok: true,
+        status: 200,
+        body: {
+          received: true,
+          event,
+          eventId,
+          alreadyProcessed: true,
+          duplicateIgnored: true,
+        },
+      };
+    }
+
+    return { ok: true, status: 200, body: { received: true, event, eventId, reconciled: true } };
   }
 
   if (event === "payment.failed" && orderId) {
-    const reason = String(entity.error_description || entity.error_reason || "Payment failed on Razorpay");
-    await mutateDbAsync((db) =>
-      markOrderFailedInDraft(db, { orderId, reason })
+    const reason = String(
+      entity.error_description || entity.error_reason || "Payment failed on Razorpay"
     );
-    return { ok: true, status: 200, body: { received: true, event, recordedFailure: true } };
+    const failOutcome = await mutateDbAsync((db) => {
+      if (eventId && db.payments.some((p) => p.processedWebhookEvents?.includes(eventId))) {
+        return { duplicateEvent: true as const };
+      }
+      const updated = markOrderFailedInDraft(db, { orderId, reason, webhookEventId: eventId });
+      return { updated };
+    });
+
+    if ("duplicateEvent" in failOutcome) {
+      return {
+        ok: true,
+        status: 200,
+        body: { received: true, event, eventId, duplicateIgnored: true },
+      };
+    }
+    return {
+      ok: true,
+      status: 200,
+      body: { received: true, event, eventId, recordedFailure: Boolean(failOutcome.updated) },
+    };
   }
 
-  return { ok: true, status: 200, body: { received: true, event: event || "ignored" } };
+  return { ok: true, status: 200, body: { received: true, event: event || "ignored", eventId } };
 }
