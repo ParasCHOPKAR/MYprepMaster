@@ -9,11 +9,11 @@ import {
   verifySessionCookie,
 } from "./crypto";
 import { appendAuditLog } from "./audit";
-import { isUserOnboardingCompleted } from "./onboarding";
+import { isUserOnboardingCompleted, sanitizeUser } from "./onboarding";
 import type { User, UserRole } from "@/types/domain";
 
 export const SESSION_COOKIE_NAME = "mpsc_session";
-export { isUserOnboardingCompleted };
+export { isUserOnboardingCompleted, sanitizeUser };
 
 export async function createSessionForUser(
   userId: string,
@@ -89,17 +89,6 @@ export async function revokeCurrentSession(): Promise<void> {
       }
     }
   });
-}
-
-export function sanitizeUser(user: User, onboardingCompleted?: boolean) {
-  const { passwordHash: _pw, failedLoginAttempts: _fa, lockedUntil: _lu, ...safe } = user;
-  void _pw;
-  void _fa;
-  void _lu;
-  if (onboardingCompleted !== undefined) {
-    return { ...safe, onboardingCompleted };
-  }
-  return safe;
 }
 
 export async function requireAuth(): Promise<

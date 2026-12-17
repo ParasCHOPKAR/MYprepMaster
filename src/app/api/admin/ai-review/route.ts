@@ -8,7 +8,7 @@ export async function GET() {
   const auth = await requireRole(["super_admin", "content_editor", "ai_reviewer"]);
   if (auth.error) return auth.error;
 
-  const db = await readDbAsync();
+  const db = await readDbAsync(true);
   return NextResponse.json({
     aiReviews: db.aiContentReviews,
     currentAffairs: db.currentAffairs,

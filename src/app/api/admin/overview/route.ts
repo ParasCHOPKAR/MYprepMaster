@@ -1,42 +1,50 @@
 import { NextResponse } from "next/server";
 import { readDbAsync } from "@/lib/db/store";
+import { isMongoDbConfigured } from "@/lib/db/mongo-sync";
+import { connectMongo } from "@/lib/db/mongoose";
 import { requireRole } from "@/lib/auth/session";
-import { computeAdminProductAnalytics } from "@/services/analytics.service";
+import { getEmailProviderSummary } from "@/services/email.service";
+import {
+  getRazorpayMode,
+  getRazorpayWebhookSecret,
+  isDummyPaymentAllowed,
+  isRazorpayConfigured,
+} from "@/lib/payments/config";
+import { buildAdminOverviewData } from "@/lib/admin/service";
 
 export async function GET() {
   const auth = await requireRole(["super_admin", "content_editor", "ai_reviewer"]);
   if (auth.error) return auth.error;
 
-  const db = await readDbAsync();
-  const students = db.users.filter((u) => u.role === "student" && u.status !== "deleted");
-  const totalRevenueInr = db.payments
-    .filter((p) => p.status === "PAID")
-    .reduce((acc, p) => acc + p.amountInr, 0);
+  const db = await readDbAsync(true);
+  const overview = buildAdminOverviewData(db);
 
-  const productAnalytics = computeAdminProductAnalytics(db);
+  const mongoConfigured = isMongoDbConfigured();
+  let mongoConnected = false;
+  if (mongoConfigured) {
+    try {
+      mongoConnected = Boolean(await connectMongo());
+    } catch {
+      mongoConnected = false;
+    }
+  }
+
+  const emailSummary = getEmailProviderSummary();
+  const razorpayConfigured = isRazorpayConfigured();
+  const razorpayMode = getRazorpayMode();
 
   return NextResponse.json({
-    metrics: {
-      totalStudents: students.length,
-      activeStudents: students.filter((s) => s.status === "active").length,
-      publishedSyllabusVersions: db.syllabusVersions.filter(
-        (v) => v.publicationStatus === "PUBLISHED"
-      ).length,
-      totalSubjects: db.subjects.length,
-      totalTopics: db.topics.length,
-      totalQuestions: db.questions.length,
-      totalTests: db.tests.length,
-      publishedResources: db.resources.filter((r) => r.publicationStatus === "PUBLISHED")
-        .length,
-      activeSubscriptions: db.subscriptions.filter((s) => s.status === "ACTIVE").length,
-      pendingAiReviews: db.aiContentReviews.filter(
-        (r) => r.status === "GENERATED" || r.status === "UNDER_REVIEW"
-      ).length,
-      openSupportTickets: productAnalytics.operations.openSupportTickets,
-      totalRevenueInr,
+    ...overview,
+    systemHealth: {
+      mongoConfigured,
+      mongoConnected,
+      emailConfigured: emailSummary.configured,
+      emailProvider: emailSummary.activeProvider,
+      razorpayConfigured,
+      razorpayMode,
+      razorpayWebhookConfigured: Boolean(getRazorpayWebhookSecret()),
+      dummyPaymentEnabled: isDummyPaymentAllowed(),
+      maintenanceMode: db.platformSettings.maintenanceMode,
     },
-    productAnalytics,
-    featureFlags: db.featureFlags,
-    recentAuditLogs: db.auditLogs.slice(0, 12),
   });
 }

@@ -94,6 +94,10 @@ import {
   processRazorpayWebhook,
   reconcileUnpaidPlanInDraft,
 } from "../src/lib/payments/service";
+import {
+  applyAdminUserMutationInDraft,
+  buildAdminOverviewData,
+} from "../src/lib/admin/service";
 import { runAiTutor } from "../src/services/ai.service";
 import { runFreeChatbot } from "../src/services/chatbot.service";
 import { MAINS_HISTORY_UNITS, PRELIMS_HISTORY_UNITS } from "../src/lib/content/mpsc-history-syllabus";
@@ -1992,4 +1996,66 @@ test("40. Unpaid legacy student accounts revert to FREE while PAID/Admin/Demo ti
   assert.equal(db.users.find((u) => u.email === "student@mpscmaster.in")?.planCode, "PRO");
   assert.equal(db.users.find((u) => u.email === "coach@mpscmaster.in")?.planCode, "AI_COACH");
   assert.equal(db.users.find((u) => u.email === "starter@mpscmaster.in")?.planCode, "STARTER");
+});
+
+test("41. Admin overview metrics, user mutations, self-lock guard & admin grant persistence", () => {
+  const db = createSeedData();
+  const admin = db.users.find((u) => u.email === "admin@mpscmaster.in")!;
+  const targetStudent = db.users.find((u) => u.email === "free@mpscmaster.in")!;
+  assert.ok(admin && targetStudent);
+
+  // Add a pending OTP registration and verify overview reports it accurately
+  issueOtpInDraft(db, {
+    email: "future.aspirant@gmail.com",
+    purpose: "verify_email",
+    pendingRegistration: {
+      fullName: "Future Aspirant",
+      passwordHash: "hash",
+      planCode: "PRO",
+    },
+  });
+
+  const overviewBefore = buildAdminOverviewData(db);
+  assert.equal(overviewBefore.metrics.pendingOtpSignupsCount >= 1, true);
+  assert.equal(overviewBefore.planBreakdown.FREE >= 1, true);
+
+  // Self-suspension must be blocked cleanly
+  const selfBlock = applyAdminUserMutationInDraft(db, admin, {
+    userId: admin.id,
+    status: "suspended",
+  });
+  assert.equal("error" in selfBlock && selfBlock.status === 400, true);
+
+  // Admin upgrades a student to PRO + unlocks account
+  targetStudent.failedLoginAttempts = 4;
+  targetStudent.lockedUntil = new Date(Date.now() + 60000).toISOString();
+
+  const updated = applyAdminUserMutationInDraft(db, admin, {
+    userId: targetStudent.id,
+    planCode: "PRO",
+    billingCycle: "ANNUAL",
+    preferredLanguage: "MR",
+    unlockAccount: true,
+    revokeSessions: true,
+  });
+  assert.equal("user" in updated, true);
+  if ("user" in updated) {
+    assert.equal(updated.user.planCode, "PRO");
+    assert.equal(updated.user.preferredLanguage, "MR");
+    assert.equal(updated.user.isLocked, false);
+    assert.equal(updated.user.activeSubscription?.planCode, "PRO");
+    assert.equal(updated.user.activeSubscription?.billingCycle, "ANNUAL");
+  }
+
+  // Non-demo account granted by admin via UPDATE_USER_ACCOUNT is preserved by reconcileUnpaidPlanInDraft
+  const realUser = {
+    ...targetStudent,
+    id: "usr_real_granted_1",
+    email: "granted.user@gmail.com",
+    planCode: "FREE" as const,
+  };
+  db.users.push(realUser);
+  applyAdminUserMutationInDraft(db, admin, { userId: realUser.id, planCode: "AI_COACH" });
+  reconcileUnpaidPlanInDraft(db, realUser.id);
+  assert.equal(db.users.find((u) => u.id === realUser.id)?.planCode, "AI_COACH");
 });
