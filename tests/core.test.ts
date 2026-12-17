@@ -92,6 +92,7 @@ import {
 import {
   activateVerifiedOrderInDraft,
   processRazorpayWebhook,
+  reconcileUnpaidPlanInDraft,
 } from "../src/lib/payments/service";
 import { runAiTutor } from "../src/services/ai.service";
 import { runFreeChatbot } from "../src/services/chatbot.service";
@@ -1902,4 +1903,93 @@ test("39. Plan pricing/feature entitlements and duplicate-safe payment/webhook a
     processedWebhookEvents: ["evt_rzp_001", "evt_rzp_002"],
     status: "PAID",
   }).validate();
+});
+
+test("40. Unpaid legacy student accounts revert to FREE while PAID/Admin/Demo tiers remain active", () => {
+  const db = createSeedData();
+  const unpaidUserId = "usr_unpaid_legacy_1";
+  const paidUserId = "usr_paid_real_1";
+  const nowIso = new Date().toISOString();
+
+  db.users.push(
+    {
+      id: unpaidUserId,
+      fullName: "Legacy Unpaid",
+      email: "legacy.unpaid@gmail.com",
+      passwordHash: "hash",
+      role: "student",
+      emailVerified: true,
+      onboardingCompleted: true,
+      status: "active",
+      preferredLanguage: "EN",
+      planCode: "PRO",
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+    {
+      id: paidUserId,
+      fullName: "Paid Student",
+      email: "paid.student@gmail.com",
+      passwordHash: "hash",
+      role: "student",
+      emailVerified: true,
+      onboardingCompleted: true,
+      status: "active",
+      preferredLanguage: "EN",
+      planCode: "PRO",
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    }
+  );
+
+  db.subscriptions.unshift(
+    {
+      id: "sub_unpaid_1",
+      userId: unpaidUserId,
+      planCode: "PRO",
+      billingCycle: "MONTHLY",
+      status: "ACTIVE",
+      startedAt: "2026-12-15",
+      expiresAt: "2027-01-14",
+      autoRenew: true,
+    },
+    {
+      id: "sub_paid_1",
+      userId: paidUserId,
+      planCode: "PRO",
+      billingCycle: "MONTHLY",
+      status: "ACTIVE",
+      startedAt: "2026-12-15",
+      expiresAt: "2027-01-14",
+      autoRenew: true,
+    }
+  );
+
+  db.payments.unshift({
+    id: "pay_real_1",
+    userId: paidUserId,
+    planCode: "PRO",
+    billingCycle: "MONTHLY",
+    amountInr: 299,
+    orderId: "order_real_1",
+    paymentId: "pay_real_rzp_1",
+    gateway: "RAZORPAY",
+    signatureVerified: true,
+    status: "PAID",
+    createdAt: nowIso,
+  });
+
+  const changed = reconcileUnpaidPlanInDraft(db);
+  assert.equal(changed, true);
+
+  assert.equal(db.users.find((u) => u.id === unpaidUserId)?.planCode, "FREE");
+  assert.equal(db.subscriptions.find((s) => s.id === "sub_unpaid_1")?.planCode, "FREE");
+
+  assert.equal(db.users.find((u) => u.id === paidUserId)?.planCode, "PRO");
+  assert.equal(db.subscriptions.find((s) => s.id === "sub_paid_1")?.planCode, "PRO");
+
+  // Seeded demo accounts must retain their showcase tiers
+  assert.equal(db.users.find((u) => u.email === "student@mpscmaster.in")?.planCode, "PRO");
+  assert.equal(db.users.find((u) => u.email === "coach@mpscmaster.in")?.planCode, "AI_COACH");
+  assert.equal(db.users.find((u) => u.email === "starter@mpscmaster.in")?.planCode, "STARTER");
 });

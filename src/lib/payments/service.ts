@@ -1,6 +1,7 @@
 import { appendAuditLog } from "@/lib/auth/audit";
 import { generateId, verifyHmacSignature } from "@/lib/auth/crypto";
 import { mutateDbAsync } from "@/lib/db/store";
+import { normalizePlanCode } from "@/lib/permissions/entitlements";
 import {
   getRazorpayKeyId,
   getRazorpayKeySecret,
@@ -202,6 +203,60 @@ export function markOrderFailedInDraft(
     });
   }
   return payment;
+}
+
+/**
+ * Ensures non-demo students do not retain paid tiers (STARTER, AI_COACH, PRO)
+ * without either a verified PAID payment record or an explicit Admin grant audit entry.
+ */
+export function reconcileUnpaidPlanInDraft(db: DatabaseSchema, userId?: string): boolean {
+  let changed = false;
+
+  for (const user of db.users) {
+    if (userId && user.id !== userId) continue;
+    if (user.role !== "student") continue;
+    if (user.email.toLowerCase().endsWith("@mpscmaster.in")) continue;
+
+    const normUserPlan = normalizePlanCode(user.planCode);
+    const unpaidPaidSubs = db.subscriptions.filter(
+      (s) =>
+        s.userId === user.id &&
+        s.status === "ACTIVE" &&
+        normalizePlanCode(s.planCode) !== "FREE"
+    );
+
+    if (normUserPlan === "FREE" && unpaidPaidSubs.length === 0) continue;
+
+    const hasVerifiedPayment = db.payments.some(
+      (p) => p.userId === user.id && p.status === "PAID"
+    );
+    const hasAdminGrant = db.auditLogs.some(
+      (a) =>
+        a.entityType === "User" &&
+        a.entityId === user.id &&
+        a.action === "UPDATE_USER_ACCOUNT"
+    );
+
+    if (hasVerifiedPayment || hasAdminGrant) continue;
+
+    user.planCode = "FREE";
+    user.updatedAt = new Date().toISOString();
+    for (const sub of unpaidPaidSubs) {
+      sub.planCode = "FREE";
+    }
+    appendAuditLog(db, {
+      actorId: user.id,
+      actorEmail: user.email,
+      actorRole: user.role,
+      action: "UNPAID_PLAN_REVERTED",
+      entityType: "User",
+      entityId: user.id,
+      details: `Reverted unpaid ${normUserPlan} plan to FREE; checkout payment required`,
+    });
+    changed = true;
+  }
+
+  return changed;
 }
 
 /**

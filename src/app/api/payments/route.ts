@@ -78,7 +78,7 @@ async function createLiveRazorpayOrder(params: {
 }
 
 export async function GET() {
-  const db = await readDbAsync();
+  const db = await readDbAsync(true);
   const plans = db.subscriptionPlans.filter((p) => p.isActive);
   const razorpayConfigured = isRazorpayConfigured();
   const razorpayMode = getRazorpayMode();

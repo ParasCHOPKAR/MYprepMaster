@@ -144,8 +144,10 @@ function UnifiedAuthInner() {
   const [loginOtpSent, setLoginOtpSent] = useState(false);
   const [loginOtpCooldown, setLoginOtpCooldown] = useState(0);
 
-  // New user registration state
+  // New user registration & upgrade checkout selection state
   const [selectedPlan, setSelectedPlan] = useState<ValidPlan>(initialPlan);
+  const [selectedBilling, setSelectedBilling] = useState<"MONTHLY" | "ANNUAL">(billingParam);
+  const [checkoutSelected, setCheckoutSelected] = useState<boolean>(hasCheckoutIntent);
   const [fullName, setFullName] = useState("");
   const [regPassword, setRegPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -179,6 +181,11 @@ function UnifiedAuthInner() {
     setInfo("");
   }
 
+  function choosePlan(code: ValidPlan) {
+    setSelectedPlan(code);
+    setCheckoutSelected(code !== "FREE");
+  }
+
   function finishAuthenticatedRedirect(
     data: {
       user?: ClientUser;
@@ -207,14 +214,14 @@ function UnifiedAuthInner() {
 
     const doneOnboarding = Boolean(data.onboardingCompleted ?? data.hasGoal);
     const candidatePaidPlan = parsePlanParam(
-      data.intendedPlan || (hasCheckoutIntent ? selectedPlan : null)
+      data.intendedPlan || (checkoutSelected || hasCheckoutIntent ? selectedPlan : null)
     );
     const activeNormPlan = normalizePlanCode(data.user?.planCode);
 
     if (candidatePaidPlan !== "FREE" && activeNormPlan !== candidatePaidPlan) {
       const afterSuffix = !doneOnboarding ? "&after=onboarding" : "";
       router.push(
-        `/subscription?upgrade=${candidatePaidPlan}&billing=${billingParam}&checkout=1${afterSuffix}`
+        `/subscription?upgrade=${candidatePaidPlan}&billing=${selectedBilling}&checkout=1${afterSuffix}`
       );
       router.refresh();
       return;
@@ -564,6 +571,10 @@ function UnifiedAuthInner() {
 
   const activePlanObj =
     PLAN_OPTIONS.find((p) => p.code === selectedPlan) || PLAN_OPTIONS[0];
+  const activePriceLabel =
+    selectedBilling === "ANNUAL" && activePlanObj.annualLabel !== "Free forever"
+      ? activePlanObj.annualLabel
+      : activePlanObj.price;
 
   return (
     <div className="min-h-screen bg-[#faf6f2] py-6 sm:py-10 px-4 flex items-center justify-center">
@@ -745,12 +756,23 @@ function UnifiedAuthInner() {
                   />
                 </div>
 
+                {checkoutSelected && selectedPlan !== "FREE" && (
+                  <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-950">
+                    <strong>Upgrade Queued ({activePlanObj.name} • {activePriceLabel}):</strong>{" "}
+                    Razorpay / Dummy Payment Checkout will open immediately after sign-in.
+                  </div>
+                )}
+
                 <button
                   disabled={loading}
                   type="submit"
                   className="w-full bg-[#7a0d27] hover:bg-[#5e091e] disabled:opacity-60 text-white font-semibold py-2.5 rounded-xl text-sm transition-colors"
                 >
-                  {loading ? "Signing In..." : "Sign In"}
+                  {loading
+                    ? "Signing In..."
+                    : checkoutSelected && selectedPlan !== "FREE"
+                    ? `Sign In & Proceed to Payment (${activePriceLabel})`
+                    : "Sign In"}
                 </button>
               </form>
             ) : (
@@ -809,15 +831,37 @@ function UnifiedAuthInner() {
         {step === "REGISTER" && (
           <form onSubmit={handleRegisterSubmit} className="space-y-4">
             <div className="space-y-2">
-              <label className="block text-xs font-bold text-slate-700">Subscription Plan</label>
+              <div className="flex items-center justify-between gap-2">
+                <label className="block text-xs font-bold text-slate-700">Subscription Plan</label>
+                <div className="inline-flex rounded-lg border border-[#eadcdf] bg-[#faf6f2] p-0.5 text-[10px] font-bold">
+                  {(["MONTHLY", "ANNUAL"] as const).map((cycle) => (
+                    <button
+                      key={cycle}
+                      type="button"
+                      onClick={() => setSelectedBilling(cycle)}
+                      className={`px-2 py-0.5 rounded-md ${
+                        selectedBilling === cycle
+                          ? "bg-[#7a0d27] text-white"
+                          : "text-[#5d4249]"
+                      }`}
+                    >
+                      {cycle === "MONTHLY" ? "Monthly" : "Annual"}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <div className="grid grid-cols-2 gap-2">
                 {PLAN_OPTIONS.map((p) => {
                   const active = selectedPlan === p.code;
+                  const cardPrice =
+                    selectedBilling === "ANNUAL" && p.annualLabel !== "Free forever"
+                      ? p.annualLabel
+                      : p.price;
                   return (
                     <button
                       key={p.code}
                       type="button"
-                      onClick={() => setSelectedPlan(p.code)}
+                      onClick={() => choosePlan(p.code)}
                       className={`p-3 rounded-xl border text-left transition-colors ${
                         active
                           ? "bg-[#fdf2f4] border-[#7a0d27] ring-1 ring-[#7a0d27]"
@@ -826,7 +870,7 @@ function UnifiedAuthInner() {
                     >
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold text-[#1f1216]">{p.name}</span>
-                        <span className="text-xs font-bold text-[#7a0d27]">{p.price}</span>
+                        <span className="text-xs font-bold text-[#7a0d27]">{cardPrice}</span>
                       </div>
                       <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">
                         {p.desc}
@@ -837,9 +881,8 @@ function UnifiedAuthInner() {
               </div>
               {selectedPlan !== "FREE" && (
                 <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-950">
-                  Paid plans ({PLAN_OPTIONS.find((p) => p.code === selectedPlan)?.name} &bull;{" "}
-                  {PLAN_OPTIONS.find((p) => p.code === selectedPlan)?.price}) start on Free until
-                  Razorpay checkout completes right after your email verification.
+                  <strong>Next after Email OTP:</strong> Razorpay Test &amp; Dummy Checkout opens immediately for{" "}
+                  <strong>{activePlanObj.name} ({activePriceLabel})</strong>. Accounts stay on Free until paid.
                 </div>
               )}
             </div>
@@ -944,7 +987,11 @@ function UnifiedAuthInner() {
               type="submit"
               className="w-full bg-[#7a0d27] hover:bg-[#5e091e] disabled:opacity-60 text-white font-semibold py-2.5 rounded-xl text-sm transition-colors"
             >
-              {loading ? "Verifying & Creating Account..." : "Verify Email & Start Onboarding"}
+              {loading
+                ? "Verifying & Creating Account..."
+                : selectedPlan !== "FREE"
+                ? `Verify Email & Open Payment (${activePriceLabel}) →`
+                : "Verify Email & Start Onboarding"}
             </button>
 
             <div className="flex items-center justify-between text-xs pt-1">
@@ -1141,14 +1188,34 @@ function UnifiedAuthInner() {
                   All Plans &amp; Included Preparation Features
                 </h2>
               </div>
-              <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#fdf2f4] border border-[#e7c5ce] text-[#7a0d27]">
-                Active Choice: {activePlanObj.name} ({activePlanObj.price})
-              </span>
+              <div className="flex items-center gap-2">
+                <div className="inline-flex rounded-lg border border-[#eadcdf] bg-[#faf6f2] p-0.5 text-[11px] font-bold">
+                  {(["MONTHLY", "ANNUAL"] as const).map((cycle) => (
+                    <button
+                      key={cycle}
+                      type="button"
+                      onClick={() => setSelectedBilling(cycle)}
+                      className={`px-2.5 py-1 rounded-md ${
+                        selectedBilling === cycle
+                          ? "bg-[#7a0d27] text-white"
+                          : "text-[#5d4249]"
+                      }`}
+                    >
+                      {cycle === "MONTHLY" ? "Monthly" : "Annual"}
+                    </button>
+                  ))}
+                </div>
+                <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#fdf2f4] border border-[#e7c5ce] text-[#7a0d27]">
+                  Selected: {activePlanObj.name} ({activePriceLabel})
+                </span>
+              </div>
             </div>
 
             {step === "LOGIN" && (
               <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-950">
-                Signing into an existing account uses your current saved plan (you can upgrade anytime in Subscription). Want to start fresh? Click <strong>Change</strong> next to your email to register a new account.
+                {checkoutSelected && selectedPlan !== "FREE"
+                  ? `Upgrade selected: ${activePlanObj.name} (${activePriceLabel}). Complete sign-in on the left to open Razorpay / Dummy Payment immediately.`
+                  : "Signing in keeps your verified plan. Need to upgrade? Click Starter, AI Coach, or Pro below before clicking Sign In to go straight to Razorpay Checkout."}
               </div>
             )}
 
@@ -1160,7 +1227,7 @@ function UnifiedAuthInner() {
                   <button
                     key={p.code}
                     type="button"
-                    onClick={() => setSelectedPlan(p.code)}
+                    onClick={() => choosePlan(p.code)}
                     className={`rounded-xl p-4 border text-left transition-all flex flex-col justify-between gap-3 ${
                       isSelected
                         ? "border-[#7a0d27] bg-[#fdf2f4] ring-1 ring-[#7a0d27] shadow-xs"

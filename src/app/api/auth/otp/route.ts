@@ -11,6 +11,7 @@ import {
 import { apiError } from "@/lib/api/response";
 import { appendAuditLog } from "@/lib/auth/audit";
 import { dispatchOtpAndBuildPayload, issueOtpInDraft } from "@/lib/auth/otp-dispatch";
+import { reconcileUnpaidPlanInDraft } from "@/lib/payments/service";
 
 const emailCheck = z.string().email("Enter a valid email address");
 
@@ -169,6 +170,7 @@ export async function POST(req: Request) {
         user.lockedUntil = undefined;
         user.lastLoginAt = nowIso;
         user.updatedAt = nowIso;
+        reconcileUnpaidPlanInDraft(db, user.id);
 
         appendAuditLog(db, {
           actorId: user.id,

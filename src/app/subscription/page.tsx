@@ -28,7 +28,7 @@ function SubscriptionInner() {
   const [billingCycle, setBillingCycle] = useState<"MONTHLY" | "ANNUAL">(
     billingParam === "MONTHLY" ? "MONTHLY" : "ANNUAL"
   );
-  const [showOtherPlans, setShowOtherPlans] = useState(Boolean(upgradeParam));
+  const [showOtherPlans, setShowOtherPlans] = useState(true);
   const [checkoutPlan, setCheckoutPlan] = useState<SubscriptionPlan | null>(null);
   const [selectedReceipt, setSelectedReceipt] = useState<PaymentRecord | null>(null);
   const [message, setMessage] = useState("");
@@ -231,10 +231,14 @@ function SubscriptionInner() {
                 <h2 className="text-sm font-bold text-slate-900">
                   Choose a Plan &amp; Proceed to Payment Checkout
                 </h2>
-                <p className="text-[11px] text-slate-500">
-                  {dummyPaymentEnabled
-                    ? "Dummy Test Checkout (UPI / Card / NetBanking / Wallet) is active alongside Razorpay."
-                    : "Razorpay live checkout is enabled."}
+                <p className="text-[11px] text-slate-600 mt-0.5">
+                  {razorpayConfigured
+                    ? `${razorpayMode === "live" ? "Razorpay Live Checkout" : "Razorpay Test Gateway (UPI / Card / NetBanking)"} active${
+                        dummyPaymentEnabled ? " alongside Dummy Test Checkout." : "."
+                      }`
+                    : dummyPaymentEnabled
+                    ? "Dummy Test Checkout active. Add RAZORPAY_KEY_ID & RAZORPAY_KEY_SECRET to enable Razorpay Checkout."
+                    : "Configure Razorpay keys on server to process payments."}
                 </p>
               </div>
               <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-slate-200">

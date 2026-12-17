@@ -9,6 +9,7 @@ import {
 } from "@/lib/auth/session";
 import { appendAuditLog } from "@/lib/auth/audit";
 import { normalizePlanCode } from "@/lib/permissions/entitlements";
+import { reconcileUnpaidPlanInDraft } from "@/lib/payments/service";
 import { addDaysIso, todayIsoDate } from "@/lib/utils/format";
 import { verifyOtpSchema } from "@/validators/schemas";
 import type { User } from "@/types/domain";
@@ -163,6 +164,7 @@ export async function POST(req: Request) {
         user.lockedUntil = undefined;
         user.lastLoginAt = nowIso;
         user.updatedAt = nowIso;
+        reconcileUnpaidPlanInDraft(db, user.id);
 
         appendAuditLog(db, {
           actorId: user.id,

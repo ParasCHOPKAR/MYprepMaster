@@ -16,7 +16,7 @@ export async function GET() {
   const auth = await requireAuth();
   if (auth.error) return auth.error;
 
-  const db = await readDbAsync();
+  const db = await readDbAsync(true);
   const onboardingCompleted = isUserOnboardingCompleted(db, auth.user);
   const activeGoal = db.userGoals.find((g) => g.userId === auth.user.id && g.isActive) ?? null;
   const unreadNotifications = db.notifications.filter(

@@ -8,6 +8,7 @@ import {
   sanitizeUser,
 } from "@/lib/auth/session";
 import { appendAuditLog } from "@/lib/auth/audit";
+import { reconcileUnpaidPlanInDraft } from "@/lib/payments/service";
 import { loginSchema } from "@/validators/schemas";
 
 const MAX_FAILED_ATTEMPTS = 5;
@@ -130,6 +131,7 @@ export async function POST(req: Request) {
       target.lockedUntil = undefined;
       target.lastLoginAt = nowIso;
       target.updatedAt = nowIso;
+      reconcileUnpaidPlanInDraft(draft, target.id);
 
       appendAuditLog(draft, {
         actorId: target.id,

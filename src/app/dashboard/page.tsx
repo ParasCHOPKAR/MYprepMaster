@@ -466,11 +466,7 @@ export default function DashboardPage() {
 
         {/* D. Unified Today's Study & Guidance Grid */}
         <div className="grid lg:grid-cols-3 gap-6">
-          <div
-            className={`${
-              canAiCoach || canRecovery || canProAnalytics ? "lg:col-span-2" : "lg:col-span-3"
-            } bg-white rounded-2xl border border-[#eadcdf] p-5 shadow-xs space-y-4`}
-          >
+          <div className="lg:col-span-2 bg-white rounded-2xl border border-[#eadcdf] p-5 shadow-xs space-y-4">
             {/* Recommended Next Action */}
             {commandCentre && (
               <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">

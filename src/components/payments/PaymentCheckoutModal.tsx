@@ -390,29 +390,51 @@ export function PaymentCheckoutModal({
                 </div>
               </div>
 
-              {/* Gateway Switcher */}
-              {razorpayConfigured && dummyPaymentEnabled && (
+              {/* Gateway Switcher — Always show both Razorpay & Dummy options clearly */}
+              <div className="space-y-2">
                 <div className="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-xl text-xs">
                   <button
                     type="button"
-                    onClick={() => setGatewayMode("RAZORPAY")}
-                    className={`py-2 rounded-lg font-semibold ${
+                    onClick={() => {
+                      setError("");
+                      setGatewayMode("RAZORPAY");
+                    }}
+                    className={`py-2 px-2 rounded-lg font-semibold ${
                       gatewayMode === "RAZORPAY" ? "bg-white shadow-xs text-slate-900" : "text-slate-600"
                     }`}
                   >
-                    {razorpayMode === "live" ? "Razorpay Live Pay" : "Razorpay Test Gateway"}
+                    {razorpayMode === "live"
+                      ? "Razorpay Live Pay"
+                      : razorpayConfigured
+                      ? "Razorpay Test Gateway"
+                      : "Razorpay (Needs Server Keys)"}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setGatewayMode("DUMMY")}
-                    className={`py-2 rounded-lg font-semibold ${
-                      gatewayMode === "DUMMY" ? "bg-white shadow-xs text-slate-900" : "text-slate-600"
-                    }`}
-                  >
-                    Dummy Test Payment
-                  </button>
+                  {dummyPaymentEnabled && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError("");
+                        setGatewayMode("DUMMY");
+                      }}
+                      className={`py-2 px-2 rounded-lg font-semibold ${
+                        gatewayMode === "DUMMY" ? "bg-white shadow-xs text-slate-900" : "text-slate-600"
+                      }`}
+                    >
+                      Dummy Test Payment
+                    </button>
+                  )}
                 </div>
-              )}
+                {!razorpayConfigured && gatewayMode === "RAZORPAY" && (
+                  <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-950">
+                    <strong>Razorpay keys not active on this server:</strong> Add{" "}
+                    <code className="font-mono">RAZORPAY_KEY_ID</code>,{" "}
+                    <code className="font-mono">RAZORPAY_KEY_SECRET</code> &amp;{" "}
+                    <code className="font-mono">RAZORPAY_WEBHOOK_SECRET</code> in Vercel /{" "}
+                    <code className="font-mono">.env.local</code>, or use{" "}
+                    <strong>Dummy Test Payment</strong> on the right tab.
+                  </div>
+                )}
+              </div>
 
               {error && (
                 <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium flex items-start gap-2">
@@ -598,32 +620,45 @@ export function PaymentCheckoutModal({
                 </div>
               ) : (
                 <div className="space-y-4">
-                  <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 text-[11px] text-sky-950 space-y-1">
-                    <div className="font-bold">
-                      {razorpayMode === "live"
-                        ? "Razorpay Live Checkout Active"
-                        : "Razorpay Test Mode Gateway Active (No real money deducted)"}
-                    </div>
-                    {razorpayMode !== "live" && (
-                      <div className="text-sky-800 leading-relaxed">
-                        Use test UPI <strong className="font-mono">success@razorpay</strong> (or{" "}
-                        <strong className="font-mono">failure@razorpay</strong> to test fail) or Visa Test
-                        Card <strong className="font-mono">4111 1111 1111 1111</strong> inside Razorpay&apos;s modal.
+                  {razorpayConfigured ? (
+                    <>
+                      <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 text-[11px] text-sky-950 space-y-1">
+                        <div className="font-bold">
+                          {razorpayMode === "live"
+                            ? "Razorpay Live Checkout Active"
+                            : "Razorpay Test Mode Gateway Active (No real money deducted)"}
+                        </div>
+                        {razorpayMode !== "live" && (
+                          <div className="text-sky-800 leading-relaxed">
+                            Use test UPI <strong className="font-mono">success@razorpay</strong> (or{" "}
+                            <strong className="font-mono">failure@razorpay</strong> to test fail) or Visa Test
+                            Card <strong className="font-mono">4111 1111 1111 1111</strong> inside Razorpay&apos;s modal.
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </div>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    Click below to open the official Razorpay Checkout popup for{" "}
-                    <strong>₹{amountInr}</strong> via UPI, Card, NetBanking, or Wallet.
-                  </p>
+                      <p className="text-xs text-slate-600 leading-relaxed">
+                        Click below to open the official Razorpay Checkout popup for{" "}
+                        <strong>₹{amountInr}</strong> via UPI, Card, NetBanking, or Wallet.
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      Razorpay checkout is currently awaiting API keys on this server. Configure{" "}
+                      <code className="font-mono">RAZORPAY_KEY_ID</code> &amp;{" "}
+                      <code className="font-mono">RAZORPAY_KEY_SECRET</code> or switch to{" "}
+                      <strong>Dummy Test Payment</strong> above.
+                    </p>
+                  )}
                   <button
                     type="button"
-                    disabled={busy}
+                    disabled={busy || !razorpayConfigured}
                     onClick={runRazorpayCheckout}
-                    className="w-full py-3 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] disabled:opacity-60 text-white text-sm font-extrabold"
+                    className="w-full py-3 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] disabled:opacity-50 text-white text-sm font-extrabold"
                   >
                     {busy
                       ? "Opening Razorpay..."
+                      : !razorpayConfigured
+                      ? "Razorpay Not Configured on Server"
                       : razorpayMode === "live"
                       ? `Pay ₹${amountInr} via Razorpay`
                       : `Pay ₹${amountInr} via Razorpay Test`}

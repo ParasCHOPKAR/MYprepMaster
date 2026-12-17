@@ -35,7 +35,7 @@ export async function PATCH(req: Request) {
     if (role && ["student", "content_editor", "ai_reviewer", "super_admin"].includes(role)) {
       u.role = role;
     }
-    if (planCode && ["FREE", "STARTER", "PREMIUM", "AI_PREMIUM"].includes(planCode)) {
+    if (planCode && ["FREE", "STARTER", "AI_COACH", "PRO", "PREMIUM", "AI_PREMIUM"].includes(planCode)) {
       u.planCode = planCode;
     }
     u.updatedAt = new Date().toISOString();
