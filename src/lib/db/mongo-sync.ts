@@ -1,10 +1,95 @@
 import { connectMongo } from "@/lib/db/mongoose";
-import { PlatformSettingsStateModel, PlatformStoreRecordModel } from "@/models";
-import type { DatabaseSchema } from "@/types/domain";
+import { PlatformSettingsStateModel, PlatformStoreRecordModel, UserModel } from "@/models";
+import type { DatabaseSchema, User } from "@/types/domain";
 import {
   backfillNormalizedCollectionsIfNeeded,
   syncNormalizedCollectionsDiff,
 } from "./mongo-collections-sync";
+
+export interface NormalizedUserSnapshot {
+  userId?: string;
+  fullName?: string;
+  email?: string;
+  role?: User["role"];
+  emailVerified?: boolean;
+  onboardingCompleted?: boolean;
+  status?: User["status"];
+  preferredLanguage?: User["preferredLanguage"];
+  planCode?: User["planCode"];
+  updatedAt?: Date | string;
+}
+
+/**
+ * Reconciles direct edits made inside MongoDB's normalized `users` collection (e.g. elevating
+ * `role: "super_admin"` in MongoDB Atlas Data Explorer) back into `baseDb.users`.
+ */
+export function mergeNormalizedUsersIntoDb(
+  baseDb: DatabaseSchema,
+  mongoUsers: NormalizedUserSnapshot[]
+): User[] {
+  const modified: User[] = [];
+  for (const doc of mongoUsers) {
+    const emailLower = doc.email?.toLowerCase().trim();
+    const existing = baseDb.users.find(
+      (u) =>
+        (doc.userId && u.id === doc.userId) ||
+        (emailLower && u.email.toLowerCase() === emailLower)
+    );
+    if (!existing) continue;
+
+    const docUpdatedMs = doc.updatedAt ? new Date(doc.updatedAt).getTime() : 0;
+    const psUpdatedMs = existing.updatedAt ? new Date(existing.updatedAt).getTime() : 0;
+    const isNewerDoc =
+      !Number.isNaN(docUpdatedMs) && docUpdatedMs > psUpdatedMs + 1500;
+    const hasRoleDiff = Boolean(doc.role && doc.role !== existing.role);
+    const hasStatusDiff = Boolean(doc.status && doc.status !== existing.status);
+
+    if (!isNewerDoc && !hasRoleDiff && !hasStatusDiff) continue;
+
+    let changed = false;
+    if (doc.role && doc.role !== existing.role) {
+      existing.role = doc.role;
+      changed = true;
+    }
+    if (doc.status && doc.status !== existing.status) {
+      existing.status = doc.status;
+      changed = true;
+    }
+    if (isNewerDoc) {
+      if (doc.planCode && doc.planCode !== existing.planCode) {
+        existing.planCode = doc.planCode;
+        changed = true;
+      }
+      if (typeof doc.emailVerified === "boolean" && doc.emailVerified !== existing.emailVerified) {
+        existing.emailVerified = doc.emailVerified;
+        changed = true;
+      }
+      if (
+        typeof doc.onboardingCompleted === "boolean" &&
+        doc.onboardingCompleted !== existing.onboardingCompleted
+      ) {
+        existing.onboardingCompleted = doc.onboardingCompleted;
+        changed = true;
+      }
+      if (doc.fullName && doc.fullName !== existing.fullName) {
+        existing.fullName = doc.fullName;
+        changed = true;
+      }
+      if (doc.preferredLanguage && doc.preferredLanguage !== existing.preferredLanguage) {
+        existing.preferredLanguage = doc.preferredLanguage;
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      existing.updatedAt = new Date(
+        Math.max(Number.isNaN(docUpdatedMs) ? 0 : docUpdatedMs, psUpdatedMs)
+      ).toISOString();
+      modified.push(existing);
+    }
+  }
+  return modified;
+}
 
 export const SYNCED_COLLECTION_KEYS = [
   "users",
@@ -101,13 +186,27 @@ export async function hydrateDbFromMongo(baseDb: DatabaseSchema): Promise<Databa
   const conn = await connectMongo();
   if (!conn) return baseDb;
 
-  const [records, settingsDoc] = await Promise.all([
+  const [records, settingsDoc, mongoUsers] = await Promise.all([
     PlatformStoreRecordModel.find({}).sort({ createdAt: 1 }).lean<
       Array<{ collectionKey: string; recordId: string; payloadJson: string }>
     >(),
     PlatformSettingsStateModel.findOne({ singletonKey: "primary" }).lean<{
       payloadJson?: string;
     } | null>(),
+    UserModel.find({})
+      .select({
+        userId: 1,
+        fullName: 1,
+        email: 1,
+        role: 1,
+        emailVerified: 1,
+        onboardingCompleted: 1,
+        status: 1,
+        preferredLanguage: 1,
+        planCode: 1,
+        updatedAt: 1,
+      })
+      .lean<NormalizedUserSnapshot[]>(),
   ]);
 
   if (settingsDoc?.payloadJson) {
@@ -119,6 +218,9 @@ export async function hydrateDbFromMongo(baseDb: DatabaseSchema): Promise<Databa
   }
 
   if (!records || records.length === 0) {
+    if (mongoUsers && mongoUsers.length > 0) {
+      mergeNormalizedUsersIntoDb(baseDb, mongoUsers);
+    }
     return baseDb;
   }
 
@@ -174,6 +276,28 @@ export async function hydrateDbFromMongo(baseDb: DatabaseSchema): Promise<Databa
     baseDb.otpVerifications.sort((a, b) =>
       String(a.lastSentAt || "").localeCompare(String(b.lastSentAt || ""))
     );
+  }
+
+  if (mongoUsers && mongoUsers.length > 0) {
+    const modifiedUsers = mergeNormalizedUsersIntoDb(baseDb, mongoUsers);
+    if (modifiedUsers.length > 0) {
+      await PlatformStoreRecordModel.bulkWrite(
+        modifiedUsers.map((u) => ({
+          updateOne: {
+            filter: { collectionKey: "users", recordId: u.id },
+            update: {
+              $set: {
+                collectionKey: "users",
+                recordId: u.id,
+                payloadJson: JSON.stringify(u),
+              },
+            },
+            upsert: true,
+          },
+        })),
+        { ordered: false }
+      );
+    }
   }
 
   await backfillNormalizedCollectionsIfNeeded(baseDb, hydratedKeysByCollection);

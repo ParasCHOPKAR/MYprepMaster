@@ -190,6 +190,17 @@ export function PublicHeaderAccount({
                   {isStaff ? "Admin Console" : "Student Dashboard"}
                 </Link>
 
+                {isStaff && (
+                  <Link
+                    href="/dashboard"
+                    onClick={() => setMenuOpen(false)}
+                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-[#2b171c] hover:bg-[#fdf2f4] hover:text-[#7a0d27]"
+                  >
+                    <LayoutDashboard className="w-4 h-4 text-[#7a0d27]" />
+                    Student View (/dashboard)
+                  </Link>
+                )}
+
                 <Link
                   href="/settings"
                   onClick={() => setMenuOpen(false)}

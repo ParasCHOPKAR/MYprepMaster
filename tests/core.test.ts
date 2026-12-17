@@ -55,7 +55,11 @@ import {
   isRouteAllowedForPlan,
 } from "../src/lib/permissions/entitlements";
 import { readDb, resolveWritableDataDir } from "../src/lib/db/store";
-import { takeDbSnapshot, SYNCED_COLLECTION_KEYS } from "../src/lib/db/mongo-sync";
+import {
+  mergeNormalizedUsersIntoDb,
+  takeDbSnapshot,
+  SYNCED_COLLECTION_KEYS,
+} from "../src/lib/db/mongo-sync";
 import {
   getEmailProviderSummary,
   isEmailProviderConfigured,
@@ -2058,4 +2062,40 @@ test("41. Admin overview metrics, user mutations, self-lock guard & admin grant 
   applyAdminUserMutationInDraft(db, admin, { userId: realUser.id, planCode: "AI_COACH" });
   reconcileUnpaidPlanInDraft(db, realUser.id);
   assert.equal(db.users.find((u) => u.id === realUser.id)?.planCode, "AI_COACH");
+});
+
+test("42. Manual edits in MongoDB users collection reconcile into platform store without reverting", () => {
+  const db = createSeedData();
+  const target = db.users.find((u) => u.email === "free@mpscmaster.in")!;
+  const origUpdated = target.updatedAt;
+
+  // Simulate manual Data Explorer edit elevating role -> super_admin even without bumping updatedAt
+  const modified = mergeNormalizedUsersIntoDb(db, [
+    {
+      userId: target.id,
+      email: target.email,
+      role: "super_admin",
+      status: "active",
+      planCode: "FREE",
+      updatedAt: origUpdated,
+    },
+  ]);
+
+  assert.equal(modified.length, 1);
+  assert.equal(target.role, "super_admin");
+
+  // Simulate newer timestamp edit on status/planCode in MongoDB users collection
+  const newerIso = new Date(new Date(origUpdated).getTime() + 10_000).toISOString();
+  const modified2 = mergeNormalizedUsersIntoDb(db, [
+    {
+      userId: target.id,
+      email: target.email,
+      role: "super_admin",
+      status: "active",
+      planCode: "PRO",
+      updatedAt: newerIso,
+    },
+  ]);
+  assert.equal(modified2.length, 1);
+  assert.equal(target.planCode, "PRO");
 });
