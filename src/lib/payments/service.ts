@@ -109,13 +109,19 @@ export function activateVerifiedOrderInDraft(
 
   const nowIso = new Date().toISOString();
   const method = params.paymentMethod || "UPI";
-  const gateway = payment.gateway === "RAZORPAY" ? "RAZORPAY" : "DUMMY";
+  const gateway =
+    payment.gateway === "RAZORPAY"
+      ? "RAZORPAY"
+      : payment.gateway === "ADMIN_GRANT"
+      ? "ADMIN_GRANT"
+      : "DUMMY";
 
   payment.paymentId = params.paymentId;
   payment.signatureVerified = true;
   payment.paymentMethod = method;
   payment.paymentDetailsLabel =
-    params.paymentDetailsLabel || `${gateway === "DUMMY" ? "Test " : ""}${method}`;
+    params.paymentDetailsLabel ||
+    `${gateway === "DUMMY" ? "Test " : gateway === "ADMIN_GRANT" ? "Admin " : ""}${method}`;
   payment.failureReason = undefined;
   payment.paidAt = nowIso;
   payment.status = "PAID";

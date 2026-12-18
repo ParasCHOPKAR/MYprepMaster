@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { appendAuditLog } from "@/lib/auth/audit";
 import { generateId } from "@/lib/auth/crypto";
-import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
+import { isProductionRealDbMode, mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { requireRole } from "@/lib/auth/session";
 import { normalizePlanCode } from "@/lib/permissions/entitlements";
 import {
@@ -23,9 +23,16 @@ export async function GET() {
   if (auth.error) return auth.error;
 
   const db = await readDbAsync(true);
-  const userById = new Map(db.users.map((u) => [u.id, u]));
+  const realDbOnly = isProductionRealDbMode();
+  const activeUsers = db.users.filter(
+    (u) =>
+      u.status !== "deleted" &&
+      (!realDbOnly || !u.email.toLowerCase().endsWith("@mpscmaster.in"))
+  );
+  const userById = new Map(activeUsers.map((u) => [u.id, u]));
 
   const payments = [...db.payments]
+    .filter((p) => !realDbOnly || (!p.id.startsWith("pay_demo_") && userById.has(p.userId)))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .map((p) => {
       const owner = userById.get(p.userId);
@@ -37,6 +44,7 @@ export async function GET() {
     });
 
   const subscriptions = [...db.subscriptions]
+    .filter((s) => !realDbOnly || (!s.id.startsWith("sub_demo_") && userById.has(s.userId)))
     .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
     .map((s) => {
       const owner = userById.get(s.userId);
@@ -51,19 +59,20 @@ export async function GET() {
   const razorpayRevenueInr = paid
     .filter((p) => p.gateway === "RAZORPAY")
     .reduce((acc, p) => acc + p.amountInr, 0);
+  const adminGrantRevenueInr = paid
+    .filter((p) => p.gateway === "ADMIN_GRANT")
+    .reduce((acc, p) => acc + p.amountInr, 0);
   const dummyRevenueInr = paid
-    .filter((p) => p.gateway !== "RAZORPAY")
+    .filter((p) => p.gateway !== "RAZORPAY" && p.gateway !== "ADMIN_GRANT")
     .reduce((acc, p) => acc + p.amountInr, 0);
 
-  const students = db.users
-    .filter((u) => u.status !== "deleted")
-    .map((u) => ({
-      id: u.id,
-      fullName: u.fullName,
-      email: u.email,
-      role: u.role,
-      planCode: u.planCode,
-    }));
+  const students = activeUsers.map((u) => ({
+    id: u.id,
+    fullName: u.fullName,
+    email: u.email,
+    role: u.role,
+    planCode: u.planCode,
+  }));
 
   return NextResponse.json({
     subscriptionPlans: db.subscriptionPlans,
@@ -71,8 +80,9 @@ export async function GET() {
     subscriptions,
     students,
     summary: {
-      totalRevenueInr: razorpayRevenueInr + dummyRevenueInr,
+      totalRevenueInr: razorpayRevenueInr + adminGrantRevenueInr + dummyRevenueInr,
       razorpayRevenueInr,
+      adminGrantRevenueInr,
       dummyRevenueInr,
       paidCount: paid.length,
       createdCount: payments.filter((p) => p.status === "CREATED").length,
@@ -129,7 +139,7 @@ export async function POST(req: Request) {
       orderId,
       paymentId,
       invoiceNumber,
-      gateway: "DUMMY",
+      gateway: "ADMIN_GRANT",
       paymentMethod: amountInr === 0 ? "FREE" : method,
       paymentDetailsLabel: note,
       signatureVerified: true,

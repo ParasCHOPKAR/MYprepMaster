@@ -1,6 +1,21 @@
 import { connectMongo } from "@/lib/db/mongoose";
-import { PlatformSettingsStateModel, PlatformStoreRecordModel, UserModel } from "@/models";
-import type { DatabaseSchema, User } from "@/types/domain";
+import {
+  PaymentModel,
+  PlatformSettingsStateModel,
+  PlatformStoreRecordModel,
+  SubscriptionModel,
+  SupportTicketModel,
+  UserModel,
+  UserSessionModel,
+} from "@/models";
+import type {
+  DatabaseSchema,
+  PaymentRecord,
+  SessionRecord,
+  Subscription,
+  SupportTicket,
+  User,
+} from "@/types/domain";
 import {
   backfillNormalizedCollectionsIfNeeded,
   syncNormalizedCollectionsDiff,
@@ -10,18 +25,25 @@ export interface NormalizedUserSnapshot {
   userId?: string;
   fullName?: string;
   email?: string;
+  passwordHash?: string;
   role?: User["role"];
   emailVerified?: boolean;
   onboardingCompleted?: boolean;
   status?: User["status"];
   preferredLanguage?: User["preferredLanguage"];
+  timezone?: string;
+  mfaEnabled?: boolean;
   planCode?: User["planCode"];
+  lastLoginAt?: Date | string;
+  failedLoginAttempts?: number;
+  lockedUntil?: Date | string;
+  createdAt?: Date | string;
   updatedAt?: Date | string;
 }
 
 /**
- * Reconciles direct edits made inside MongoDB's normalized `users` collection (e.g. elevating
- * `role: "super_admin"` in MongoDB Atlas Data Explorer) back into `baseDb.users`.
+ * Reconciles direct edits or additions inside MongoDB's normalized `users` collection
+ * (e.g. elevating `role: "super_admin"` or creating users in Atlas) into `baseDb.users`.
  */
 export function mergeNormalizedUsersIntoDb(
   baseDb: DatabaseSchema,
@@ -35,7 +57,32 @@ export function mergeNormalizedUsersIntoDb(
         (doc.userId && u.id === doc.userId) ||
         (emailLower && u.email.toLowerCase() === emailLower)
     );
-    if (!existing) continue;
+    if (!existing) {
+      if (!emailLower || !doc.passwordHash) continue;
+      const nowIso = new Date().toISOString();
+      const inserted: User = {
+        id: doc.userId || `usr_${Buffer.from(emailLower).toString("hex").slice(0, 12)}`,
+        fullName: doc.fullName || emailLower.split("@")[0],
+        email: emailLower,
+        passwordHash: doc.passwordHash,
+        role: doc.role || "student",
+        emailVerified: doc.emailVerified ?? true,
+        onboardingCompleted: doc.onboardingCompleted ?? false,
+        status: doc.status || "active",
+        preferredLanguage: doc.preferredLanguage || "BOTH",
+        timezone: doc.timezone || "Asia/Kolkata",
+        mfaEnabled: Boolean(doc.mfaEnabled),
+        planCode: doc.planCode || "FREE",
+        lastLoginAt: doc.lastLoginAt ? new Date(doc.lastLoginAt).toISOString() : undefined,
+        failedLoginAttempts: doc.failedLoginAttempts ?? 0,
+        lockedUntil: doc.lockedUntil ? new Date(doc.lockedUntil).toISOString() : undefined,
+        createdAt: doc.createdAt ? new Date(doc.createdAt).toISOString() : nowIso,
+        updatedAt: doc.updatedAt ? new Date(doc.updatedAt).toISOString() : nowIso,
+      };
+      baseDb.users.push(inserted);
+      modified.push(inserted);
+      continue;
+    }
 
     const docUpdatedMs = doc.updatedAt ? new Date(doc.updatedAt).getTime() : 0;
     const psUpdatedMs = existing.updatedAt ? new Date(existing.updatedAt).getTime() : 0;
@@ -89,6 +136,197 @@ export function mergeNormalizedUsersIntoDb(
     }
   }
   return modified;
+}
+
+export interface NormalizedOperationalCollections {
+  payments?: Array<{
+    recordId: string;
+    userId: string;
+    planCode: PaymentRecord["planCode"];
+    billingCycle?: PaymentRecord["billingCycle"];
+    amountInr: number;
+    orderId: string;
+    paymentId?: string;
+    invoiceNumber?: string;
+    gateway?: PaymentRecord["gateway"];
+    paymentMethod?: PaymentRecord["paymentMethod"];
+    paymentDetailsLabel?: string;
+    failureReason?: string;
+    paidAt?: string;
+    signatureVerified?: boolean;
+    processedWebhookEvents?: string[];
+    status: PaymentRecord["status"];
+    createdAt?: Date | string;
+    updatedAt?: Date | string;
+  }>;
+  subscriptions?: Array<{
+    subscriptionId?: string;
+    userId: string;
+    planCode: Subscription["planCode"];
+    billingCycle?: Subscription["billingCycle"];
+    status: Subscription["status"];
+    startedAt?: string;
+    expiresAt?: string;
+    autoRenew?: boolean;
+  }>;
+  sessions?: Array<{
+    sessionId?: string;
+    userId: string;
+    tokenHash: string;
+    userAgent?: string;
+    ipAddress?: string;
+    lastActiveAt?: Date | string;
+    expiresAt: Date | string;
+    revokedAt?: Date | string;
+    createdAt?: Date | string;
+  }>;
+  supportTickets?: Array<{
+    ticketId?: string;
+    userId: string;
+    userEmail?: string;
+    category?: SupportTicket["category"];
+    subject?: string;
+    description?: string;
+    relatedEntityType?: string;
+    relatedEntityId?: string;
+    status?: SupportTicket["status"];
+    priority?: SupportTicket["priority"];
+    createdAt?: Date | string;
+    updatedAt?: Date | string;
+  }>;
+}
+
+/**
+ * Reconciles direct edits in MongoDB normalized billing, session, and support collections
+ * back into `baseDb` so Admin Dashboard and Atlas Data Explorer stay synchronized.
+ */
+export function mergeNormalizedOperationalIntoDb(
+  baseDb: DatabaseSchema,
+  norm: NormalizedOperationalCollections
+): number {
+  let updates = 0;
+
+  if (Array.isArray(norm.payments)) {
+    for (const np of norm.payments) {
+      const existing = baseDb.payments.find(
+        (p) => p.id === np.recordId || p.orderId === np.orderId
+      );
+      if (!existing) {
+        baseDb.payments.unshift({
+          id: np.recordId,
+          userId: np.userId,
+          planCode: np.planCode,
+          billingCycle: np.billingCycle === "ANNUAL" ? "ANNUAL" : "MONTHLY",
+          amountInr: np.amountInr,
+          orderId: np.orderId,
+          paymentId: np.paymentId,
+          invoiceNumber: np.invoiceNumber,
+          gateway: np.gateway || "RAZORPAY",
+          paymentMethod: np.paymentMethod,
+          paymentDetailsLabel: np.paymentDetailsLabel,
+          failureReason: np.failureReason,
+          paidAt: np.paidAt,
+          signatureVerified: Boolean(np.signatureVerified),
+          processedWebhookEvents: np.processedWebhookEvents ?? [],
+          status: np.status,
+          createdAt: np.createdAt ? new Date(np.createdAt).toISOString() : new Date().toISOString(),
+        });
+        updates += 1;
+      } else {
+        const docMs = np.updatedAt ? new Date(np.updatedAt).getTime() : 0;
+        const psMs = existing.createdAt ? new Date(existing.createdAt).getTime() : 0;
+        if (docMs >= psMs && (existing.status !== np.status || (np.paymentId && existing.paymentId !== np.paymentId))) {
+          existing.status = np.status;
+          if (np.paymentId) existing.paymentId = np.paymentId;
+          if (np.paidAt) existing.paidAt = np.paidAt;
+          if (np.failureReason) existing.failureReason = np.failureReason;
+          existing.signatureVerified = Boolean(np.signatureVerified);
+          updates += 1;
+        }
+      }
+    }
+  }
+
+  if (Array.isArray(norm.subscriptions)) {
+    for (const ns of norm.subscriptions) {
+      if (!ns.subscriptionId) continue;
+      const existing = baseDb.subscriptions.find((s) => s.id === ns.subscriptionId);
+      if (!existing) {
+        baseDb.subscriptions.push({
+          id: ns.subscriptionId,
+          userId: ns.userId,
+          planCode: ns.planCode,
+          billingCycle: ns.billingCycle === "ANNUAL" ? "ANNUAL" : "MONTHLY",
+          status: ns.status,
+          startedAt: ns.startedAt || new Date().toISOString().slice(0, 10),
+          expiresAt: ns.expiresAt || new Date().toISOString().slice(0, 10),
+          autoRenew: Boolean(ns.autoRenew),
+        });
+        updates += 1;
+      } else if (existing.status !== ns.status || existing.planCode !== ns.planCode) {
+        existing.status = ns.status;
+        existing.planCode = ns.planCode;
+        if (ns.expiresAt) existing.expiresAt = ns.expiresAt;
+        if (typeof ns.autoRenew === "boolean") existing.autoRenew = ns.autoRenew;
+        updates += 1;
+      }
+    }
+  }
+
+  if (Array.isArray(norm.sessions)) {
+    for (const nses of norm.sessions) {
+      if (!nses.sessionId) continue;
+      const existing = baseDb.sessions.find((s) => s.id === nses.sessionId);
+      if (!existing) {
+        baseDb.sessions.push({
+          id: nses.sessionId,
+          userId: nses.userId,
+          tokenHash: nses.tokenHash,
+          userAgent: nses.userAgent,
+          ipAddress: nses.ipAddress,
+          lastActiveAt: nses.lastActiveAt ? new Date(nses.lastActiveAt).toISOString() : undefined,
+          expiresAt: new Date(nses.expiresAt).toISOString(),
+          revokedAt: nses.revokedAt ? new Date(nses.revokedAt).toISOString() : undefined,
+          createdAt: nses.createdAt ? new Date(nses.createdAt).toISOString() : new Date().toISOString(),
+        } as SessionRecord);
+        updates += 1;
+      } else if (nses.revokedAt && !existing.revokedAt) {
+        existing.revokedAt = new Date(nses.revokedAt).toISOString();
+        updates += 1;
+      }
+    }
+  }
+
+  if (Array.isArray(norm.supportTickets)) {
+    for (const nt of norm.supportTickets) {
+      if (!nt.ticketId) continue;
+      const existing = baseDb.supportTickets.find((t) => t.id === nt.ticketId);
+      if (!existing && nt.subject) {
+        baseDb.supportTickets.push({
+          id: nt.ticketId,
+          userId: nt.userId,
+          userEmail: nt.userEmail || "",
+          category: nt.category || "TECHNICAL",
+          subject: nt.subject,
+          description: nt.description || "",
+          relatedEntityType: nt.relatedEntityType,
+          relatedEntityId: nt.relatedEntityId,
+          status: nt.status || "OPEN",
+          priority: nt.priority || "MEDIUM",
+          responses: [],
+          createdAt: nt.createdAt ? new Date(nt.createdAt).toISOString() : new Date().toISOString(),
+          updatedAt: nt.updatedAt ? new Date(nt.updatedAt).toISOString() : new Date().toISOString(),
+        });
+        updates += 1;
+      } else if (existing && nt.status && existing.status !== nt.status) {
+        existing.status = nt.status;
+        if (nt.priority) existing.priority = nt.priority;
+        updates += 1;
+      }
+    }
+  }
+
+  return updates;
 }
 
 export const SYNCED_COLLECTION_KEYS = [
@@ -186,28 +424,40 @@ export async function hydrateDbFromMongo(baseDb: DatabaseSchema): Promise<Databa
   const conn = await connectMongo();
   if (!conn) return baseDb;
 
-  const [records, settingsDoc, mongoUsers] = await Promise.all([
-    PlatformStoreRecordModel.find({}).sort({ createdAt: 1 }).lean<
-      Array<{ collectionKey: string; recordId: string; payloadJson: string }>
-    >(),
-    PlatformSettingsStateModel.findOne({ singletonKey: "primary" }).lean<{
-      payloadJson?: string;
-    } | null>(),
-    UserModel.find({})
-      .select({
-        userId: 1,
-        fullName: 1,
-        email: 1,
-        role: 1,
-        emailVerified: 1,
-        onboardingCompleted: 1,
-        status: 1,
-        preferredLanguage: 1,
-        planCode: 1,
-        updatedAt: 1,
-      })
-      .lean<NormalizedUserSnapshot[]>(),
-  ]);
+  const [records, settingsDoc, mongoUsers, mongoPayments, mongoSubscriptions, mongoSessions, mongoTickets] =
+    await Promise.all([
+      PlatformStoreRecordModel.find({}).sort({ createdAt: 1 }).lean<
+        Array<{ collectionKey: string; recordId: string; payloadJson: string }>
+      >(),
+      PlatformSettingsStateModel.findOne({ singletonKey: "primary" }).lean<{
+        payloadJson?: string;
+      } | null>(),
+      UserModel.find({})
+        .select({
+          userId: 1,
+          fullName: 1,
+          email: 1,
+          passwordHash: 1,
+          role: 1,
+          emailVerified: 1,
+          onboardingCompleted: 1,
+          status: 1,
+          preferredLanguage: 1,
+          timezone: 1,
+          mfaEnabled: 1,
+          planCode: 1,
+          lastLoginAt: 1,
+          failedLoginAttempts: 1,
+          lockedUntil: 1,
+          createdAt: 1,
+          updatedAt: 1,
+        })
+        .lean<NormalizedUserSnapshot[]>(),
+      PaymentModel.find({}).lean<NormalizedOperationalCollections["payments"]>(),
+      SubscriptionModel.find({}).lean<NormalizedOperationalCollections["subscriptions"]>(),
+      UserSessionModel.find({}).lean<NormalizedOperationalCollections["sessions"]>(),
+      SupportTicketModel.find({}).lean<NormalizedOperationalCollections["supportTickets"]>(),
+    ]);
 
   if (settingsDoc?.payloadJson) {
     try {
@@ -215,12 +465,30 @@ export async function hydrateDbFromMongo(baseDb: DatabaseSchema): Promise<Databa
     } catch {
       // Preserve defaults if malformed
     }
+  } else if (baseDb.platformSettings) {
+    await PlatformSettingsStateModel.findOneAndUpdate(
+      { singletonKey: "primary" },
+      {
+        $set: {
+          singletonKey: "primary",
+          schemaVersion: 6,
+          payloadJson: JSON.stringify(baseDb.platformSettings),
+        },
+      },
+      { upsert: true }
+    ).catch(() => {});
   }
 
   if (!records || records.length === 0) {
     if (mongoUsers && mongoUsers.length > 0) {
       mergeNormalizedUsersIntoDb(baseDb, mongoUsers);
     }
+    mergeNormalizedOperationalIntoDb(baseDb, {
+      payments: mongoPayments,
+      subscriptions: mongoSubscriptions,
+      sessions: mongoSessions,
+      supportTickets: mongoTickets,
+    });
     return baseDb;
   }
 
@@ -299,6 +567,13 @@ export async function hydrateDbFromMongo(baseDb: DatabaseSchema): Promise<Databa
       );
     }
   }
+
+  mergeNormalizedOperationalIntoDb(baseDb, {
+    payments: mongoPayments,
+    subscriptions: mongoSubscriptions,
+    sessions: mongoSessions,
+    supportTickets: mongoTickets,
+  });
 
   await backfillNormalizedCollectionsIfNeeded(baseDb, hydratedKeysByCollection);
 

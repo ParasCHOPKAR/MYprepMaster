@@ -709,7 +709,7 @@ const PaymentSchema = new Schema(
     orderId: { type: String, required: true, index: true },
     paymentId: String,
     invoiceNumber: String,
-    gateway: { type: String, enum: ["RAZORPAY", "DUMMY"], default: "DUMMY" },
+    gateway: { type: String, enum: ["RAZORPAY", "ADMIN_GRANT", "DUMMY"], default: "RAZORPAY" },
     paymentMethod: String,
     paymentDetailsLabel: String,
     failureReason: String,

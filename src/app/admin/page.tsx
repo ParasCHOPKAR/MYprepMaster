@@ -86,6 +86,8 @@ interface LiveSessionRow {
 interface OverviewPayload {
   scope: "live" | "all";
   demoUsersCount: number;
+  syncedAt?: string;
+  demoModeEnabled?: boolean;
   metrics: {
     totalUsers: number;
     totalStudents: number;
@@ -115,11 +117,13 @@ interface OverviewPayload {
     createdPaymentsCount: number;
     refundedPaymentsCount: number;
     razorpayRevenueInr: number;
+    adminGrantRevenueInr: number;
     dummyRevenueInr: number;
     totalRevenueInr: number;
     totalStudyHoursLogged: number;
     testAttemptsCount: number;
     avgTestAccuracy: number;
+    activeStudyPlansCount: number;
   };
   planBreakdown: Record<"FREE" | "STARTER" | "AI_COACH" | "PRO", number>;
   examBreakdown: Record<"GROUP_B" | "GROUP_C" | "BOTH" | "NO_GOAL", number>;
@@ -164,9 +168,9 @@ interface OverviewPayload {
 type SeriesMetric = "registrations" | "revenueInr" | "studyHours" | "testAttempts";
 
 export default function AdminOverviewPage() {
-  const [scope, setScope] = useState<"live" | "all">("live");
   const [data, setData] = useState<OverviewPayload | null>(null);
   const [loading, setLoading] = useState(true);
+  const [autoRefresh, setAutoRefresh] = useState(true);
   const [chartMetric, setChartMetric] = useState<SeriesMetric>("registrations");
   const [busyMsg, setBusyMsg] = useState("");
   const [error, setError] = useState("");
@@ -182,52 +186,58 @@ export default function AdminOverviewPage() {
   const [notifHref, setNotifHref] = useState("/dashboard");
   const [sendingNotif, setSendingNotif] = useState(false);
 
-  const refreshOverview = useCallback(
-    async (targetScope: "live" | "all" = scope) => {
-      setLoading(true);
-      setError("");
-      try {
-        const res = await fetch(`/api/admin/overview?scope=${targetScope}`, {
-          cache: "no-store",
-        });
-        const payload = await res.json();
-        if (!res.ok) {
-          setError(payload.error || "Unable to load admin overview.");
-        } else {
-          setData(payload);
-        }
-      } catch {
-        setError("Network error while loading admin dashboard.");
-      } finally {
-        setLoading(false);
+  const refreshOverview = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const res = await fetch("/api/admin/overview", {
+        cache: "no-store",
+      });
+      const payload = await res.json();
+      if (!res.ok) {
+        setError(payload.error || "Unable to load admin overview.");
+      } else {
+        setData(payload);
       }
-    },
-    [scope]
-  );
+    } catch {
+      setError("Network error while loading admin dashboard.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
-    fetch(`/api/admin/overview?scope=${scope}`, { cache: "no-store" })
-      .then(async (r) => ({ ok: r.ok, d: await r.json() }))
-      .then(({ ok, d }) => {
-        if (!active) return;
-        if (!ok) {
-          setError(d.error || "Unable to load admin overview.");
-        } else {
-          setData(d);
-        }
-        setLoading(false);
-      })
-      .catch(() => {
-        if (active) {
-          setError("Network error loading overview.");
+    const load = () =>
+      fetch("/api/admin/overview", { cache: "no-store" })
+        .then(async (r) => ({ ok: r.ok, d: await r.json() }))
+        .then(({ ok, d }) => {
+          if (!active) return;
+          if (!ok) {
+            setError(d.error || "Unable to load admin overview.");
+          } else {
+            setData(d);
+          }
           setLoading(false);
-        }
-      });
+        })
+        .catch(() => {
+          if (active) {
+            setError("Network error loading overview.");
+            setLoading(false);
+          }
+        });
+    load();
+    if (!autoRefresh) {
+      return () => {
+        active = false;
+      };
+    }
+    const timer = setInterval(load, 30000);
     return () => {
       active = false;
+      clearInterval(timer);
     };
-  }, [scope]);
+  }, [autoRefresh]);
 
   async function quickUpdateUser(userId: string, patch: Record<string, string>) {
     setBusyMsg("");
@@ -362,10 +372,30 @@ export default function AdminOverviewPage() {
     await refreshOverview();
   }
 
+  async function handlePurgeDatabaseNoise() {
+    if (!confirm("Remove any expired OTPs and legacy dummy checkout records from MongoDB?")) return;
+    setBusyMsg("");
+    setError("");
+    const res = await fetch("/api/admin/overview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "purge-dummy-data", removeDummyPayments: true }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setError(d.error || "Cleanup failed.");
+      return;
+    }
+    setBusyMsg(
+      `MongoDB cleanup complete: ${d.usersRemoved || 0} demo user(s), ${d.paymentsRemoved || 0} test order(s), ${d.expiredOtpsRemoved || 0} expired OTP(s) removed.`
+    );
+    await refreshOverview();
+  }
+
   function exportSeriesCsv() {
     if (!data) return;
     downloadCsvFile(
-      `myprepmaster-14day-${data.scope}.csv`,
+      `myprepmaster-14day-${new Date().toISOString().slice(0, 10)}.csv`,
       ["Date", "Registrations", "Paid Orders", "Revenue (INR)", "Study Hours", "Test Attempts"],
       data.dailySeries.map((pt) => [
         pt.date,
@@ -411,33 +441,25 @@ export default function AdminOverviewPage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-xl border border-slate-300 bg-white p-0.5 text-xs font-semibold">
-              <button
-                type="button"
-                onClick={() => setScope("live")}
-                className={`px-3 py-1.5 rounded-lg transition ${
-                  scope === "live"
-                    ? "bg-[#7a0d27] text-white font-bold"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                Live DB Only
-              </button>
-              <button
-                type="button"
-                onClick={() => setScope("all")}
-                className={`px-3 py-1.5 rounded-lg transition ${
-                  scope === "all"
-                    ? "bg-[#7a0d27] text-white font-bold"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                + Demo ({data?.demoUsersCount ?? 0})
-              </button>
-            </div>
+            {data?.syncedAt && (
+              <span className="text-[11px] font-medium text-slate-500 px-2.5 py-1.5 rounded-xl bg-white border border-slate-200">
+                Synced {new Date(data.syncedAt).toLocaleTimeString()}
+              </span>
+            )}
             <button
               type="button"
-              onClick={() => refreshOverview(scope)}
+              onClick={() => setAutoRefresh((v) => !v)}
+              className={`px-3 py-2 rounded-xl border text-xs font-semibold transition ${
+                autoRefresh
+                  ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                  : "bg-white border-slate-300 text-slate-600"
+              }`}
+            >
+              Auto-Sync: {autoRefresh ? "ON (30s)" : "OFF"}
+            </button>
+            <button
+              type="button"
+              onClick={() => refreshOverview()}
               disabled={loading}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
             >
@@ -494,21 +516,27 @@ export default function AdminOverviewPage() {
                 <Badge tone={health.razorpayWebhookConfigured ? "green" : "amber"}>
                   Webhook: {health.razorpayWebhookConfigured ? "Signed Active" : "Secret Unset"}
                 </Badge>
-                <Badge tone={health.dummyPaymentEnabled ? "blue" : "slate"}>
-                  Dummy Checkout: {health.dummyPaymentEnabled ? "Enabled" : "Off"}
-                </Badge>
               </div>
-              <button
-                type="button"
-                onClick={toggleMaintenance}
-                className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border transition ${
-                  health.maintenanceMode
-                    ? "bg-rose-600 text-white border-rose-700"
-                    : "bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100"
-                }`}
-              >
-                Maintenance Mode: {health.maintenanceMode ? "ON (Click to Disable)" : "OFF"}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handlePurgeDatabaseNoise}
+                  className="px-3 py-1.5 rounded-lg text-[11px] font-semibold border border-slate-300 bg-white hover:bg-slate-50 text-slate-700"
+                >
+                  Clean Expired OTPs &amp; Sandbox Rows
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleMaintenance}
+                  className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border transition ${
+                    health.maintenanceMode
+                      ? "bg-rose-600 text-white border-rose-700"
+                      : "bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100"
+                  }`}
+                >
+                  Maintenance Mode: {health.maintenanceMode ? "ON (Click to Disable)" : "OFF"}
+                </button>
+              </div>
             </div>
 
             {health.mongoCollectionCounts && (
@@ -532,14 +560,14 @@ export default function AdminOverviewPage() {
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-1">
               <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
-                <span>Students ({scope === "live" ? "Real DB" : "All"})</span>
+                <span>Students (MongoDB Live)</span>
                 <Users className="w-4 h-4 text-[#7a0d27]" />
               </div>
               <div className="text-2xl font-extrabold text-slate-900">{m.totalStudents}</div>
               <div className="text-[11px] text-slate-500">
                 Verified: <strong>{m.verifiedStudentsCount}</strong> • Onboarded:{" "}
-                <strong>{m.onboardedStudentsCount}</strong> • Pending OTP:{" "}
-                <strong>{m.pendingOtpSignupsCount}</strong>
+                <strong>{m.onboardedStudentsCount}</strong> • Active Plans:{" "}
+                <strong>{m.activeStudyPlansCount ?? 0}</strong>
               </div>
             </div>
 
@@ -552,8 +580,8 @@ export default function AdminOverviewPage() {
                 ₹{m.totalRevenueInr.toLocaleString("en-IN")}
               </div>
               <div className="text-[11px] text-slate-500">
-                Razorpay: <strong>₹{m.razorpayRevenueInr}</strong> • Dummy:{" "}
-                <strong>₹{m.dummyRevenueInr}</strong> ({m.paidPaymentsCount} paid)
+                Razorpay: <strong>₹{m.razorpayRevenueInr}</strong> • Admin Grants:{" "}
+                <strong>₹{m.adminGrantRevenueInr ?? 0}</strong> ({m.paidPaymentsCount} paid)
               </div>
             </div>
 
@@ -606,7 +634,7 @@ export default function AdminOverviewPage() {
                     14-Day Database Activity ({chartMetric === "revenueInr" ? `₹${seriesSum}` : seriesSum} total)
                   </h2>
                   <p className="text-[11px] text-slate-500">
-                    Computed strictly from recorded database timestamps ({scope === "live" ? "real users" : "all users"}).
+                    Computed strictly from live MongoDB timestamps across users, orders, study sessions &amp; tests.
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
@@ -904,7 +932,7 @@ export default function AdminOverviewPage() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="font-bold text-slate-900 text-sm">
-                  Registered Users ({data.metrics.totalUsers} in {scope === "live" ? "Live DB" : "All Scope"})
+                  Registered Users ({data.metrics.totalUsers} in MongoDB)
                 </h2>
                 <p className="text-[11px] text-slate-500">
                   Direct MongoDB user management: change plans, suspend/restore accounts, or inspect study &amp; payment records.
@@ -937,9 +965,6 @@ export default function AdminOverviewPage() {
                         <td className="py-2.5 px-3">
                           <div className="font-bold text-slate-900 flex items-center gap-1.5">
                             <span>{u.fullName}</span>
-                            {!u.isDemoAccount && u.role === "student" && (
-                              <Badge tone="blue">Live</Badge>
-                            )}
                             {u.role !== "student" && (
                               <Badge tone="purple">{u.role}</Badge>
                             )}
@@ -1063,7 +1088,7 @@ export default function AdminOverviewPage() {
                         </div>
                         <div className="text-[11px] text-slate-500 truncate">
                           {pay.invoiceNumber ? `${pay.invoiceNumber} • ` : ""}
-                          {pay.orderId} • {pay.gateway || "DUMMY"}
+                          {pay.orderId} • {pay.gateway || "RAZORPAY"}
                           {pay.paymentDetailsLabel ? ` • ${pay.paymentDetailsLabel}` : ""}
                         </div>
                       </div>

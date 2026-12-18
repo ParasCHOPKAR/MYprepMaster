@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { readDbAsync } from "@/lib/db/store";
+import { isDemoModeEnabled, readDbAsync } from "@/lib/db/store";
 import { isMongoDbConfigured } from "@/lib/db/mongo-sync";
 import { connectMongo } from "@/lib/db/mongoose";
 import { getEmailProviderSummary } from "@/services/email.service";
@@ -47,6 +47,7 @@ export async function GET() {
     service: "MyPrepMaster API v1",
     timestamp: new Date().toISOString(),
     database: mongoConfigured ? (mongoConnected ? "mongodb-connected" : "mongodb-error") : "local-file",
+    demoMode: isDemoModeEnabled(),
     mongoConfigured,
     mongoConnected,
     storedUsersCount,

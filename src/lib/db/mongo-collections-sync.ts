@@ -422,7 +422,7 @@ const ADAPTERS: CollectionSyncAdapter<any>[] = [
       orderId: p.orderId,
       paymentId: p.paymentId,
       invoiceNumber: p.invoiceNumber,
-      gateway: p.gateway ?? "DUMMY",
+      gateway: p.gateway ?? "RAZORPAY",
       paymentMethod: p.paymentMethod,
       paymentDetailsLabel: p.paymentDetailsLabel,
       failureReason: p.failureReason,

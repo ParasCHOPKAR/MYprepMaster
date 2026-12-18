@@ -158,10 +158,13 @@ export function buildAdminOverviewData(
   const razorpayRevenueInr = paidPayments
     .filter((p) => p.gateway === "RAZORPAY")
     .reduce((acc, p) => acc + p.amountInr, 0);
-  const dummyRevenueInr = paidPayments
-    .filter((p) => p.gateway !== "RAZORPAY")
+  const adminGrantRevenueInr = paidPayments
+    .filter((p) => p.gateway === "ADMIN_GRANT")
     .reduce((acc, p) => acc + p.amountInr, 0);
-  const totalRevenueInr = razorpayRevenueInr + dummyRevenueInr;
+  const dummyRevenueInr = paidPayments
+    .filter((p) => p.gateway !== "RAZORPAY" && p.gateway !== "ADMIN_GRANT")
+    .reduce((acc, p) => acc + p.amountInr, 0);
+  const totalRevenueInr = razorpayRevenueInr + adminGrantRevenueInr + dummyRevenueInr;
 
   const planBreakdown = {
     FREE: 0,
@@ -189,7 +192,6 @@ export function buildAdminOverviewData(
   }
 
   const pendingRegistrations = buildPendingRegistrationsList(db);
-  const rawProductAnalytics = computeAdminProductAnalytics(db);
 
   const scopedSessions = db.studySessions.filter((s) => scopedUserIds.has(s.userId));
   const scopedCompletedSessions = scopedSessions.filter((s) => s.status === "COMPLETED");
@@ -217,6 +219,35 @@ export function buildAdminOverviewData(
 
   const scopedAiLogs = db.aiUsageLogs.filter((l) => scopedUserIds.has(l.userId));
   const scopedAiFeedbacks = db.aiFeedbacks.filter((f) => scopedUserIds.has(f.userId));
+  const scopedTickets = db.supportTickets.filter(
+    (t) => includeDemo || (!t.id.includes("_demo") && scopedUserIds.has(t.userId))
+  );
+  const scopedAuditLogs = db.auditLogs.filter(
+    (a) =>
+      includeDemo ||
+      (a.id !== "aud_1" &&
+        a.id !== "aud_2" &&
+        !String(a.actorEmail || "").toLowerCase().endsWith("@mpscmaster.in"))
+  );
+  const scopedAiReviews = db.aiContentReviews.filter(
+    (r) => includeDemo || (r.id !== "airev_1" && r.id !== "airev_2")
+  );
+
+  const rawProductAnalytics = computeAdminProductAnalytics({
+    ...db,
+    users: activeUsers,
+    userGoals: db.userGoals.filter((g) => scopedUserIds.has(g.userId)),
+    studySessions: scopedSessions,
+    revisionSchedules: db.revisionSchedules.filter((r) => scopedUserIds.has(r.userId)),
+    testAttempts: scopedAttempts,
+    aiFeedbacks: scopedAiFeedbacks,
+    aiUsageLogs: scopedAiLogs,
+    aiContentReviews: scopedAiReviews,
+    subscriptions: scopedSubscriptions,
+    payments: scopedPayments,
+    supportTickets: scopedTickets,
+    auditLogs: scopedAuditLogs,
+  });
   const positiveRatings = scopedAiFeedbacks.filter((f) => f.rating === "UP").length;
   const featureCountMap = new Map<string, number>();
   for (const l of scopedAiLogs) {
@@ -384,7 +415,7 @@ export function buildAdminOverviewData(
       activeSubscriptions: activeSubs.length,
       activePaidSubscriptions: activePaidSubs.length,
       paidConversionPct,
-      pendingAiReviews: db.aiContentReviews.filter(
+      pendingAiReviews: scopedAiReviews.filter(
         (r) => r.status === "GENERATED" || r.status === "UNDER_REVIEW"
       ).length,
       openSupportTickets: rawProductAnalytics.operations.openSupportTickets,
@@ -394,11 +425,15 @@ export function buildAdminOverviewData(
       createdPaymentsCount: createdPayments.length,
       refundedPaymentsCount: refundedPayments.length,
       razorpayRevenueInr,
+      adminGrantRevenueInr,
       dummyRevenueInr,
       totalRevenueInr,
       totalStudyHoursLogged: Number((studyMinutesTotal / 60).toFixed(1)),
       testAttemptsCount: scopedAttempts.length,
       avgTestAccuracy,
+      activeStudyPlansCount: db.studyPlans.filter(
+        (p) => p.status === "ACTIVE" && scopedUserIds.has(p.userId)
+      ).length,
     },
     planBreakdown,
     examBreakdown,
@@ -441,7 +476,85 @@ export function buildAdminOverviewData(
     subscriptionPlans: db.subscriptionPlans,
     featureFlags: db.featureFlags,
     platformSettings: db.platformSettings,
-    recentAuditLogs: db.auditLogs.slice(0, 25),
+    recentAuditLogs: scopedAuditLogs.slice(0, 25),
+    openTicketsList: scopedTickets.slice(0, 10),
+  };
+}
+
+/**
+ * Purges legacy demo accounts, seeded placeholder artifacts, expired OTP tokens,
+ * and (optionally) dummy sandbox payments while keeping real accounts and Razorpay orders intact.
+ */
+export function purgeDemoAndDummyArtifactsInDraft(
+  db: DatabaseSchema,
+  actorUser: Pick<User, "id" | "email" | "role">,
+  options?: { removeDummyPayments?: boolean }
+) {
+  const removeDummyPayments = options?.removeDummyPayments !== false;
+  const demoUserIds = new Set(
+    db.users
+      .filter((u) => u.email.toLowerCase().endsWith("@mpscmaster.in"))
+      .map((u) => u.id)
+  );
+
+  const usersRemoved = demoUserIds.size;
+  if (usersRemoved > 0) {
+    db.users = db.users.filter((u) => !demoUserIds.has(u.id));
+    db.userGoals = db.userGoals.filter((g) => !demoUserIds.has(g.userId));
+    db.studyPlans = db.studyPlans.filter((p) => !demoUserIds.has(p.userId));
+    db.studySessions = db.studySessions.filter((s) => !demoUserIds.has(s.userId));
+    db.subscriptions = db.subscriptions.filter((s) => !demoUserIds.has(s.userId));
+    db.topicProgress = db.topicProgress.filter((t) => !demoUserIds.has(t.userId));
+    db.revisionSchedules = db.revisionSchedules.filter((r) => !demoUserIds.has(r.userId));
+    db.testAttempts = db.testAttempts.filter((a) => !demoUserIds.has(a.userId));
+    db.supportTickets = db.supportTickets.filter((t) => !demoUserIds.has(t.userId));
+    db.notifications = db.notifications.filter((n) => !demoUserIds.has(n.userId));
+    db.consents = db.consents.filter((c) => !demoUserIds.has(c.userId));
+    db.aiMemory = db.aiMemory.filter((m) => !demoUserIds.has(m.userId));
+    db.aiFeedbacks = db.aiFeedbacks.filter((f) => !demoUserIds.has(f.userId));
+    db.planProposals = db.planProposals.filter((p) => !demoUserIds.has(p.userId));
+  }
+
+  const beforePayments = db.payments.length;
+  db.payments = db.payments.filter((p) => {
+    if (demoUserIds.has(p.userId) || p.id.startsWith("pay_demo_")) return false;
+    if (removeDummyPayments && p.gateway === "DUMMY") return false;
+    return true;
+  });
+  const paymentsRemoved = beforePayments - db.payments.length;
+
+  const nowMs = Date.now();
+  const beforeOtps = db.otpVerifications.length;
+  db.otpVerifications = db.otpVerifications.filter((o) => {
+    const exp = new Date(o.expiresAt).getTime();
+    return !Number.isNaN(exp) && exp > nowMs && !o.consumedAt;
+  });
+  const expiredOtpsRemoved = beforeOtps - db.otpVerifications.length;
+
+  const beforeAud = db.auditLogs.length;
+  db.auditLogs = db.auditLogs.filter(
+    (a) =>
+      a.id !== "aud_1" &&
+      a.id !== "aud_2" &&
+      !String(a.actorEmail || "").toLowerCase().endsWith("@mpscmaster.in")
+  );
+  const demoAuditsRemoved = beforeAud - db.auditLogs.length;
+
+  appendAuditLog(db, {
+    actorId: actorUser.id,
+    actorEmail: actorUser.email,
+    actorRole: actorUser.role,
+    action: "ADMIN_PURGE_DUMMY_DATA",
+    entityType: "Database",
+    entityId: "cleanup",
+    details: `Purged ${usersRemoved} demo user(s), ${paymentsRemoved} dummy payment(s), ${expiredOtpsRemoved} expired/consumed OTP(s), ${demoAuditsRemoved} demo audit(s)`,
+  });
+
+  return {
+    usersRemoved,
+    paymentsRemoved,
+    expiredOtpsRemoved,
+    demoAuditsRemoved,
   };
 }
 

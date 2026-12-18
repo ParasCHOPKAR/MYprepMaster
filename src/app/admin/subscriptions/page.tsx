@@ -33,6 +33,7 @@ export default function AdminSubscriptionsPage() {
   const [summary, setSummary] = useState<{
     totalRevenueInr: number;
     razorpayRevenueInr: number;
+    adminGrantRevenueInr: number;
     dummyRevenueInr: number;
     paidCount: number;
     createdCount: number;
@@ -49,7 +50,7 @@ export default function AdminSubscriptionsPage() {
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "PAID" | "CREATED" | "FAILED" | "REFUNDED">("ALL");
-  const [gwFilter, setGwFilter] = useState<"ALL" | "RAZORPAY" | "DUMMY">("ALL");
+  const [gwFilter, setGwFilter] = useState<"ALL" | "RAZORPAY" | "ADMIN_GRANT" | "DUMMY">("ALL");
 
   // Manual plan/payment grant form
   const [grantUserId, setGrantUserId] = useState("");
@@ -222,7 +223,7 @@ export default function AdminSubscriptionsPage() {
 
   const filteredPayments = payments.filter((p) => {
     if (statusFilter !== "ALL" && p.status !== statusFilter) return false;
-    if (gwFilter !== "ALL" && (p.gateway || "DUMMY") !== gwFilter) return false;
+    if (gwFilter !== "ALL" && (p.gateway || "RAZORPAY") !== gwFilter) return false;
     const q = search.trim().toLowerCase();
     if (!q) return true;
     return (
@@ -254,7 +255,7 @@ export default function AdminSubscriptionsPage() {
         p.invoiceNumber || "",
         p.orderId,
         p.paymentId || "",
-        p.gateway || "DUMMY",
+        p.gateway || "RAZORPAY",
         p.userName,
         p.userEmail,
         p.planCode,
@@ -275,7 +276,7 @@ export default function AdminSubscriptionsPage() {
               Subscription Plans, Payments &amp; Razorpay Control
             </h1>
             <p className="text-xs text-slate-600 mt-0.5">
-              Configure SaaS pricing &amp; quotas, issue manual plan grants, verify/refund Razorpay or Dummy payments, and control active subscriptions.
+              Configure SaaS pricing &amp; quotas, issue official admin plan grants, verify/refund Razorpay orders, and manage active subscriptions in MongoDB.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -305,7 +306,7 @@ export default function AdminSubscriptionsPage() {
                 ₹{summary.totalRevenueInr.toLocaleString("en-IN")}
               </div>
               <div className="text-[11px] text-slate-500 mt-0.5">
-                Razorpay ₹{summary.razorpayRevenueInr} • Dummy ₹{summary.dummyRevenueInr}
+                Razorpay ₹{summary.razorpayRevenueInr} • Grants ₹{summary.adminGrantRevenueInr ?? 0}
               </div>
             </div>
             <div className="bg-white rounded-xl border border-slate-200 p-4">
@@ -336,13 +337,11 @@ export default function AdminSubscriptionsPage() {
               </div>
             </div>
             <div className="bg-white rounded-xl border border-slate-200 p-4">
-              <div className="text-slate-500 font-medium">Dummy Sandbox</div>
-              <div className="mt-1">
-                <Badge tone={gateway.dummyPaymentEnabled ? "blue" : "slate"}>
-                  {gateway.dummyPaymentEnabled ? "ENABLED" : "DISABLED"}
-                </Badge>
+              <div className="text-slate-500 font-medium">Admin Plan Grants</div>
+              <div className="text-xl font-extrabold text-slate-900 mt-0.5">
+                ₹{(summary.adminGrantRevenueInr ?? 0).toLocaleString("en-IN")}
               </div>
-              <div className="text-[11px] text-slate-500 mt-1">UPI/Card Test Simulator</div>
+              <div className="text-[11px] text-slate-500 mt-0.5">Direct verified activations</div>
             </div>
           </div>
         )}
@@ -579,12 +578,15 @@ export default function AdminSubscriptionsPage() {
               </select>
               <select
                 value={gwFilter}
-                onChange={(e) => setGwFilter(e.target.value as "ALL" | "RAZORPAY" | "DUMMY")}
+                onChange={(e) =>
+                  setGwFilter(e.target.value as "ALL" | "RAZORPAY" | "ADMIN_GRANT" | "DUMMY")
+                }
                 className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white"
               >
                 <option value="ALL">All Gateways</option>
                 <option value="RAZORPAY">RAZORPAY</option>
-                <option value="DUMMY">DUMMY</option>
+                <option value="ADMIN_GRANT">ADMIN_GRANT</option>
+                <option value="DUMMY">Sandbox (Legacy)</option>
               </select>
             </div>
           </div>
@@ -629,7 +631,7 @@ export default function AdminSubscriptionsPage() {
                       </td>
                       <td className="py-2.5 px-3 text-[11px]">
                         <div className="font-semibold text-slate-800">
-                          {pay.gateway || "DUMMY"} ({pay.paymentMethod || "—"})
+                          {pay.gateway || "RAZORPAY"} ({pay.paymentMethod || "—"})
                         </div>
                         <div className="text-slate-500">
                           {pay.paymentDetailsLabel || pay.failureReason || "—"}

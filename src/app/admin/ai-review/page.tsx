@@ -62,7 +62,12 @@ export default function AdminAiReviewPage() {
         )}
 
         <div className="space-y-4">
-          {reviews.map((item) => (
+          {reviews.length === 0 ? (
+            <div className="bg-white rounded-2xl border border-slate-200 p-6 text-xs text-slate-500">
+              No AI-generated items pending review in MongoDB right now.
+            </div>
+          ) : (
+          reviews.map((item) => (
             <div
               key={item.id}
               className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3"
@@ -112,7 +117,8 @@ export default function AdminAiReviewPage() {
                 </button>
               </div>
             </div>
-          ))}
+          ))
+          )}
         </div>
       </div>
     </AdminShell>

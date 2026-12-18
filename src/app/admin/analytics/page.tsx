@@ -7,8 +7,7 @@ import { Badge } from "@/components/ui/Badge";
 import { downloadCsvFile } from "@/lib/utils/csv";
 
 interface AnalyticsResponse {
-  scope: "live" | "all";
-  demoUsersCount: number;
+  syncedAt?: string;
   metrics: {
     totalStudents: number;
     totalStudyHoursLogged: number;
@@ -17,6 +16,7 @@ interface AnalyticsResponse {
     paidConversionPct: number;
     totalRevenueInr: number;
     razorpayRevenueInr: number;
+    adminGrantRevenueInr: number;
     dummyRevenueInr: number;
     activePaidSubscriptions: number;
     openSupportTickets: number;
@@ -66,25 +66,28 @@ interface AnalyticsResponse {
 }
 
 export default function AdminAnalyticsPage() {
-  const [scope, setScope] = useState<"live" | "all">("live");
   const [data, setData] = useState<AnalyticsResponse | null>(null);
 
   useEffect(() => {
     let active = true;
-    fetch(`/api/admin/overview?scope=${scope}`, { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (active && d) setData(d);
-      });
+    const load = () =>
+      fetch("/api/admin/overview", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (active && d) setData(d);
+        });
+    load();
+    const timer = setInterval(load, 30000);
     return () => {
       active = false;
+      clearInterval(timer);
     };
-  }, [scope]);
+  }, []);
 
   function exportAnalyticsCsv() {
     if (!data) return;
     downloadCsvFile(
-      `myprepmaster-analytics-${data.scope}.csv`,
+      `myprepmaster-analytics-${new Date().toISOString().slice(0, 10)}.csv`,
       ["Date", "Signups", "Paid Orders", "Revenue INR", "Study Hours", "Test Attempts"],
       data.dailySeries.map((r) => [
         r.date,
@@ -110,26 +113,11 @@ export default function AdminAnalyticsPage() {
             </p>
           </div>
           <div className="flex items-center gap-2 text-xs">
-            <div className="inline-flex rounded-xl border border-slate-300 bg-white p-0.5 font-semibold">
-              <button
-                type="button"
-                onClick={() => setScope("live")}
-                className={`px-3 py-1.5 rounded-lg ${
-                  scope === "live" ? "bg-[#7a0d27] text-white font-bold" : "text-slate-600"
-                }`}
-              >
-                Live DB Only
-              </button>
-              <button
-                type="button"
-                onClick={() => setScope("all")}
-                className={`px-3 py-1.5 rounded-lg ${
-                  scope === "all" ? "bg-[#7a0d27] text-white font-bold" : "text-slate-600"
-                }`}
-              >
-                + Demo ({data?.demoUsersCount ?? 0})
-              </button>
-            </div>
+            {data?.syncedAt && (
+              <span className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-600 font-medium">
+                MongoDB Synced {new Date(data.syncedAt).toLocaleTimeString()}
+              </span>
+            )}
             {data && (
               <button
                 type="button"
@@ -150,7 +138,7 @@ export default function AdminAnalyticsPage() {
               <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold uppercase text-slate-500">Student Funnel</span>
-                  <Badge tone="blue">{scope === "live" ? "Real Users" : "All Users"}</Badge>
+                  <Badge tone="blue">MongoDB Live</Badge>
                 </div>
                 <div className="text-2xl font-extrabold text-slate-900">
                   {data.metrics.totalStudents} Students
@@ -177,8 +165,8 @@ export default function AdminAnalyticsPage() {
                 </div>
                 <div className="text-xs text-slate-600 space-y-1">
                   <div>
-                    Razorpay: <strong>₹{data.metrics.razorpayRevenueInr}</strong> • Sandbox:{" "}
-                    <strong>₹{data.metrics.dummyRevenueInr}</strong>
+                    Razorpay: <strong>₹{data.metrics.razorpayRevenueInr}</strong> • Grants:{" "}
+                    <strong>₹{data.metrics.adminGrantRevenueInr ?? 0}</strong>
                   </div>
                   <div>
                     Paid Subs: <strong>{data.metrics.activePaidSubscriptions}</strong> • Conversion:{" "}

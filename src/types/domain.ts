@@ -1119,7 +1119,7 @@ export interface PaymentRecord {
   paymentId?: string;
   idempotencyKey?: string;
   invoiceNumber?: string;
-  gateway?: "RAZORPAY" | "DUMMY";
+  gateway?: "RAZORPAY" | "ADMIN_GRANT" | "DUMMY";
   paymentMethod?: "UPI" | "CARD" | "NETBANKING" | "WALLET" | "FREE";
   paymentDetailsLabel?: string;
   failureReason?: string;

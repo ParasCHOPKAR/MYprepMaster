@@ -165,6 +165,20 @@ function UnifiedAuthInner() {
   const [forgotCooldown, setForgotCooldown] = useState(0);
 
   const [showDemoAccounts, setShowDemoAccounts] = useState(false);
+  const [serverDemoMode, setServerDemoMode] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/v1/health", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (active && d) setServerDemoMode(Boolean(d.demoMode));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (loginOtpCooldown <= 0 && verifyCooldown <= 0 && forgotCooldown <= 0) return;
@@ -759,7 +773,7 @@ function UnifiedAuthInner() {
                 {checkoutSelected && selectedPlan !== "FREE" && (
                   <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-950">
                     <strong>Upgrade Queued ({activePlanObj.name} • {activePriceLabel}):</strong>{" "}
-                    Razorpay / Dummy Payment Checkout will open immediately after sign-in.
+                    Razorpay Checkout will open immediately after sign-in.
                   </div>
                 )}
 
@@ -881,7 +895,7 @@ function UnifiedAuthInner() {
               </div>
               {selectedPlan !== "FREE" && (
                 <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-950">
-                  <strong>Next after Email OTP:</strong> Razorpay Test &amp; Dummy Checkout opens immediately for{" "}
+                  <strong>Next after Email OTP:</strong> Razorpay Checkout opens immediately for{" "}
                   <strong>{activePlanObj.name} ({activePriceLabel})</strong>. Accounts stay on Free until paid.
                 </div>
               )}
@@ -1123,8 +1137,8 @@ function UnifiedAuthInner() {
           </div>
         )}
 
-        {/* Non-production Demo Accounts Drawer */}
-        {ALLOW_DEMO_QUICK_ACCOUNTS && (step === "EMAIL" || step === "LOGIN") && (
+        {/* Non-production Local-Only Demo Accounts Drawer (Hidden in MongoDB / Production) */}
+        {ALLOW_DEMO_QUICK_ACCOUNTS && serverDemoMode && (step === "EMAIL" || step === "LOGIN") && (
           <div className="border-t border-slate-200 pt-4 space-y-3">
             <button
               type="button"
@@ -1214,7 +1228,7 @@ function UnifiedAuthInner() {
             {step === "LOGIN" && (
               <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-950">
                 {checkoutSelected && selectedPlan !== "FREE"
-                  ? `Upgrade selected: ${activePlanObj.name} (${activePriceLabel}). Complete sign-in on the left to open Razorpay / Dummy Payment immediately.`
+                  ? `Upgrade selected: ${activePlanObj.name} (${activePriceLabel}). Complete sign-in on the left to open Razorpay Checkout immediately.`
                   : "Signing in keeps your verified plan. Need to upgrade? Click Starter, AI Coach, or Pro below before clicking Sign In to go straight to Razorpay Checkout."}
               </div>
             )}

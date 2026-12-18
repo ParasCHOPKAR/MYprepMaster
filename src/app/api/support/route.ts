@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
+import { isProductionRealDbMode, mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { requireAuth } from "@/lib/auth/session";
 import { generateId } from "@/lib/auth/crypto";
 import { supportTicketSchema } from "@/validators/schemas";
@@ -9,10 +9,15 @@ export async function GET() {
   const auth = await requireAuth();
   if (auth.error) return auth.error;
 
-  const db = await readDbAsync();
+  const db = await readDbAsync(true);
   const isStaff = auth.user.role !== "student";
+  const realDbOnly = isProductionRealDbMode();
   const tickets = db.supportTickets
-    .filter((t) => isStaff || t.userId === auth.user.id)
+    .filter(
+      (t) =>
+        (isStaff || t.userId === auth.user.id) &&
+        (!realDbOnly || !t.id.includes("_demo"))
+    )
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 
   return NextResponse.json({ tickets });

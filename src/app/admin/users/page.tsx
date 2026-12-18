@@ -89,7 +89,7 @@ interface UserDetailPayload {
   auditLogs: AuditLog[];
 }
 
-type FilterTab = "ALL" | "REAL" | "PAID" | "FREE" | "LOCKED" | "STAFF" | "PENDING_OTP";
+type FilterTab = "ALL" | "STUDENTS" | "PAID" | "FREE" | "LOCKED" | "STAFF" | "PENDING_OTP";
 
 function AdminUsersInner() {
   const searchParams = useSearchParams();
@@ -247,8 +247,8 @@ function AdminUsersInner() {
 
     const norm = normalizePlanCode(u.planCode);
     switch (tab) {
-      case "REAL":
-        return u.role === "student" && !u.isDemoAccount;
+      case "STUDENTS":
+        return u.role === "student";
       case "PAID":
         return u.role === "student" && norm !== "FREE";
       case "FREE":
@@ -262,7 +262,7 @@ function AdminUsersInner() {
     }
   });
 
-  const realCount = users.filter((u) => u.role === "student" && !u.isDemoAccount).length;
+  const studentCount = users.filter((u) => u.role === "student").length;
   const paidCount = users.filter((u) => u.role === "student" && normalizePlanCode(u.planCode) !== "FREE").length;
   const lockedCount = users.filter((u) => u.status !== "active" || u.isLocked).length;
 
@@ -276,7 +276,6 @@ function AdminUsersInner() {
         "Role",
         "Status",
         "Plan",
-        "Demo Account",
         "Email Verified",
         "Onboarded",
         "Target Exam",
@@ -295,7 +294,6 @@ function AdminUsersInner() {
         u.role,
         u.status,
         normalizePlanCode(u.planCode),
-        u.isDemoAccount ? "yes" : "no",
         u.emailVerified ? "yes" : "no",
         u.onboardingCompleted ? "yes" : "no",
         u.examGroup || "",
@@ -357,7 +355,7 @@ function AdminUsersInner() {
         <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-xs">
           {[
             { label: "Total Active Users", val: users.length },
-            { label: "Real Registrations", val: realCount },
+            { label: "Registered Students", val: studentCount },
             { label: "Paid Tier Students", val: paidCount },
             { label: "Pending Email OTP", val: pendingRegs.length },
             { label: "Locked / Suspended", val: lockedCount },
@@ -374,7 +372,7 @@ function AdminUsersInner() {
           {(
             [
               { id: "ALL", label: `All (${users.length})` },
-              { id: "REAL", label: `Real Students (${realCount})` },
+              { id: "STUDENTS", label: `Students (${studentCount})` },
               { id: "PAID", label: `Paid Plans (${paidCount})` },
               { id: "FREE", label: "Free Tier" },
               { id: "LOCKED", label: `Locked/Suspended (${lockedCount})` },
@@ -468,8 +466,8 @@ function AdminUsersInner() {
                       <td className="px-4 py-3">
                         <div className="font-bold text-slate-900 flex items-center gap-1.5">
                           <span>{u.fullName}</span>
-                          {!u.isDemoAccount && u.role === "student" && (
-                            <Badge tone="blue">Real</Badge>
+                          {u.role !== "student" && (
+                            <Badge tone="purple">{u.role}</Badge>
                           )}
                         </div>
                         <div className="text-slate-500">{u.email}</div>
@@ -901,7 +899,7 @@ function AdminUsersInner() {
                     detail.payments.slice(0, 5).map((p) => (
                       <div key={p.id} className="flex justify-between gap-2">
                         <span className="truncate">
-                          {p.planCode} ₹{p.amountInr} ({p.gateway || "DUMMY"})
+                          {p.planCode} ₹{p.amountInr} ({p.gateway || "RAZORPAY"})
                         </span>
                         <Badge tone={p.status === "PAID" ? "green" : p.status === "FAILED" ? "red" : "amber"}>
                           {p.status}

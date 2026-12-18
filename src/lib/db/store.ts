@@ -20,21 +20,40 @@ const MONGO_CACHE_TTL_MS = 2500;
 declare global {
   var _mpscDbCache: DatabaseSchema | undefined;
   var _mpscDbVersion: number | undefined;
+  var _mpscDbDemoMode: boolean | undefined;
   var _mpscResolvedDir: string | null | undefined;
   var _mpscMongoSyncedAt: number | undefined;
   var _mpscMongoSyncPromise: Promise<DatabaseSchema> | undefined;
   var _mpscSeedBaselineIds: Record<string, Set<string>> | undefined;
+  var _mpscSeedBaselineDemoMode: boolean | undefined;
+}
+
+export function isProductionRealDbMode(): boolean {
+  if (process.env.MPSC_ENABLE_DEMO_DATA === "true") return false;
+  return Boolean(
+    isMongoDbConfigured() ||
+      process.env.NODE_ENV === "production" ||
+      process.env.VERCEL === "1"
+  );
+}
+
+export function isDemoModeEnabled(): boolean {
+  return !isProductionRealDbMode();
 }
 
 function getSeedBaselineIds(): Record<string, Set<string>> {
-  if (global._mpscSeedBaselineIds) return global._mpscSeedBaselineIds;
-  const seed = createSeedData();
+  const includeDemoData = isDemoModeEnabled();
+  if (global._mpscSeedBaselineIds && global._mpscSeedBaselineDemoMode === includeDemoData) {
+    return global._mpscSeedBaselineIds;
+  }
+  const seed = createSeedData({ includeDemoData });
   const snap = takeDbSnapshot(seed);
   const map: Record<string, Set<string>> = {};
   for (const key of SYNCED_COLLECTION_KEYS) {
     map[key] = new Set(snap.arrays[key]?.keys() ?? []);
   }
   global._mpscSeedBaselineIds = map;
+  global._mpscSeedBaselineDemoMode = includeDemoData;
   return map;
 }
 
@@ -93,20 +112,64 @@ function persistToDisk(db: DatabaseSchema): void {
   }
 }
 
+const DEMO_LEGACY_IDS = new Set([
+  "usr_student_demo",
+  "usr_student_free",
+  "usr_student_starter",
+  "usr_student_coach",
+  "usr_super_admin",
+  "usr_content_editor",
+  "usr_ai_reviewer",
+  "goal_demo_1",
+  "goal_demo_free",
+  "goal_demo_starter",
+  "goal_demo_coach",
+  "plan_demo_1",
+  "plan_demo_free",
+  "plan_demo_starter",
+  "plan_demo_coach",
+  "sub_demo_1",
+  "sub_demo_starter",
+  "sub_demo_coach",
+  "pay_demo_1",
+  "tkt_demo_1",
+  "prop_demo_1",
+  "att_demo_1",
+  "consent_demo_1",
+  "aud_1",
+  "aud_2",
+  "airev_1",
+  "airev_2",
+]);
+
+function pruneExpiredOtpRecords(db: DatabaseSchema): boolean {
+  if (!Array.isArray(db.otpVerifications)) return false;
+  const cutoffMs = Date.now() - 24 * 60 * 60 * 1000;
+  const before = db.otpVerifications.length;
+  db.otpVerifications = db.otpVerifications.filter((o) => {
+    const expMs = new Date(o.expiresAt).getTime();
+    return Number.isNaN(expMs) || expMs > cutoffMs;
+  });
+  return db.otpVerifications.length !== before;
+}
+
 /**
- * Hydrates any newly introduced collections, demo plan accounts, or branding updates
- * into an existing persisted DB file and returns whether a disk write is needed.
+ * Hydrates schema defaults, catalog additions, and branding updates without
+ * re-injecting demo operational accounts when running in production / MongoDB mode.
  */
-function hydrateSchemaDefaults(db: DatabaseSchema): { db: DatabaseSchema; changed: boolean } {
-  const defaults = createSeedData();
+function hydrateSchemaDefaults(
+  db: DatabaseSchema,
+  includeDemoData: boolean
+): { db: DatabaseSchema; changed: boolean } {
+  const defaults = createSeedData({ includeDemoData });
   let changed = false;
 
   if (!Array.isArray(db.consents)) {
-    db.consents = defaults.consents;
+    db.consents = includeDemoData ? defaults.consents : [];
     changed = true;
   }
   if (!Array.isArray(db.planProposals)) {
-    db.planProposals = defaults.planProposals;
+    db.planProposals = includeDemoData ? defaults.planProposals : [];
     changed = true;
   }
   if (!Array.isArray(db.eveningCheckins)) {
@@ -134,18 +197,18 @@ function hydrateSchemaDefaults(db: DatabaseSchema): { db: DatabaseSchema; change
     changed = true;
   }
   if (!Array.isArray(db.aiMemory)) {
-    db.aiMemory = defaults.aiMemory;
+    db.aiMemory = includeDemoData ? defaults.aiMemory : [];
     changed = true;
   }
   if (!Array.isArray(db.aiFeedbacks)) {
-    db.aiFeedbacks = defaults.aiFeedbacks;
+    db.aiFeedbacks = includeDemoData ? defaults.aiFeedbacks : [];
     changed = true;
   }
   if (!Array.isArray(db.supportTickets)) {
-    db.supportTickets = defaults.supportTickets;
+    db.supportTickets = includeDemoData ? defaults.supportTickets : [];
     changed = true;
   }
-  if (!Array.isArray(db.featureFlags)) {
+  if (!Array.isArray(db.featureFlags) || db.featureFlags.length === 0) {
     db.featureFlags = defaults.featureFlags;
     changed = true;
   }
@@ -154,70 +217,111 @@ function hydrateSchemaDefaults(db: DatabaseSchema): { db: DatabaseSchema; change
   const hasPro = db.subscriptionPlans?.some((p) => p.code === "PRO");
   if (!hasPro) {
     db.subscriptionPlans = defaults.subscriptionPlans;
-    const demoStudent = db.users?.find((u) => u.id === "usr_student_demo");
-    if (demoStudent && (demoStudent.planCode === "AI_PREMIUM" || demoStudent.planCode === "PREMIUM")) {
-      demoStudent.planCode = "PRO";
-    }
     changed = true;
   }
 
-  // Normalize legacy demo subscription & Mains test tier to PRO
-  const demoSub = db.subscriptions?.find((s) => s.id === "sub_demo_1");
-  if (demoSub && (demoSub.planCode === "AI_PREMIUM" || demoSub.planCode === "PREMIUM")) {
-    demoSub.planCode = "PRO";
-    changed = true;
-  }
-  const mainsTest = db.tests?.find((t) => t.id === "test_mains_lang");
-  if (mainsTest && mainsTest.accessLevel === "PREMIUM") {
-    mainsTest.accessLevel = "PRO";
-    changed = true;
+  if (includeDemoData) {
+    for (const du of defaults.users) {
+      if (!db.users.some((u) => u.id === du.id || u.email.toLowerCase() === du.email.toLowerCase())) {
+        db.users.push(du);
+        changed = true;
+      }
+    }
+    for (const dg of defaults.userGoals) {
+      if (!db.userGoals.some((g) => g.id === dg.id)) {
+        db.userGoals.push(dg);
+        changed = true;
+      }
+    }
+    for (const dp of defaults.studyPlans) {
+      if (!db.studyPlans.some((p) => p.id === dp.id)) {
+        db.studyPlans.push(dp);
+        changed = true;
+      }
+    }
+    for (const ds of defaults.subscriptions) {
+      if (!db.subscriptions.some((s) => s.id === ds.id)) {
+        db.subscriptions.push(ds);
+        changed = true;
+      }
+    }
+    for (const dses of defaults.studySessions) {
+      if (
+        (dses.userId === "usr_student_free" ||
+          dses.userId === "usr_student_starter" ||
+          dses.userId === "usr_student_coach") &&
+        !db.studySessions.some((s) => s.id === dses.id)
+      ) {
+        db.studySessions.push(dses);
+        changed = true;
+      }
+    }
+    for (const drev of defaults.revisionSchedules) {
+      if (
+        (drev.userId === "usr_student_starter" || drev.userId === "usr_student_coach") &&
+        !db.revisionSchedules.some((r) => r.id === drev.id)
+      ) {
+        db.revisionSchedules.push(drev);
+        changed = true;
+      }
+    }
+  } else {
+    // Strip any lingering demo accounts / seed fixtures in production real-DB mode
+    const demoUserIds = new Set(
+      db.users
+        .filter(
+          (u) =>
+            u.email.toLowerCase().endsWith("@mpscmaster.in") || DEMO_LEGACY_IDS.has(u.id)
+        )
+        .map((u) => u.id)
+    );
+    if (demoUserIds.size > 0) {
+      db.users = db.users.filter((u) => !demoUserIds.has(u.id));
+      db.userGoals = db.userGoals.filter((g) => !demoUserIds.has(g.userId));
+      db.studyPlans = db.studyPlans.filter((p) => !demoUserIds.has(p.userId));
+      db.studySessions = db.studySessions.filter((s) => !demoUserIds.has(s.userId));
+      db.subscriptions = db.subscriptions.filter((s) => !demoUserIds.has(s.userId));
+      db.payments = db.payments.filter((p) => !demoUserIds.has(p.userId));
+      db.topicProgress = db.topicProgress.filter((t) => !demoUserIds.has(t.userId));
+      db.revisionSchedules = db.revisionSchedules.filter((r) => !demoUserIds.has(r.userId));
+      db.testAttempts = db.testAttempts.filter((a) => !demoUserIds.has(a.userId));
+      db.supportTickets = db.supportTickets.filter((t) => !demoUserIds.has(t.userId));
+      db.notifications = db.notifications.filter((n) => !demoUserIds.has(n.userId));
+      db.notificationPreferences = db.notificationPreferences.filter(
+        (n) => !demoUserIds.has(n.userId)
+      );
+      db.consents = db.consents.filter((c) => !demoUserIds.has(c.userId));
+      db.aiMemory = db.aiMemory.filter((m) => !demoUserIds.has(m.userId));
+      db.aiFeedbacks = db.aiFeedbacks.filter((f) => !demoUserIds.has(f.userId));
+      db.planProposals = db.planProposals.filter((p) => !demoUserIds.has(p.userId));
+      changed = true;
+    }
+
+    const beforePayLen = db.payments.length;
+    db.payments = db.payments.filter((p) => !DEMO_LEGACY_IDS.has(p.id));
+    if (db.payments.length !== beforePayLen) changed = true;
+
+    const beforeSubLen = db.subscriptions.length;
+    db.subscriptions = db.subscriptions.filter((s) => !DEMO_LEGACY_IDS.has(s.id));
+    if (db.subscriptions.length !== beforeSubLen) changed = true;
+
+    const beforeTktLen = db.supportTickets.length;
+    db.supportTickets = db.supportTickets.filter((t) => !DEMO_LEGACY_IDS.has(t.id));
+    if (db.supportTickets.length !== beforeTktLen) changed = true;
+
+    const beforeAudLen = db.auditLogs.length;
+    db.auditLogs = db.auditLogs.filter(
+      (a) =>
+        !DEMO_LEGACY_IDS.has(a.id) &&
+        !String(a.actorEmail || "").toLowerCase().endsWith("@mpscmaster.in")
+    );
+    if (db.auditLogs.length !== beforeAudLen) changed = true;
+
+    const beforeRevLen = db.aiContentReviews.length;
+    db.aiContentReviews = db.aiContentReviews.filter((r) => !DEMO_LEGACY_IDS.has(r.id));
+    if (db.aiContentReviews.length !== beforeRevLen) changed = true;
   }
 
-  // Ensure demo users, goals, plans, and subscriptions for all 4 tiers exist
-  for (const du of defaults.users) {
-    if (!db.users.some((u) => u.id === du.id || u.email.toLowerCase() === du.email.toLowerCase())) {
-      db.users.push(du);
-      changed = true;
-    }
-  }
-  for (const dg of defaults.userGoals) {
-    if (!db.userGoals.some((g) => g.id === dg.id)) {
-      db.userGoals.push(dg);
-      changed = true;
-    }
-  }
-  for (const dp of defaults.studyPlans) {
-    if (!db.studyPlans.some((p) => p.id === dp.id)) {
-      db.studyPlans.push(dp);
-      changed = true;
-    }
-  }
-  for (const ds of defaults.subscriptions) {
-    if (!db.subscriptions.some((s) => s.id === ds.id)) {
-      db.subscriptions.push(ds);
-      changed = true;
-    }
-  }
-  for (const dses of defaults.studySessions) {
-    if (
-      (dses.userId === "usr_student_free" ||
-        dses.userId === "usr_student_starter" ||
-        dses.userId === "usr_student_coach") &&
-      !db.studySessions.some((s) => s.id === dses.id)
-    ) {
-      db.studySessions.push(dses);
-      changed = true;
-    }
-  }
-  for (const drev of defaults.revisionSchedules) {
-    if (
-      (drev.userId === "usr_student_starter" || drev.userId === "usr_student_coach") &&
-      !db.revisionSchedules.some((r) => r.id === drev.id)
-    ) {
-      db.revisionSchedules.push(drev);
-      changed = true;
-    }
-  }
   for (const dex of defaults.exams) {
     if (!db.exams.some((e) => e.id === dex.id)) {
       db.exams.push(dex);
@@ -249,7 +353,12 @@ function hydrateSchemaDefaults(db: DatabaseSchema): { db: DatabaseSchema; change
 }
 
 export function readDb(): DatabaseSchema {
-  if (global._mpscDbCache && global._mpscDbVersion === CURRENT_SCHEMA_VERSION) {
+  const includeDemoData = isDemoModeEnabled();
+  if (
+    global._mpscDbCache &&
+    global._mpscDbVersion === CURRENT_SCHEMA_VERSION &&
+    global._mpscDbDemoMode === includeDemoData
+  ) {
     return global._mpscDbCache;
   }
 
@@ -259,9 +368,13 @@ export function readDb(): DatabaseSchema {
   if (dbFile && fs.existsSync(dbFile)) {
     try {
       const raw = fs.readFileSync(dbFile, "utf-8");
-      const { db, changed } = hydrateSchemaDefaults(JSON.parse(raw) as DatabaseSchema);
+      const { db, changed } = hydrateSchemaDefaults(
+        JSON.parse(raw) as DatabaseSchema,
+        includeDemoData
+      );
       global._mpscDbCache = db;
       global._mpscDbVersion = CURRENT_SCHEMA_VERSION;
+      global._mpscDbDemoMode = includeDemoData;
       if (changed) {
         persistToDisk(db);
       }
@@ -271,9 +384,10 @@ export function readDb(): DatabaseSchema {
     }
   }
 
-  const seeded = createSeedData();
+  const seeded = createSeedData({ includeDemoData });
   global._mpscDbCache = seeded;
   global._mpscDbVersion = CURRENT_SCHEMA_VERSION;
+  global._mpscDbDemoMode = includeDemoData;
   persistToDisk(seeded);
   return seeded;
 }
@@ -281,11 +395,13 @@ export function readDb(): DatabaseSchema {
 export function writeDb(db: DatabaseSchema): void {
   global._mpscDbCache = db;
   global._mpscDbVersion = CURRENT_SCHEMA_VERSION;
+  global._mpscDbDemoMode = isDemoModeEnabled();
   persistToDisk(db);
 }
 
 export function mutateDb<T>(fn: (db: DatabaseSchema) => T): T {
   const db = readDb();
+  pruneExpiredOtpRecords(db);
   const result = fn(db);
   writeDb(db);
   return result;
@@ -301,10 +417,12 @@ export async function readDbAsync(forceRefresh = false): Promise<DatabaseSchema>
   }
 
   const now = Date.now();
+  const includeDemoData = isDemoModeEnabled();
   if (
     !forceRefresh &&
     global._mpscDbCache &&
     global._mpscDbVersion === CURRENT_SCHEMA_VERSION &&
+    global._mpscDbDemoMode === includeDemoData &&
     now - (global._mpscMongoSyncedAt ?? 0) < MONGO_CACHE_TTL_MS
   ) {
     return global._mpscDbCache;
@@ -315,11 +433,12 @@ export async function readDbAsync(forceRefresh = false): Promise<DatabaseSchema>
   }
 
   const syncTask = (async () => {
-    const base = createSeedData();
+    const base = createSeedData({ includeDemoData });
     const hydrated = await hydrateDbFromMongo(base);
-    const { db } = hydrateSchemaDefaults(hydrated);
+    const { db } = hydrateSchemaDefaults(hydrated, includeDemoData);
     global._mpscDbCache = db;
     global._mpscDbVersion = CURRENT_SCHEMA_VERSION;
+    global._mpscDbDemoMode = includeDemoData;
     global._mpscMongoSyncedAt = Date.now();
     persistToDisk(db);
     return db;
@@ -342,10 +461,12 @@ export async function mutateDbAsync<T>(fn: (db: DatabaseSchema) => T): Promise<T
 
   const db = await readDbAsync(true);
   const before = takeDbSnapshot(db);
+  pruneExpiredOtpRecords(db);
   const result = fn(db);
   await commitDbDiffToMongo(before, db, getSeedBaselineIds());
   global._mpscDbCache = db;
   global._mpscDbVersion = CURRENT_SCHEMA_VERSION;
+  global._mpscDbDemoMode = isDemoModeEnabled();
   global._mpscMongoSyncedAt = Date.now();
   persistToDisk(db);
   return result;

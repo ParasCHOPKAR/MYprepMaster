@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
+import { isDemoModeEnabled, isProductionRealDbMode, mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { isMongoDbConfigured } from "@/lib/db/mongo-sync";
 import { connectMongo } from "@/lib/db/mongoose";
 import { requireRole } from "@/lib/auth/session";
@@ -12,20 +12,28 @@ import {
 } from "@/lib/payments/config";
 import {
   buildAdminOverviewData,
+  purgeDemoAndDummyArtifactsInDraft,
   revokeAdminSessionInDraft,
   sendAdminNotificationInDraft,
 } from "@/lib/admin/service";
 import {
+  AiMemoryModel,
   AuditLogModel,
   ExamEnrollmentModel,
   NotificationModel,
   OtpModel,
   PaymentModel,
+  PlatformStoreRecordModel,
+  QuestionModel,
+  RoutineActivityModel,
+  RoutineTemplateModel,
+  StudentRoutineModel,
   StudyPlanModel,
   StudySessionModel,
   SubscriptionModel,
   SupportTicketModel,
   TestAttemptModel,
+  TopicModel,
   UserModel,
   UserSessionModel,
 } from "@/models";
@@ -35,7 +43,8 @@ export async function GET(req: Request) {
   if (auth.error) return auth.error;
 
   const { searchParams } = new URL(req.url);
-  const includeDemo = searchParams.get("scope") === "all";
+  const allowDemoScope = !isProductionRealDbMode();
+  const includeDemo = allowDemoScope && searchParams.get("scope") === "all";
 
   const db = await readDbAsync(true);
   const overview = buildAdminOverviewData(db, { includeDemo });
@@ -50,17 +59,24 @@ export async function GET(req: Request) {
       if (mongoConnected) {
         const [
           users,
-          sessions,
+          activeSessions,
           subscriptions,
           payments,
           enrollments,
           studyPlans,
           studySessions,
+          studentRoutines,
+          routineActivities,
+          routineTemplates,
           testAttempts,
           supportTickets,
           notifications,
           auditLogs,
           otps,
+          aiMemories,
+          topics,
+          questions,
+          storeRecords,
         ] = await Promise.all([
           UserModel.countDocuments({ status: { $ne: "deleted" } }),
           UserSessionModel.countDocuments({
@@ -72,25 +88,39 @@ export async function GET(req: Request) {
           ExamEnrollmentModel.countDocuments({}),
           StudyPlanModel.countDocuments({}),
           StudySessionModel.countDocuments({}),
+          StudentRoutineModel.countDocuments({}),
+          RoutineActivityModel.countDocuments({}),
+          RoutineTemplateModel.countDocuments({}),
           TestAttemptModel.countDocuments({}),
           SupportTicketModel.countDocuments({}),
           NotificationModel.countDocuments({}),
           AuditLogModel.countDocuments({}),
           OtpModel.countDocuments({}),
+          AiMemoryModel.countDocuments({}),
+          TopicModel.countDocuments({}),
+          QuestionModel.countDocuments({}),
+          PlatformStoreRecordModel.countDocuments({}),
         ]);
         mongoCollectionCounts = {
           users,
-          activeSessions: sessions,
+          activeSessions,
           subscriptions,
           payments,
           enrollments,
           studyPlans,
           studySessions,
+          studentRoutines,
+          routineActivities,
+          routineTemplates,
           testAttempts,
           supportTickets,
           notifications,
           auditLogs,
           otps,
+          aiMemories,
+          topics,
+          questions,
+          storeRecords,
         };
       }
     } catch {
@@ -104,6 +134,8 @@ export async function GET(req: Request) {
 
   return NextResponse.json({
     ...overview,
+    syncedAt: new Date().toISOString(),
+    demoModeEnabled: isDemoModeEnabled(),
     systemHealth: {
       mongoConfigured,
       mongoConnected,
@@ -162,6 +194,32 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: outcome.error }, { status: outcome.status });
     }
     return NextResponse.json(outcome);
+  }
+
+  if (body.action === "purge-dummy-data") {
+    const removeDummyPayments = body.removeDummyPayments !== false;
+    const summary = await mutateDbAsync((db) =>
+      purgeDemoAndDummyArtifactsInDraft(db, auth.user, { removeDummyPayments })
+    );
+
+    if (isMongoDbConfigured()) {
+      try {
+        const conn = await connectMongo();
+        if (conn) {
+          await Promise.all([
+            UserModel.deleteMany({ email: /@mpscmaster\.in$/i }),
+            removeDummyPayments
+              ? PaymentModel.deleteMany({ gateway: "DUMMY" })
+              : Promise.resolve(),
+            OtpModel.deleteMany({ expiresAt: { $lt: new Date() } }),
+          ]);
+        }
+      } catch {
+        // Non-fatal; mutateDbAsync already removed matching keys from PlatformStoreRecordModel
+      }
+    }
+
+    return NextResponse.json({ ok: true, ...summary });
   }
 
   return NextResponse.json({ error: "Unsupported overview action" }, { status: 400 });

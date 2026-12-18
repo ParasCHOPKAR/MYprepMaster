@@ -2,7 +2,8 @@ import { hashPassword } from "@/lib/auth/crypto";
 import { addDaysIso, todayIsoDate } from "@/lib/utils/format";
 import type { DatabaseSchema } from "@/types/domain";
 
-export function createSeedData(): DatabaseSchema {
+export function createSeedData(options?: { includeDemoData?: boolean }): DatabaseSchema {
+  const includeDemoData = options?.includeDemoData ?? true;
   const today = todayIsoDate();
   const yesterday = addDaysIso(today, -1);
   const twoDaysAgo = addDaysIso(today, -2);
@@ -2290,10 +2291,10 @@ export function createSeedData(): DatabaseSchema {
   ];
 
   return {
-    users,
+    users: includeDemoData ? users : [],
     otpVerifications: [],
     sessions: [],
-    consents,
+    consents: includeDemoData ? consents : [],
     posts,
     exams,
     syllabusVersions,
@@ -2302,37 +2303,37 @@ export function createSeedData(): DatabaseSchema {
     topics,
     syllabusMappings,
     resources,
-    userGoals,
-    studyPlans,
-    studySessions,
-    planProposals,
+    userGoals: includeDemoData ? userGoals : [],
+    studyPlans: includeDemoData ? studyPlans : [],
+    studySessions: includeDemoData ? studySessions : [],
+    planProposals: includeDemoData ? planProposals : [],
     eveningCheckins: [],
     preparationAssessments: [],
     planAdjustmentLogs: [],
     mistakeLogs: [],
-    topicProgress,
-    revisionSchedules,
+    topicProgress: includeDemoData ? topicProgress : [],
+    revisionSchedules: includeDemoData ? revisionSchedules : [],
     questions,
     tests,
-    testAttempts,
+    testAttempts: includeDemoData ? testAttempts : [],
     mainsQuestions,
     mainsSubmissions: [],
-    bookmarks,
-    studentNotes,
-    flashcards,
-    aiContentReviews,
+    bookmarks: includeDemoData ? bookmarks : [],
+    studentNotes: includeDemoData ? studentNotes : [],
+    flashcards: includeDemoData ? flashcards : [],
+    aiContentReviews: includeDemoData ? aiContentReviews : [],
     aiUsageLogs: [],
-    aiMemory,
-    aiFeedbacks,
+    aiMemory: includeDemoData ? aiMemory : [],
+    aiFeedbacks: includeDemoData ? aiFeedbacks : [],
     currentAffairs,
     subscriptionPlans,
-    subscriptions,
-    payments,
-    notifications,
-    notificationPreferences,
-    supportTickets,
+    subscriptions: includeDemoData ? subscriptions : [],
+    payments: includeDemoData ? payments : [],
+    notifications: includeDemoData ? notifications : [],
+    notificationPreferences: includeDemoData ? notificationPreferences : [],
+    supportTickets: includeDemoData ? supportTickets : [],
     featureFlags,
-    auditLogs,
+    auditLogs: includeDemoData ? auditLogs : [],
     platformSettings,
   };
 }

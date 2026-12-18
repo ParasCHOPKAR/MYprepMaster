@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
+import { isProductionRealDbMode, mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { requireRole } from "@/lib/auth/session";
 import { generateId } from "@/lib/auth/crypto";
 import { recordAuditLog } from "@/services/audit.service";
@@ -9,12 +9,24 @@ export async function GET() {
   if (auth.error) return auth.error;
 
   const db = await readDbAsync(true);
+  const realDbOnly = isProductionRealDbMode();
   return NextResponse.json({
-    aiReviews: db.aiContentReviews,
+    aiReviews: realDbOnly
+      ? db.aiContentReviews.filter((r) => r.id !== "airev_1" && r.id !== "airev_2")
+      : db.aiContentReviews,
     currentAffairs: db.currentAffairs,
     subscriptionPlans: db.subscriptionPlans,
-    payments: db.payments,
-    auditLogs: db.auditLogs,
+    payments: realDbOnly
+      ? db.payments.filter((p) => !p.id.startsWith("pay_demo_"))
+      : db.payments,
+    auditLogs: realDbOnly
+      ? db.auditLogs.filter(
+          (a) =>
+            a.id !== "aud_1" &&
+            a.id !== "aud_2" &&
+            !String(a.actorEmail || "").toLowerCase().endsWith("@mpscmaster.in")
+        )
+      : db.auditLogs,
     platformSettings: db.platformSettings,
     featureFlags: db.featureFlags,
   });

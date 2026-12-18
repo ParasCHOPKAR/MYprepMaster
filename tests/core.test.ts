@@ -56,6 +56,7 @@ import {
 } from "../src/lib/permissions/entitlements";
 import { readDb, resolveWritableDataDir } from "../src/lib/db/store";
 import {
+  mergeNormalizedOperationalIntoDb,
   mergeNormalizedUsersIntoDb,
   takeDbSnapshot,
   SYNCED_COLLECTION_KEYS,
@@ -101,6 +102,7 @@ import {
 import {
   applyAdminUserMutationInDraft,
   buildAdminOverviewData,
+  purgeDemoAndDummyArtifactsInDraft,
   revokeAdminSessionInDraft,
   sendAdminNotificationInDraft,
 } from "../src/lib/admin/service";
@@ -2174,4 +2176,103 @@ test("43. Admin overview scope filtering, CSV escaping, broadcast notifications,
   assert.ok(csv.includes("'=SUM(A1:A2)"));
   assert.ok(csv.includes("'+CMD|calc"));
   assert.ok(csv.includes("\"'=SUM(1,2)\""));
+});
+
+test("44. Production real-DB seed mode excludes all demo users, fake orders, tickets, and audits", () => {
+  const realSeed = createSeedData({ includeDemoData: false });
+
+  // Operational demo records must be strictly empty
+  assert.equal(realSeed.users.length, 0);
+  assert.equal(realSeed.payments.length, 0);
+  assert.equal(realSeed.subscriptions.length, 0);
+  assert.equal(realSeed.supportTickets.length, 0);
+  assert.equal(realSeed.auditLogs.length, 0);
+  assert.equal(realSeed.testAttempts.length, 0);
+  assert.equal(realSeed.studySessions.length, 0);
+  assert.equal(realSeed.aiContentReviews.length, 0);
+
+  // Official MPSC educational catalog & SaaS plans must stay intact
+  assert.ok(realSeed.posts.length >= 6);
+  assert.ok(realSeed.subjects.length >= 11);
+  assert.ok(realSeed.topics.length >= 18);
+  assert.ok(realSeed.questions.length >= 16);
+  assert.ok(realSeed.subscriptionPlans.some((p) => p.code === "PRO"));
+
+  const overview = buildAdminOverviewData(realSeed, { includeDemo: false });
+  assert.equal(overview.metrics.totalUsers, 0);
+  assert.equal(overview.metrics.totalRevenueInr, 0);
+  assert.equal(overview.metrics.openSupportTickets, 0);
+  assert.equal(overview.recentAuditLogs.length, 0);
+});
+
+test("45. Two-way MongoDB normalization imports Atlas records and purge removes demo/dummy artifacts", () => {
+  const db = createSeedData({ includeDemoData: false });
+  const nowIso = new Date().toISOString();
+
+  // Direct Atlas insert into `users` & `payments` should hydrate cleanly even when absent from PlatformStoreRecord
+  const insertedUsers = mergeNormalizedUsersIntoDb(db, [
+    {
+      userId: "usr_atlas_direct_1",
+      fullName: "Atlas Real Student",
+      email: "atlas.student@gmail.com",
+      passwordHash: hashPassword("AtlasPass@123"),
+      role: "student",
+      status: "active",
+      planCode: "PRO",
+      emailVerified: true,
+      onboardingCompleted: true,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+  ]);
+  assert.equal(insertedUsers.length, 1);
+  assert.equal(db.users.length, 1);
+
+  const syncedOps = mergeNormalizedOperationalIntoDb(db, {
+    payments: [
+      {
+        recordId: "pay_rzp_atlas_1",
+        userId: "usr_atlas_direct_1",
+        planCode: "PRO",
+        billingCycle: "MONTHLY",
+        amountInr: 299,
+        orderId: "order_RzpAtlas001",
+        paymentId: "pay_RzpAtlas001",
+        gateway: "RAZORPAY",
+        status: "PAID",
+        signatureVerified: true,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      },
+      {
+        recordId: "pay_dummy_atlas_1",
+        userId: "usr_atlas_direct_1",
+        planCode: "PRO",
+        billingCycle: "MONTHLY",
+        amountInr: 299,
+        orderId: "order_dummy_atlas_001",
+        gateway: "DUMMY",
+        status: "PAID",
+        signatureVerified: true,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      },
+    ],
+  });
+  assert.equal(syncedOps, 2);
+  assert.equal(db.payments.length, 2);
+
+  // Purge removes dummy payment + keeps real user and verified Razorpay order intact
+  const adminActor = {
+    id: "usr_atlas_admin",
+    email: "owner@gmail.com",
+    role: "super_admin" as const,
+  };
+  const purged = purgeDemoAndDummyArtifactsInDraft(db, adminActor, {
+    removeDummyPayments: true,
+  });
+  assert.equal(purged.paymentsRemoved, 1);
+  assert.equal(db.payments.length, 1);
+  assert.equal(db.payments[0].gateway, "RAZORPAY");
+  assert.equal(db.users.length, 1);
 });

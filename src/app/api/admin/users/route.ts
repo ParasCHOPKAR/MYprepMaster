@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
+import { isProductionRealDbMode, mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { appendAuditLog } from "@/lib/auth/audit";
 import { generateId, hashPassword } from "@/lib/auth/crypto";
 import { requireRole } from "@/lib/auth/session";
@@ -33,8 +33,13 @@ export async function GET(req: Request) {
   const userId = searchParams.get("userId")?.trim();
 
   const db = await readDbAsync(true);
+  const realDbOnly = isProductionRealDbMode();
   const users = db.users
-    .filter((u) => u.status !== "deleted")
+    .filter(
+      (u) =>
+        u.status !== "deleted" &&
+        (!realDbOnly || !u.email.toLowerCase().endsWith("@mpscmaster.in"))
+    )
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .map((u) => buildAdminUserSummary(db, u));
 
