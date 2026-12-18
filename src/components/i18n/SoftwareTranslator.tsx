@@ -381,16 +381,94 @@ export function SoftwareTranslator() {
 }
 
 /**
- * Compact header bar language selector (`EN | हिंदी | मराठी | ALL`) + quick Translator drawer button.
+ * Compact header bar language selector (`EN | हिंदी | मराठी | ALL`) or clean navbar dropdown + Translator trigger.
  */
 export function LanguageSwitcher({
   compact = false,
   showTranslatorButton = true,
+  variant = "pills",
 }: {
   compact?: boolean;
   showTranslatorButton?: boolean;
+  variant?: "pills" | "dropdown";
 }) {
   const { lang, setLang, setTranslatorOpen } = useAppStore();
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const dropRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function handleOutside(e: MouseEvent) {
+      if (dropRef.current && !dropRef.current.contains(e.target as Node)) {
+        setDropdownOpen(false);
+      }
+    }
+    if (dropdownOpen) {
+      document.addEventListener("mousedown", handleOutside);
+    }
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, [dropdownOpen]);
+
+  const currentOpt =
+    LANGUAGE_OPTIONS.find((o) => o.code === lang) ?? LANGUAGE_OPTIONS[0];
+
+  if (variant === "dropdown") {
+    return (
+      <div className="relative shrink-0" ref={dropRef} data-no-translate="true">
+        <button
+          type="button"
+          onClick={() => setDropdownOpen((v) => !v)}
+          aria-expanded={dropdownOpen}
+          aria-label="Select Interface Language"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-[#eadcdf] bg-[#faf6f2] hover:bg-[#fdf2f4] hover:border-[#d6aeb8] text-[#7a0d27] text-xs font-bold transition whitespace-nowrap"
+        >
+          <Languages className="w-3.5 h-3.5 shrink-0" />
+          <span>{currentOpt.short}</span>
+        </button>
+
+        {dropdownOpen && (
+          <div className="absolute right-0 mt-2 w-56 rounded-2xl bg-white border border-[#eadcdf] shadow-xl p-1.5 z-50">
+            <div className="px-2.5 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#6e5a60]">
+              Interface Language
+            </div>
+            {LANGUAGE_OPTIONS.map((opt) => (
+              <button
+                key={opt.code}
+                type="button"
+                onClick={() => {
+                  setLang(opt.code as LanguagePref);
+                  setDropdownOpen(false);
+                }}
+                className={cn(
+                  "w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold transition",
+                  lang === opt.code
+                    ? "bg-[#7a0d27] text-white"
+                    : "text-[#2b171c] hover:bg-[#fdf2f4] hover:text-[#7a0d27]"
+                )}
+              >
+                <span>{opt.label}</span>
+                {lang === opt.code && <Check className="w-3.5 h-3.5 shrink-0" />}
+              </button>
+            ))}
+            {showTranslatorButton && (
+              <div className="border-t border-[#f0e4e7] mt-1.5 pt-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDropdownOpen(false);
+                    setTranslatorOpen(true);
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-bold text-[#7a0d27] hover:bg-[#fdf2f4]"
+                >
+                  <ArrowRightLeft className="w-3.5 h-3.5" />
+                  Open Text Translator
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="flex items-center gap-1 shrink-0" data-no-translate="true">

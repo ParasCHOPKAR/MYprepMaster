@@ -61,66 +61,66 @@ import type { NotificationItem } from "@/types/domain";
 const NAV_SECTIONS = [
   {
     id: "workspace",
-    titleEn: "Student Command Centre",
-    titleHi: "छात्र कमांड सेंटर",
-    titleMr: "विद्यार्थी कमांड सेंटर",
+    titleEn: "Daily Study Flow",
+    titleHi: "दैनिक अध्ययन प्रवाह",
+    titleMr: "दैनंदिन अभ्यास प्रवाह",
     items: [
-      { href: "/dashboard", label: "Overview Dashboard", labelHi: "ओवरव्यू डैशबोर्ड", labelMr: "मुख्य डॅशबोर्ड", icon: LayoutDashboard },
+      { href: "/dashboard", label: "Overview", labelHi: "ओवरव्यू", labelMr: "डॅशबोर्ड", icon: LayoutDashboard },
       { href: "/today", label: "Today's Study", labelHi: "आज का अध्ययन", labelMr: "आजचा अभ्यास", icon: ListChecks },
       { href: "/my-plan", label: "My Study Plan", labelHi: "मेरी अध्ययन योजना", labelMr: "अभ्यास योजना", icon: CalendarDays },
-      { href: "/learning", label: "Learning Centre", labelHi: "लर्निंग सेंटर", labelMr: "अध्ययन केंद्र", icon: BookOpen },
-      { href: "/syllabus", label: "Syllabus Explorer", labelHi: "पाठ्यक्रम एक्सप्लोरर", labelMr: "अभ्यासक्रम एक्सप्लोरर", icon: BookOpen },
-      { href: "/calendar", label: "Timer & Calendar", labelHi: "टाइमर और कैलेंडर", labelMr: "टायमर व वेळापत्रक", icon: CalendarDays },
-      { href: "/revision", label: "Revision Centre", labelHi: "रिवीजन सेंटर", labelMr: "उजळणी केंद्र", icon: RotateCcw },
-      { href: "/performance", label: "My Performance", labelHi: "मेरा प्रदर्शन", labelMr: "माझी प्रगती", icon: BarChart3 },
-      { href: "/exam-guide", label: "11-Subject Guide & Pattern", labelHi: "11-विषय गाइड और पैटर्न", labelMr: "परीक्षा मार्गदर्शक", icon: GraduationCap },
-    ],
-  },
-  {
-    id: "subjects",
-    titleEn: "MPSC Subject Modules",
-    titleHi: "MPSC विषय मॉड्यूल",
-    titleMr: "विषयनिहाय अभ्यासक्रम",
-    collapsible: true,
-    items: [
-      { href: "/polity", label: "Polity & RTI/RTS (30 Ch)", labelHi: "राजव्यवस्था और RTI/RTS (30 Ch)", labelMr: "राज्यघटना (30 Ch)", icon: Scale },
-      { href: "/history", label: "History (26+29 Ch)", labelHi: "इतिहास (26+29 Ch)", labelMr: "इतिहास (26+29 Ch)", icon: Landmark },
-      { href: "/geography", label: "Geography (40+32 Ch)", labelHi: "भूगोल (40+32 Ch)", labelMr: "भूगोल (40+32 Ch)", icon: Globe2 },
-      { href: "/economy", label: "Economy + STI (44+40 Ch)", labelHi: "अर्थव्यवस्था + STI (44+40 Ch)", labelMr: "अर्थशास्त्र (44+40 Ch)", icon: IndianRupee },
-      { href: "/science", label: "Science & Tech (56 Ch)", labelHi: "विज्ञान और तकनीक (56 Ch)", labelMr: "सामान्य विज्ञान (56 Ch)", icon: Atom },
-      { href: "/environment", label: "Environment (49 Ch)", labelHi: "पर्यावरण (49 Ch)", labelMr: "पर्यावरण (49 Ch)", icon: Leaf },
-      { href: "/aptitude", label: "Maths & Reasoning (34 Ch)", labelHi: "गणित और तर्कशक्ति (34 Ch)", labelMr: "गणित व बुद्धिमत्ता (34 Ch)", icon: Calculator },
-      { href: "/current-affairs", label: "Current Affairs (36 Ch)", labelHi: "करंट अफेयर्स (36 Ch)", labelMr: "चालू घडामोडी (36 Ch)", icon: Newspaper },
-      { href: "/english", label: "English Grammar (26 Ch)", labelHi: "अंग्रेज़ी व्याकरण (26 Ch)", labelMr: "इंग्रजी व्याकरण (26 Ch)", icon: Languages },
-      { href: "/marathi", label: "Marathi Grammar (28 Ch)", labelHi: "मराठी व्याकरण (28 Ch)", labelMr: "मराठी व्याकरण (28 Ch)", icon: ScrollText },
+      { href: "/calendar", label: "Timer & Calendar", labelHi: "टाइमर और कैलेंडर", labelMr: "टायमर व वेळापत्रक", icon: Clock },
     ],
   },
   {
     id: "practice",
-    titleEn: "Practice, Tests & AI",
-    titleHi: "अभ्यास, टेस्ट और AI",
-    titleMr: "सराव, परीक्षा व AI",
+    titleEn: "Learn & Practice",
+    titleHi: "सीखें और अभ्यास करें",
+    titleMr: "अध्ययन व सराव",
     items: [
-      { href: "/practice", label: "Practice & Quiz", labelHi: "अभ्यास और क्विज़", labelMr: "सराव प्रश्न", icon: CheckSquare },
+      { href: "/learning", label: "Learning Centre", labelHi: "लर्निंग सेंटर", labelMr: "अध्ययन केंद्र", icon: BookOpen },
+      { href: "/syllabus", label: "Syllabus Explorer", labelHi: "पाठ्यक्रम एक्सप्लोरर", labelMr: "अभ्यासक्रम", icon: GraduationCap },
+      { href: "/revision", label: "Revision Centre", labelHi: "रिवीजन सेंटर", labelMr: "उजळणी केंद्र", icon: RotateCcw },
+      { href: "/practice", label: "Practice MCQs", labelHi: "अभ्यास प्रश्न", labelMr: "सराव प्रश्न", icon: CheckSquare },
       { href: "/tests", label: "Mock Tests", labelHi: "मॉक टेस्ट", labelMr: "सराव परीक्षा", icon: FileSpreadsheet },
       { href: "/pyq", label: "PYQ Archive", labelHi: "पिछले प्रश्नपत्र", labelMr: "मागील प्रश्नपत्रिका", icon: Archive },
       { href: "/mains", label: "Mains Writing", labelHi: "मुख्य परीक्षा लेखन", labelMr: "मुख्य लेखन", icon: PenTool },
-      { href: "/mistakes", label: "Mistake Notebook", labelHi: "गलती नोटबुक", labelMr: "चूक नोंदवही", icon: AlertTriangle },
-      { href: "/ai-tutor", label: "AI Study Coach", labelHi: "AI स्टडी कोच", labelMr: "AI अभ्यास मार्गदर्शक", icon: Sparkles },
-      { href: "/bookmarks", label: "Bookmarks", labelHi: "बुकमार्क", labelMr: "बुकमार्क्स", icon: Bookmark },
-      { href: "/notes", label: "Personal Notes", labelHi: "व्यक्तिगत नोट्स", labelMr: "वैयक्तिक टिपणे", icon: FileText },
+    ],
+  },
+  {
+    id: "subjects",
+    titleEn: "11 MPSC Subjects",
+    titleHi: "11 MPSC विषय",
+    titleMr: "११ विषय मॉड्यूल्स",
+    collapsible: true,
+    items: [
+      { href: "/exam-guide", label: "11-Subject Exam Guide", labelHi: "11-विषय परीक्षा गाइड", labelMr: "११ विषय मार्गदर्शक", icon: GraduationCap },
+      { href: "/polity", label: "Polity & RTI/RTS", labelHi: "राजव्यवस्था और RTI/RTS", labelMr: "राज्यघटना", icon: Scale },
+      { href: "/history", label: "History & MH Reformers", labelHi: "इतिहास", labelMr: "इतिहास", icon: Landmark },
+      { href: "/geography", label: "Geography & MH", labelHi: "भूगोल", labelMr: "भूगोल", icon: Globe2 },
+      { href: "/economy", label: "Economy + STI", labelHi: "अर्थव्यवस्था + STI", labelMr: "अर्थशास्त्र", icon: IndianRupee },
+      { href: "/science", label: "Science & Tech", labelHi: "विज्ञान और तकनीक", labelMr: "सामान्य विज्ञान", icon: Atom },
+      { href: "/environment", label: "Environment", labelHi: "पर्यावरण", labelMr: "पर्यावरण", icon: Leaf },
+      { href: "/aptitude", label: "Maths & Reasoning", labelHi: "गणित और तर्कशक्ति", labelMr: "गणित व बुद्धिमत्ता", icon: Calculator },
+      { href: "/current-affairs", label: "Current Affairs", labelHi: "करंट अफेयर्स", labelMr: "चालू घडामोडी", icon: Newspaper },
+      { href: "/english", label: "English Grammar", labelHi: "अंग्रेज़ी व्याकरण", labelMr: "इंग्रजी व्याकरण", icon: Languages },
+      { href: "/marathi", label: "Marathi Grammar", labelHi: "मराठी व्याकरण", labelMr: "मराठी व्याकरण", icon: ScrollText },
     ],
   },
   {
     id: "account",
-    titleEn: "Plan & Preferences",
-    titleHi: "योजना और प्राथमिकताएं",
-    titleMr: "सदस्यत्व व प्राधान्ये",
+    titleEn: "Analytics, AI & Account",
+    titleHi: "प्रदर्शन, AI और खाता",
+    titleMr: "प्रगती, AI व खाते",
     items: [
-      { href: "/settings/study", label: "Routine Builder & Prefs", labelHi: "रूटीन बिल्डर और प्राथमिकताएं", labelMr: "दैनंदिन वेळापत्रक व प्राधान्ये", icon: SlidersHorizontal },
-      { href: "/subscription", label: "Subscription", labelHi: "सदस्यता योजना", labelMr: "सदस्यत्व", icon: CreditCard },
+      { href: "/performance", label: "My Performance", labelHi: "मेरा प्रदर्शन", labelMr: "माझी प्रगती", icon: BarChart3 },
+      { href: "/mistakes", label: "Mistake Notebook", labelHi: "गलती नोटबुक", labelMr: "चूक नोंदवही", icon: AlertTriangle },
+      { href: "/ai-tutor", label: "AI Study Coach", labelHi: "AI स्टडी कोच", labelMr: "AI अभ्यास मार्गदर्शक", icon: Sparkles },
+      { href: "/bookmarks", label: "Bookmarks", labelHi: "बुकमार्क", labelMr: "बुकमार्क्स", icon: Bookmark },
+      { href: "/notes", label: "Personal Notes", labelHi: "व्यक्तिगत नोट्स", labelMr: "वैयक्तिक टिपणे", icon: FileText },
+      { href: "/settings/study", label: "24h Routine & Prefs", labelHi: "रूटीन और प्राथमिकताएं", labelMr: "वेळापत्रक व प्राधान्ये", icon: SlidersHorizontal },
+      { href: "/subscription", label: "My Plan & Billing", labelHi: "सदस्यता योजना", labelMr: "सदस्यत्व", icon: CreditCard },
       { href: "/support", label: "Support & Feedback", labelHi: "सहायता और सुझाव", labelMr: "मदत व अभिप्राय", icon: LifeBuoy },
-      { href: "/settings", label: "Settings", labelHi: "सेटिंग्स", labelMr: "सेटिंग्ज", icon: Settings },
+      { href: "/settings", label: "Account Settings", labelHi: "सेटिंग्स", labelMr: "सेटिंग्ज", icon: Settings },
     ],
   },
 ];
@@ -147,6 +147,7 @@ const PLAN_UPGRADE_DETAILS: Record<
 };
 
 const SUBJECT_PATHS = [
+  "/exam-guide",
   "/polity",
   "/history",
   "/geography",
@@ -372,9 +373,9 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen flex bg-[#faf6f2] text-[#1f1216] overflow-x-hidden">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:w-64 xl:w-68 lg:flex-col bg-[#4a0717] text-[#f9eef1] shrink-0 shadow-xl">
-        <div className="h-18 px-4 py-2.5 flex items-center justify-center border-b border-[#630c21]">
-          <Link href="/" className="w-full flex justify-center" title="Go to Home Page">
+      <aside className="hidden lg:flex lg:w-64 xl:w-68 lg:flex-col bg-gradient-to-b from-[#4a0717] via-[#400513] to-[#2e030d] text-[#f9eef1] shrink-0 shadow-xl sticky top-0 h-screen">
+        <div className="h-[70px] px-4 py-2.5 flex items-center justify-center border-b border-[#630c21]/80">
+          <Link href="/" className="w-full flex justify-center" title="Go to Public Home Page">
             <BrandLogo variant="light-card" />
           </Link>
         </div>
@@ -389,19 +390,20 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
                   <button
                     type="button"
                     onClick={() => setSubjectsExpanded((prev) => !prev)}
-                    className="w-full flex items-center justify-between px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-[#e5b339] hover:text-white"
+                    className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[#380410]/70 border border-[#681026]/70 text-[10px] font-extrabold uppercase tracking-wider text-[#e5b339] hover:text-white transition"
                   >
                     <span>
                       {lang === "MR"
                         ? section.titleMr
                         : lang === "HI"
                         ? section.titleHi
-                        : section.titleEn}
+                        : section.titleEn}{" "}
+                      (11)
                     </span>
                     {open ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
                   </button>
                 ) : (
-                  <div className="px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-[#dfb3be]">
+                  <div className="px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-[#e5b339]/90">
                     {lang === "MR"
                       ? section.titleMr
                       : lang === "HI"
@@ -424,12 +426,12 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
                           key={item.href}
                           href={item.href}
                           className={cn(
-                            "flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13px] font-medium transition-colors",
+                            "flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13px] font-medium transition-all",
                             isActive
-                              ? "bg-[#7a0d27] text-white font-semibold shadow-xs"
+                              ? "bg-[#7a0d27] text-white font-semibold border-l-4 border-[#e5b339] shadow-xs"
                               : itemAllowed
-                              ? "text-[#ebd4da] hover:bg-[#620c21] hover:text-white"
-                              : "text-[#cfa9b3] hover:bg-[#620c21]/70 hover:text-white"
+                              ? "text-[#ebd4da] hover:bg-[#620c21]/80 hover:text-white"
+                              : "text-[#cfa9b3] hover:bg-[#620c21]/60 hover:text-white"
                           )}
                         >
                           <span className="flex items-center gap-2.5 min-w-0">
@@ -581,23 +583,23 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0 overflow-x-hidden">
-        <header className="h-16 bg-white/95 backdrop-blur border-b border-[#eadcdf] px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 sticky top-0 z-30">
-          <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
+        <header className="h-16 bg-white/95 backdrop-blur-md border-b border-[#eadcdf] px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2 sticky top-0 z-30">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1 overflow-hidden">
             <button
               onClick={() => setMobileOpen(true)}
-              className="lg:hidden p-2 rounded-lg border border-[#eadcdf] text-[#7a0d27] shrink-0"
+              className="lg:hidden p-2 rounded-xl border border-[#eadcdf] bg-[#faf6f2] text-[#7a0d27] shrink-0"
               aria-label="Open navigation"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <div className="hidden sm:flex items-center gap-1.5 text-xs text-[#6e5a60] min-w-0 overflow-hidden">
-              <span className="px-2 py-0.5 rounded-lg bg-[#fdf2f4] border border-[#e7c5ce] text-[#7a0d27] font-extrabold shrink-0">
-                {currentPlanLabel} Plan
+            <div className="flex items-center gap-2 text-xs text-[#6e5a60] min-w-0 overflow-hidden">
+              <span className="px-2.5 py-1 rounded-lg bg-[#fdf2f4] border border-[#e7c5ce] text-[#7a0d27] font-extrabold shrink-0 whitespace-nowrap">
+                {currentPlanLabel}
               </span>
               {activeNavItem && (
                 <>
-                  <span className="text-[#d2bcc2] shrink-0">/</span>
-                  <span className="font-bold text-[#1f1216] truncate">
+                  <span className="hidden sm:inline text-[#d2bcc2] shrink-0">/</span>
+                  <span className="font-bold text-[#1f1216] truncate text-sm sm:text-xs">
                     {lang === "MR"
                       ? activeNavItem.labelMr
                       : lang === "HI"
@@ -606,23 +608,26 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
                   </span>
                 </>
               )}
-              <span className="hidden xl:inline text-[#d2bcc2] shrink-0">|</span>
-              <Link
-                href="/exam-guide"
-                className="hidden xl:inline hover:text-[#7a0d27] font-bold text-[#7a0d27] shrink-0"
-              >
-                11 Subjects Hub
-              </Link>
             </div>
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {pathname !== "/today" && (
+              <Link
+                href="/today"
+                className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-bold whitespace-nowrap transition shadow-xs"
+              >
+                <ListChecks className="w-3.5 h-3.5 text-[#e5b339]" />
+                <span>Today&apos;s Study</span>
+              </Link>
+            )}
+
             {/* Global Shared Study Timer Pill */}
             {timerBadge && (
               <Link
                 href="/calendar"
                 title={`Active Study Timer: ${timerBadge.title}`}
-                className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-[11px] font-mono font-bold transition ${
+                className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-mono font-bold transition ${
                   timerBadge.running
                     ? "bg-emerald-50 border-emerald-300 text-emerald-800 animate-pulse"
                     : "bg-[#faf6f2] border-[#eadcdf] text-[#7a0d27]"
@@ -633,14 +638,14 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
                   {String(Math.floor(timerBadge.seconds / 60)).padStart(2, "0")}:
                   {String(timerBadge.seconds % 60).padStart(2, "0")}
                 </span>
-                <span className="hidden md:inline max-w-[110px] truncate font-sans font-semibold">
+                <span className="hidden xl:inline max-w-[110px] truncate font-sans font-semibold">
                   • {timerBadge.title}
                 </span>
               </Link>
             )}
 
-            {/* Trilingual Software Translator Switcher */}
-            <LanguageSwitcher compact />
+            {/* Sleek Dropdown Language + Translator Switcher */}
+            <LanguageSwitcher variant="dropdown" />
 
             {/* Notification Bell */}
             <div className="relative" ref={notifRef}>
@@ -724,7 +729,7 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
           </div>
         )}
 
-        <main className="flex-1 p-4 lg:p-6 xl:p-8 max-w-7xl w-full mx-auto min-w-0 overflow-x-hidden">
+        <main className="flex-1 p-4 lg:p-6 xl:p-8 pb-24 lg:pb-8 max-w-7xl w-full mx-auto min-w-0 overflow-x-hidden">
           {routeAllowed ? (
             children
           ) : (
@@ -770,6 +775,42 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
           )}
         </main>
       </div>
+
+      {/* Mobile Bottom Quick-Navigation Bar */}
+      <nav
+        aria-label="Mobile quick workspace navigation"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#eadcdf] px-2 py-1.5 grid grid-cols-5 gap-1 shadow-lg"
+      >
+        {[
+          { href: "/dashboard", label: "Home", icon: LayoutDashboard },
+          { href: "/today", label: "Today", icon: ListChecks },
+          { href: "/practice", label: "Practice", icon: CheckSquare },
+          { href: "/ai-tutor", label: "AI Coach", icon: Sparkles },
+        ].map((item) => {
+          const Icon = item.icon;
+          const active = pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(item.href));
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={`flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-bold transition ${
+                active ? "bg-[#fdf2f4] text-[#7a0d27]" : "text-[#6e5a60] hover:text-[#7a0d27]"
+              }`}
+            >
+              <Icon className="w-4 h-4 mb-0.5" />
+              <span className="truncate">{item.label}</span>
+            </Link>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => setMobileOpen(true)}
+          className="flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-bold text-[#6e5a60] hover:text-[#7a0d27]"
+        >
+          <Menu className="w-4 h-4 mb-0.5" />
+          <span>Menu</span>
+        </button>
+      </nav>
 
       {pathname !== "/dashboard" && (
         <FreeChatbotWidget

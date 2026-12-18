@@ -15,7 +15,6 @@ import {
 import { useAppStore, type ClientUser } from "@/stores/app-store";
 import { normalizePlanCode } from "@/lib/permissions/entitlements";
 import { LanguageSwitcher } from "@/components/i18n/SoftwareTranslator";
-import type { LanguagePref } from "@/types/domain";
 
 function getInitials(name?: string | null): string {
   const parts = (name || "U").trim().split(/\s+/);
@@ -33,7 +32,6 @@ export function PublicHeaderAccount({
   const router = useRouter();
   const {
     user: storeUser,
-    lang,
     setUser,
     setLang,
     setActivePlan,
@@ -110,25 +108,11 @@ export function PublicHeaderAccount({
 
   return (
     <div className="flex items-center gap-2 shrink-0">
-      <div className="hidden sm:block">
-        <LanguageSwitcher compact />
-      </div>
-      <select
-        aria-label="Language"
-        data-no-translate="true"
-        value={lang}
-        onChange={(e) => setLang(e.target.value as LanguagePref)}
-        className="sm:hidden px-2 py-1.5 rounded-lg border border-[#eadcdf] bg-[#faf6f2] text-[#7a0d27] text-xs font-bold"
-      >
-        <option value="EN">EN</option>
-        <option value="HI">हिंदी</option>
-        <option value="MR">मराठी</option>
-        <option value="BOTH">ALL</option>
-      </select>
+      <LanguageSwitcher variant="dropdown" />
       <Link
         href="/exams"
-        aria-label="Search Exams"
-        className="hidden sm:inline-flex items-center justify-center w-9 h-9 rounded-full text-[#4b2d35] hover:bg-[#fdf2f4] hover:text-[#7a0d27]"
+        aria-label="Search Exams & Syllabus"
+        className="hidden xl:inline-flex items-center justify-center w-9 h-9 rounded-xl border border-[#eadcdf] bg-[#faf6f2] text-[#4b2d35] hover:bg-[#fdf2f4] hover:text-[#7a0d27] transition"
       >
         <Search className="w-4 h-4" />
       </Link>
@@ -137,7 +121,7 @@ export function PublicHeaderAccount({
         <>
           <Link
             href={workspaceHref}
-            className="hidden md:inline-flex items-center gap-1.5 bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-lg shadow-sm transition-colors"
+            className="hidden md:inline-flex items-center gap-1.5 bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow-sm transition-colors whitespace-nowrap"
           >
             {isStaff ? (
               <Shield className="w-3.5 h-3.5 text-[#e5b339]" />

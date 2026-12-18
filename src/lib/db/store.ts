@@ -247,7 +247,8 @@ function hydrateSchemaDefaults(
     }
     for (const dses of defaults.studySessions) {
       if (
-        (dses.userId === "usr_student_free" ||
+        (dses.userId === "usr_student_demo" ||
+          dses.userId === "usr_student_free" ||
           dses.userId === "usr_student_starter" ||
           dses.userId === "usr_student_coach") &&
         !db.studySessions.some((s) => s.id === dses.id)
@@ -258,7 +259,9 @@ function hydrateSchemaDefaults(
     }
     for (const drev of defaults.revisionSchedules) {
       if (
-        (drev.userId === "usr_student_starter" || drev.userId === "usr_student_coach") &&
+        (drev.userId === "usr_student_demo" ||
+          drev.userId === "usr_student_starter" ||
+          drev.userId === "usr_student_coach") &&
         !db.revisionSchedules.some((r) => r.id === drev.id)
       ) {
         db.revisionSchedules.push(drev);

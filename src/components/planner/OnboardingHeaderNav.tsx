@@ -67,7 +67,7 @@ export function OnboardingHeaderNav({
               {secondaryActionLabel}
             </Link>
           )}
-          <LanguageSwitcher compact />
+          <LanguageSwitcher variant="dropdown" />
           <Link
             href="/dashboard"
             className="px-3 py-1.5 rounded-xl text-xs font-bold text-[#6e5a60] hover:text-[#7a0d27] hover:bg-[#faf6f2] transition"

@@ -1,0 +1,375 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import {
+  Archive,
+  Award,
+  BookOpen,
+  CalendarDays,
+  ChevronDown,
+  FileText,
+  GraduationCap,
+  Landmark,
+  Menu,
+  ShieldCheck,
+  Sparkles,
+  Users,
+  X,
+} from "lucide-react";
+import { BrandLogo } from "@/components/ui/BrandLogo";
+import { LanguageSwitcher } from "@/components/i18n/SoftwareTranslator";
+import { PublicHeaderAccount } from "@/components/layout/PublicHeaderAccount";
+import type { ClientUser } from "@/stores/app-store";
+
+type DropdownKey = "exams" | "subjects" | "resources" | null;
+
+const EXAM_LINKS = [
+  {
+    href: "/exams",
+    title: "Complete Exam Guide & Pattern",
+    sub: "Prelims, Mains Paper 1 & 2, negative marking & PYQs",
+    icon: GraduationCap,
+  },
+  {
+    href: "/exams?group=GROUP_B",
+    title: "MPSC Group B Combined",
+    sub: "STI (State Tax Inspector), ASO & PSI combined blueprint",
+    icon: Landmark,
+  },
+  {
+    href: "/exams?group=GROUP_C",
+    title: "MPSC Group C Services",
+    sub: "Clerk-Typist, Tax Assistant, Excise & Tech Assistant",
+    icon: Users,
+  },
+  {
+    href: "/onboarding",
+    title: "24h Routine & Study Plan Setup",
+    sub: "Generate a realistic schedule tailored to your daily hours",
+    icon: CalendarDays,
+  },
+];
+
+const SUBJECT_LINKS = [
+  { href: "/polity", title: "Indian Polity & RTI/RTS", chapters: "30 Ch" },
+  { href: "/history", title: "History & MH Reformers", chapters: "55 Ch" },
+  { href: "/geography", title: "Geography & Maharashtra", chapters: "72 Ch" },
+  { href: "/economy", title: "Economy & STI Finance", chapters: "84 Ch" },
+  { href: "/science", title: "General Science & Tech", chapters: "56 Ch" },
+  { href: "/environment", title: "Environment & Ecology", chapters: "49 Ch" },
+  { href: "/aptitude", title: "Maths & Reasoning", chapters: "34 Ch" },
+  { href: "/current-affairs", title: "Current Affairs", chapters: "36 Ch" },
+  { href: "/english", title: "English Grammar", chapters: "26 Ch" },
+  { href: "/marathi", title: "Marathi Grammar", chapters: "28 Ch" },
+];
+
+const RESOURCE_LINKS = [
+  { href: "/pyq", title: "MPSC PYQ Archive", sub: "Previous questions mapped to topics", icon: Archive },
+  { href: "/ai-tutor", title: "Bilingual AI Study Coach", sub: "Grounded EN + मराठी doubts & quizzes", icon: Sparkles },
+  { href: "/docs", title: "Platform Documentation", sub: "Architecture, syllabus & user workflows", icon: FileText },
+  { href: "/contact", title: "Contact & Student Support", sub: "Help desk, corrections & guidance", icon: ShieldCheck },
+];
+
+export function PublicHeaderNav({
+  activeNav = "home",
+  initialUser = null,
+}: {
+  activeNav?: string;
+  initialUser?: ClientUser | null;
+}) {
+  const [openMenu, setOpenMenu] = useState<DropdownKey>(null);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const navRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function handleOutside(e: MouseEvent) {
+      if (navRef.current && !navRef.current.contains(e.target as Node)) {
+        setOpenMenu(null);
+      }
+    }
+    function handleEscape(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setOpenMenu(null);
+        setMobileOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, []);
+
+  const navBtnClass = (isActive: boolean) =>
+    `inline-flex items-center gap-1 px-3 py-2 rounded-xl text-[13px] font-semibold whitespace-nowrap transition-colors ${
+      isActive
+        ? "bg-[#fdf2f4] text-[#7a0d27] font-bold"
+        : "text-[#3b2329] hover:bg-[#faf6f2] hover:text-[#7a0d27]"
+    }`;
+
+  return (
+    <header className="bg-white/95 backdrop-blur-md border-b border-[#eadcdf] sticky top-0 z-40 shadow-2xs">
+      <div
+        ref={navRef}
+        className="max-w-7xl mx-auto px-3 sm:px-6 h-[72px] flex items-center justify-between gap-3"
+      >
+        {/* Left: Mobile Trigger + Brand */}
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setMobileOpen(true)}
+            aria-label="Open navigation menu"
+            className="lg:hidden p-2 rounded-xl border border-[#eadcdf] bg-[#faf6f2] text-[#7a0d27] hover:bg-[#fdf2f4]"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+          <Link href="/" className="flex items-center shrink-0 overflow-hidden">
+            <BrandLogo variant="compact" className="h-[54px] sm:h-[60px] w-auto" />
+          </Link>
+        </div>
+
+        {/* Center: Clean Non-Wrapping Desktop Navigation with Real Dropdowns */}
+        <nav className="hidden lg:flex items-center gap-1">
+          <Link href="/" className={navBtnClass(activeNav === "home")}>
+            Home
+          </Link>
+
+          {/* Exams Dropdown */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setOpenMenu((m) => (m === "exams" ? null : "exams"))}
+              aria-expanded={openMenu === "exams"}
+              className={navBtnClass(activeNav === "exams" || openMenu === "exams")}
+            >
+              <span>Exams</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 opacity-75 transition-transform ${
+                  openMenu === "exams" ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+            {openMenu === "exams" && (
+              <div className="absolute left-0 mt-2 w-80 rounded-2xl bg-white border border-[#eadcdf] shadow-xl p-2 z-50 space-y-1">
+                {EXAM_LINKS.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => setOpenMenu(null)}
+                      className="flex items-start gap-3 p-2.5 rounded-xl hover:bg-[#fdf2f4] transition group"
+                    >
+                      <span className="w-8 h-8 rounded-lg bg-[#faf6f2] border border-[#eadcdf] text-[#7a0d27] flex items-center justify-center shrink-0 group-hover:bg-white">
+                        <Icon className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-[#1f1216] group-hover:text-[#7a0d27]">
+                          {item.title}
+                        </div>
+                        <div className="text-[11px] text-[#6e5a60] leading-snug mt-0.5">
+                          {item.sub}
+                        </div>
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Subjects Mega Dropdown */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setOpenMenu((m) => (m === "subjects" ? null : "subjects"))}
+              aria-expanded={openMenu === "subjects"}
+              className={navBtnClass(activeNav === "subjects" || openMenu === "subjects")}
+            >
+              <span>Subjects</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 opacity-75 transition-transform ${
+                  openMenu === "subjects" ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+            {openMenu === "subjects" && (
+              <div className="absolute left-0 mt-2 w-[420px] rounded-2xl bg-white border border-[#eadcdf] shadow-xl p-3 z-50 space-y-2.5">
+                <div className="flex items-center justify-between px-1">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#7a0d27]">
+                    All 11 MPSC Prelims &amp; Mains Modules
+                  </span>
+                  <Link
+                    href="/exam-guide"
+                    onClick={() => setOpenMenu(null)}
+                    className="text-[11px] font-bold text-[#7a0d27] hover:underline"
+                  >
+                    11-Subject Hub →
+                  </Link>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {SUBJECT_LINKS.map((sub) => (
+                    <Link
+                      key={sub.href}
+                      href={sub.href}
+                      onClick={() => setOpenMenu(null)}
+                      className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border border-transparent hover:border-[#eadcdf] hover:bg-[#fdf2f4] text-xs font-semibold text-[#2b171c] hover:text-[#7a0d27] transition"
+                    >
+                      <span className="truncate">{sub.title}</span>
+                      <span className="text-[10px] font-bold text-[#6e5a60] bg-[#faf6f2] px-1.5 py-0.5 rounded shrink-0">
+                        {sub.chapters}
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <Link href="/tests" className={navBtnClass(activeNav === "tests")}>
+            Mock Tests
+          </Link>
+
+          <Link
+            href={initialUser ? "/my-plan" : "/onboarding"}
+            className={navBtnClass(activeNav === "plan")}
+          >
+            Study Plan
+          </Link>
+
+          {/* Resources Dropdown */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setOpenMenu((m) => (m === "resources" ? null : "resources"))}
+              aria-expanded={openMenu === "resources"}
+              className={navBtnClass(activeNav === "resources" || openMenu === "resources")}
+            >
+              <span>Resources</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 opacity-75 transition-transform ${
+                  openMenu === "resources" ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+            {openMenu === "resources" && (
+              <div className="absolute right-0 mt-2 w-72 rounded-2xl bg-white border border-[#eadcdf] shadow-xl p-2 z-50 space-y-1">
+                {RESOURCE_LINKS.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => setOpenMenu(null)}
+                      className="flex items-start gap-3 p-2.5 rounded-xl hover:bg-[#fdf2f4] transition group"
+                    >
+                      <span className="w-8 h-8 rounded-lg bg-[#faf6f2] border border-[#eadcdf] text-[#7a0d27] flex items-center justify-center shrink-0">
+                        <Icon className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-[#1f1216] group-hover:text-[#7a0d27]">
+                          {item.title}
+                        </div>
+                        <div className="text-[11px] text-[#6e5a60] leading-snug mt-0.5">
+                          {item.sub}
+                        </div>
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <Link href="/pricing" className={navBtnClass(activeNav === "pricing")}>
+            Pricing
+          </Link>
+        </nav>
+
+        {/* Right: Language Dropdown, Search, Account/Auth */}
+        <PublicHeaderAccount initialUser={initialUser} />
+      </div>
+
+      {/* Mobile Full Slide-Over Navigation Drawer */}
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div
+            className="fixed inset-0 bg-[#2b060f]/55 backdrop-blur-xs"
+            onClick={() => setMobileOpen(false)}
+          />
+          <aside className="relative w-80 max-w-[88vw] bg-white text-[#1f1216] flex flex-col z-10 shadow-2xl h-full">
+            <div className="h-[70px] px-4 border-b border-[#eadcdf] flex items-center justify-between">
+              <Link href="/" onClick={() => setMobileOpen(false)}>
+                <BrandLogo variant="compact" className="h-12 w-auto" />
+              </Link>
+              <button
+                type="button"
+                onClick={() => setMobileOpen(false)}
+                aria-label="Close mobile menu"
+                className="p-2 rounded-xl border border-[#eadcdf] text-[#7a0d27]"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 space-y-5">
+              <div className="space-y-1">
+                <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#6e5a60] px-2">
+                  Explore Platform
+                </div>
+                {[
+                  { href: "/", label: "Home", icon: Award },
+                  { href: "/exams", label: "MPSC Exams & Pattern", icon: GraduationCap },
+                  { href: "/tests", label: "Mock Tests & Practice", icon: BookOpen },
+                  { href: initialUser ? "/my-plan" : "/onboarding", label: "24h Study Plan Builder", icon: CalendarDays },
+                  { href: "/pyq", label: "PYQ Archive", icon: Archive },
+                  { href: "/pricing", label: "Subscription Plans", icon: Sparkles },
+                ].map((link) => {
+                  const Icon = link.icon;
+                  return (
+                    <Link
+                      key={link.href}
+                      href={link.href}
+                      onClick={() => setMobileOpen(false)}
+                      className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-[#2b171c] hover:bg-[#fdf2f4] hover:text-[#7a0d27]"
+                    >
+                      <Icon className="w-4 h-4 text-[#7a0d27]" />
+                      {link.label}
+                    </Link>
+                  );
+                })}
+              </div>
+
+              <div className="space-y-2 border-t border-[#f0e4e7] pt-4">
+                <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#6e5a60] px-2">
+                  Quick Subject Modules
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {SUBJECT_LINKS.slice(0, 8).map((sub) => (
+                    <Link
+                      key={sub.href}
+                      href={sub.href}
+                      onClick={() => setMobileOpen(false)}
+                      className="px-2.5 py-2 rounded-xl bg-[#faf6f2] border border-[#eadcdf] text-[11px] font-bold text-[#3b2329] hover:text-[#7a0d27] truncate"
+                    >
+                      {sub.title}
+                    </Link>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2 border-t border-[#f0e4e7] pt-4">
+                <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#6e5a60] px-1">
+                  Language &amp; Translator
+                </div>
+                <LanguageSwitcher />
+              </div>
+            </div>
+          </aside>
+        </div>
+      )}
+    </header>
+  );
+}

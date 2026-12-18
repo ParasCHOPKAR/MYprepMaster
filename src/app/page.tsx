@@ -173,27 +173,16 @@ export default async function HomePage() {
               </div>
             )}
 
-            <div className="flex items-center gap-3 pt-2">
-              <div className="flex -space-x-2">
-                {["A", "S", "N"].map((ch, idx) => (
-                  <div
-                    key={ch}
-                    className={`w-8 h-8 rounded-full border-2 border-white flex items-center justify-center text-xs font-bold text-white ${
-                      idx === 0
-                        ? "bg-[#7a0d27]"
-                        : idx === 1
-                        ? "bg-[#d49a24]"
-                        : "bg-[#4b0718]"
-                    }`}
-                  >
-                    {ch}
-                  </div>
-                ))}
-              </div>
-              <p className="text-xs text-[#4b383d] font-medium">
-                Bilingual <span className="font-bold text-[#7a0d27]">English + मराठी</span>{" "}
-                preparation built for MPSC aspirants across Maharashtra
-              </p>
+            <div className="flex flex-wrap items-center gap-2 pt-2 text-[11px] font-bold">
+              <span className="px-3 py-1.5 rounded-xl bg-white border border-[#e7cdd3] text-[#7a0d27] shadow-2xs">
+                11 MPSC Subjects
+              </span>
+              <span className="px-3 py-1.5 rounded-xl bg-white border border-[#e7cdd3] text-[#4b383d] shadow-2xs">
+                English &bull; हिंदी &bull; मराठी
+              </span>
+              <span className="px-3 py-1.5 rounded-xl bg-[#fef7e5] border border-[#edd086] text-[#8a5d07] shadow-2xs">
+                24h Smart Routine &amp; AI Coach
+              </span>
             </div>
           </div>
 
@@ -239,7 +228,7 @@ export default async function HomePage() {
 
       {/* 5-ITEM QUICK FEATURE BAR (Floating strip right below hero) */}
       <section className="max-w-6xl mx-auto px-4 w-full -mt-7 relative z-20">
-        <div className="bg-white rounded-2xl border border-[#eadcdf] shadow-lg shadow-[#7a0d27]/5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-[#f1e5e8]">
+        <div className="bg-white rounded-2xl border border-[#eadcdf] shadow-xl shadow-[#7a0d27]/8 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-[#f1e5e8]">
           {[
             { href: "/syllabus", title: "Study", sub: "Chapter-wise learning", icon: BookOpen },
             { href: "/practice", title: "Practice", sub: "Topic-wise MCQs", icon: Target },
@@ -252,13 +241,15 @@ export default async function HomePage() {
               <Link
                 key={item.title}
                 href={item.href}
-                className="p-4 flex items-center gap-3 hover:bg-[#fdf2f4]/60 transition-colors first:rounded-tl-2xl last:rounded-br-2xl"
+                className="p-4 flex items-center gap-3 hover:bg-[#fdf2f4]/70 hover:-translate-y-0.5 transition-all first:rounded-tl-2xl last:rounded-br-2xl group"
               >
-                <div className="w-10 h-10 rounded-xl bg-[#fdf2f4] border border-[#f0d6dc] flex items-center justify-center text-[#7a0d27] shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-[#fdf2f4] border border-[#f0d6dc] group-hover:bg-[#7a0d27] group-hover:text-white flex items-center justify-center text-[#7a0d27] transition-colors shrink-0">
                   <Icon className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-sm font-bold text-[#1f1216] truncate">{item.title}</div>
+                  <div className="text-sm font-bold text-[#1f1216] truncate group-hover:text-[#7a0d27]">
+                    {item.title}
+                  </div>
                   <div className="text-[11px] text-[#6e5a60] truncate">{item.sub}</div>
                 </div>
               </Link>
@@ -357,6 +348,65 @@ export default async function HomePage() {
               </Link>
             );
           })}
+        </div>
+
+        {/* 3 Clear Steps Workflow Strip */}
+        <div className="bg-white rounded-2xl border border-[#eadcdf] p-5 sm:p-6 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <h3 className="text-sm font-extrabold text-[#1f1216] uppercase tracking-wider">
+              How Your Daily Preparation Works in 3 Steps
+            </h3>
+            <Link
+              href={sessionUser ? workspaceHref : "/auth"}
+              className="text-xs font-bold text-[#7a0d27] hover:underline"
+            >
+              {sessionUser ? "Continue Studying →" : "Create Free Account →"}
+            </Link>
+          </div>
+          <div className="grid md:grid-cols-3 gap-4">
+            {[
+              {
+                step: "Step 1",
+                title: "Map Your Real 24h Routine",
+                desc: "Enter sleep, job/college & meals OR choose 1 of 5 templates so study blocks never clash with real life.",
+                href: "/onboarding",
+                cta: "Setup Routine",
+              },
+              {
+                step: "Step 2",
+                title: "Preview 5 Feasible Plans",
+                desc: "System calculates required syllabus hours, revision slots & mocks — pick the plan that fits your exam date.",
+                href: "/my-plan",
+                cta: "View Planner",
+              },
+              {
+                step: "Step 3",
+                title: "Execute Today's Study Daily",
+                desc: "Follow today's exact topic checklist, track study timer minutes, solve PYQs, and watch readiness grow.",
+                href: "/today",
+                cta: "Open Today's Study",
+              },
+            ].map((s) => (
+              <Link
+                key={s.step}
+                href={s.href}
+                className="p-4 rounded-xl bg-[#faf6f2] border border-[#eadcdf] hover:border-[#7a0d27] hover:bg-[#fdf2f4]/60 transition flex flex-col justify-between gap-3 group"
+              >
+                <div className="space-y-1">
+                  <span className="inline-block px-2 py-0.5 rounded-md bg-[#7a0d27] text-[#e5b339] text-[10px] font-extrabold uppercase">
+                    {s.step}
+                  </span>
+                  <div className="text-sm font-extrabold text-[#1f1216] group-hover:text-[#7a0d27]">
+                    {s.title}
+                  </div>
+                  <p className="text-xs text-[#5d4249] leading-relaxed">{s.desc}</p>
+                </div>
+                <span className="text-xs font-bold text-[#7a0d27] inline-flex items-center gap-1">
+                  {s.cta} <ArrowRight className="w-3.5 h-3.5" />
+                </span>
+              </Link>
+            ))}
+          </div>
         </div>
       </section>
 

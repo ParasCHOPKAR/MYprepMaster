@@ -14,6 +14,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { BrandLogo } from "@/components/ui/BrandLogo";
+import { PublicHeaderNav } from "@/components/layout/PublicHeaderNav";
 import { normalizePlanCode } from "@/lib/permissions/entitlements";
 import { useAppStore, type ClientUser } from "@/stores/app-store";
 
@@ -591,7 +592,9 @@ function UnifiedAuthInner() {
       : activePlanObj.price;
 
   return (
-    <div className="min-h-screen bg-[#faf6f2] py-6 sm:py-10 px-4 flex items-center justify-center">
+    <div className="min-h-screen flex flex-col bg-[#faf6f2]">
+      <PublicHeaderNav activeNav="auth" />
+      <main className="flex-1 py-6 sm:py-10 px-4 flex items-center justify-center">
       <div className="w-full max-w-5xl grid lg:grid-cols-12 gap-6 items-start">
         {/* LEFT COLUMN: Unified Auth Flow */}
         <div className="lg:col-span-5 bg-white rounded-2xl border border-[#eadcdf] shadow-sm p-6 sm:p-7 space-y-5">
@@ -1318,6 +1321,7 @@ function UnifiedAuthInner() {
           </div>
         </div>
       </div>
+      </main>
     </div>
   );
 }

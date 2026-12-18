@@ -287,7 +287,11 @@ export function FreeChatbotWidget({
   }, [messages, open, sending]);
 
   return (
-    <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end">
+    <div
+      className={`fixed right-4 lg:right-5 z-50 flex flex-col items-end ${
+        surface === "dashboard" ? "bottom-20 lg:bottom-5" : "bottom-5"
+      }`}
+    >
       {open && (
         <div
           className={`mb-3 bg-white rounded-2xl border border-[#e2c9cf] shadow-2xl flex flex-col overflow-hidden transition-all ${

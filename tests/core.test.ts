@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { createSeedData } from "../src/lib/db/seed";
 import {
   adaptPlanOnAvailabilityChange,
@@ -305,7 +308,33 @@ test("8. Selected plan scopes visible routes and features strictly to that plan"
 });
 
 test("9. Persisted store hydrates all 4 student plan demo accounts with scoped tests and daily limits", () => {
-  const db = readDb();
+  const prevDir = process.env.DATA_DIR;
+  const prevCache = global._mpscDbCache;
+  const prevVer = global._mpscDbVersion;
+  const prevDemo = global._mpscDbDemoMode;
+  const prevResolved = global._mpscResolvedDir;
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "mpsc-store-test9-"));
+  let db: ReturnType<typeof readDb>;
+  try {
+    process.env.DATA_DIR = tempDir;
+    global._mpscDbCache = undefined;
+    global._mpscDbVersion = undefined;
+    global._mpscDbDemoMode = undefined;
+    global._mpscResolvedDir = undefined;
+    db = readDb();
+  } finally {
+    if (prevDir !== undefined) process.env.DATA_DIR = prevDir;
+    else delete process.env.DATA_DIR;
+    global._mpscDbCache = prevCache;
+    global._mpscDbVersion = prevVer;
+    global._mpscDbDemoMode = prevDemo;
+    global._mpscResolvedDir = prevResolved;
+    try {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    } catch {
+      // ignore temp cleanup errors
+    }
+  }
   const expectedDemos = [
     { email: "free@mpscmaster.in", planCode: "FREE", dailyLimit: 15 },
     { email: "starter@mpscmaster.in", planCode: "STARTER", dailyLimit: 100 },
