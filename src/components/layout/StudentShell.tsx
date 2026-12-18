@@ -371,9 +371,9 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
     .find((item) => pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(item.href)));
 
   return (
-    <div className="min-h-screen flex bg-[#faf6f2] text-[#1f1216] overflow-x-hidden">
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:w-64 xl:w-68 lg:flex-col bg-gradient-to-b from-[#4a0717] via-[#400513] to-[#2e030d] text-[#f9eef1] shrink-0 shadow-xl sticky top-0 h-screen">
+    <div className="min-h-screen flex bg-[#faf6f2] text-[#1f1216] overflow-x-clip">
+      {/* Desktop Sidebar — fixed to viewport so scrolling right pane keeps sidebar anchored full-height */}
+      <aside className="hidden lg:flex lg:fixed lg:inset-y-0 lg:left-0 lg:w-64 lg:z-30 lg:flex-col bg-gradient-to-b from-[#4a0717] via-[#400513] to-[#2e030d] text-[#f9eef1] shadow-xl">
         <div className="h-[70px] px-4 py-2.5 flex items-center justify-center border-b border-[#630c21]/80">
           <Link href="/" className="w-full flex justify-center" title="Go to Public Home Page">
             <BrandLogo variant="light-card" />
@@ -582,7 +582,7 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
       )}
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-x-hidden">
+      <div className="flex-1 flex flex-col min-w-0 lg:pl-64 overflow-x-clip">
         <header className="h-16 bg-white/95 backdrop-blur-md border-b border-[#eadcdf] px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2 sticky top-0 z-30">
           <div className="flex items-center gap-2.5 min-w-0 flex-1 overflow-hidden">
             <button
@@ -729,7 +729,7 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
           </div>
         )}
 
-        <main className="flex-1 p-4 lg:p-6 xl:p-8 pb-24 lg:pb-8 max-w-7xl w-full mx-auto min-w-0 overflow-x-hidden">
+        <main className="flex-1 p-4 lg:p-6 xl:p-8 pb-24 lg:pb-8 max-w-7xl w-full mx-auto min-w-0 overflow-x-clip">
           {routeAllowed ? (
             children
           ) : (

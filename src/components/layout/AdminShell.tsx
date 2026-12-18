@@ -193,8 +193,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="min-h-screen flex bg-[#faf6f2] text-[#1f1216] overflow-x-hidden">
-      <aside className="hidden lg:flex lg:w-64 bg-gradient-to-b from-[#3b0512] to-[#27030b] text-[#f4e6ea] flex-col shrink-0 sticky top-0 h-screen shadow-xl">
+    <div className="min-h-screen flex bg-[#faf6f2] text-[#1f1216] overflow-x-clip">
+      <aside className="hidden lg:flex lg:fixed lg:inset-y-0 lg:left-0 lg:w-64 lg:z-30 bg-gradient-to-b from-[#3b0512] to-[#27030b] text-[#f4e6ea] flex-col shadow-xl">
         {navContent(false)}
       </aside>
 
@@ -210,7 +210,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 lg:pl-64 overflow-x-clip">
         <header className="h-16 bg-white/95 backdrop-blur-md border-b border-[#eadcdf] px-4 sm:px-6 flex items-center justify-between gap-3 sticky top-0 z-30">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
