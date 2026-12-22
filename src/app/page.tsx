@@ -393,8 +393,38 @@ export default async function HomePage() {
         </div>
       </section>
 
+      {/* SECTION 3: PLANS & PRICING (Matches Plan-Scoped Signup Flow) */}
+      <section
+        id="pricing"
+        className="bg-[#f7f0e8]/80 border-y border-[#eadcdf] py-14 px-4 sm:px-6 w-full"
+      >
+        <div className="max-w-7xl mx-auto w-full">
+          <div className="text-center max-w-2xl mx-auto mb-8">
+            <div className="inline-block px-3 py-1 rounded-full bg-[#fef7e5] border border-[#edd086] text-[#8a5d07] text-[11px] font-bold uppercase tracking-wider mb-2">
+              Transparent Plans
+            </div>
+            <h2 className="text-3xl font-extrabold text-[#1f1216]">
+              Choose the Exact Plan You Need
+            </h2>
+            <p className="text-xs sm:text-sm text-[#6e5a60] mt-2">
+              Select a plan, sign in or register, and complete secure Razorpay checkout to unlock premium access immediately.{" "}
+              <Link href="/pricing" className="text-[#7a0d27] font-bold hover:underline">
+                Full plan comparison →
+              </Link>
+            </p>
+          </div>
+
+          <PricingGrid
+            plans={plans}
+            isAuthenticated={Boolean(sessionUser)}
+            activePlanCode={sessionUser?.planCode}
+            workspaceHref={workspaceHref}
+          />
+        </div>
+      </section>
+
       {/* ALL 11 MPSC GROUP B & GROUP C SUBJECTS (PRELIMS + MAINS DIRECTORY) */}
-      <section id="subjects-directory" className="max-w-7xl mx-auto px-4 sm:px-6 pb-14 w-full space-y-6">
+      <section id="subjects-directory" className="max-w-7xl mx-auto px-4 sm:px-6 py-14 w-full space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div className="border-l-4 border-[#7a0d27] pl-3.5">
             <h2 className="text-2xl font-extrabold text-[#1f1216]">
@@ -516,31 +546,6 @@ export default async function HomePage() {
             </div>
           </div>
         </div>
-      </section>
-
-      {/* PRICING SECTION (Matches Plan-Scoped Signup Flow) */}
-      <section id="pricing" className="py-14 px-4 sm:px-6 max-w-7xl mx-auto w-full">
-        <div className="text-center max-w-2xl mx-auto mb-8">
-          <div className="inline-block px-3 py-1 rounded-full bg-[#fef7e5] border border-[#edd086] text-[#8a5d07] text-[11px] font-bold uppercase tracking-wider mb-2">
-            Transparent Plans
-          </div>
-          <h2 className="text-3xl font-extrabold text-[#1f1216]">
-            Choose the Exact Plan You Need
-          </h2>
-          <p className="text-xs sm:text-sm text-[#6e5a60] mt-2">
-            Select a plan, sign in or register, and complete secure Razorpay checkout to unlock premium access immediately.{" "}
-            <Link href="/pricing" className="text-[#7a0d27] font-bold hover:underline">
-              Full plan comparison →
-            </Link>
-          </p>
-        </div>
-
-        <PricingGrid
-          plans={plans}
-          isAuthenticated={Boolean(sessionUser)}
-          activePlanCode={sessionUser?.planCode}
-          workspaceHref={workspaceHref}
-        />
       </section>
 
       {/* FAQ */}
