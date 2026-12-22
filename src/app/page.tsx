@@ -30,6 +30,7 @@ import { MpscMasterSubjectsDirectory } from "@/components/exams/MpscMasterSubjec
 import { FreeChatbotWidget } from "@/components/chat/FreeChatbotWidget";
 import { OpenTranslatorButton } from "@/components/i18n/SoftwareTranslator";
 import { PricingGrid } from "@/components/payments/PricingGrid";
+import { IntroVideosShowcase } from "@/components/home/IntroVideosShowcase";
 
 export const dynamic = "force-dynamic";
 
@@ -478,6 +479,13 @@ export default async function HomePage() {
             activePlanCode={sessionUser?.planCode}
             workspaceHref={workspaceHref}
           />
+        </div>
+      </section>
+
+      {/* SECTION 4: BACK-TO-BACK INTRODUCTION VIDEOS SHOWCASE */}
+      <section id="intro-videos" className="bg-white border-b border-[#eadcdf] py-14 px-4 sm:px-6 w-full">
+        <div className="max-w-7xl mx-auto w-full">
+          <IntroVideosShowcase />
         </div>
       </section>
 
