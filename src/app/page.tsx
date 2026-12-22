@@ -63,42 +63,91 @@ export default async function HomePage() {
     ? "/onboarding"
     : "/dashboard";
 
+  const userInitials = sessionUser
+    ? sessionUser.fullName
+        .trim()
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((p) => p[0] ?? "")
+        .join("")
+        .toUpperCase()
+    : "";
+
+  const userRoleOrPlanLabel = sessionUser
+    ? isStaff
+      ? sessionUser.role.replace("_", " ").toUpperCase()
+      : `${activeNormPlan?.replace("_", " ")} Plan`
+    : "";
+
+  const heroHighlightCards = [
+    {
+      href: sessionUser ? "/my-plan" : "/onboarding",
+      label: "Personalized Study Plan",
+      icon: CalendarDays,
+    },
+    {
+      href: sessionUser ? "/exam-guide" : "/exams",
+      label: "11 Subjects Coverage",
+      icon: BookOpen,
+    },
+    {
+      href: sessionUser ? "/tests" : "/auth?next=%2Ftests",
+      label: "Mock Tests & Analysis",
+      icon: BarChart3,
+    },
+    {
+      href: sessionUser ? "/ai-tutor" : "/auth?next=%2Fai-tutor",
+      label: "AI Study Assistant",
+      icon: Bot,
+    },
+  ];
+
+  const ribbonItems = [
+    {
+      href: sessionUser ? "/syllabus" : "/#subjects-directory",
+      title: "11 Subjects",
+      sub: "Prelims + Mains Covered",
+      icon: BookOpen,
+    },
+    { href: "/exams", title: "Group B & C", sub: "STI • ASO • PSI • Clerk", icon: GraduationCap },
+    {
+      href: sessionUser ? "/tests" : "/auth?next=%2Ftests",
+      title: "Mocks & PYQs",
+      sub: "Bilingual Test Engine",
+      icon: FileSpreadsheet,
+    },
+    {
+      href: sessionUser ? (onboardingDone ? "/my-plan" : "/onboarding") : "/onboarding",
+      title: "24h Routine",
+      sub: "5 Adaptive Study Plans",
+      icon: CalendarDays,
+    },
+  ];
+
   return (
     <div className="min-h-screen flex flex-col bg-[#faf6f2] text-[#1f1216]">
       <PublicHeader activeNav="home" initialUser={sessionUser} />
 
-      {/* HERO SECTION — Single-Image Banner Sized to Natural Image Proportions (2172x724 / 3:1) + Maroon Feature Ribbon */}
-      <section className="relative bg-[#fdf9f4]">
-        {/* Hero Canvas matched to /images/hero_image.png (2172x724) proportions */}
-        <div className="relative overflow-hidden bg-[#fdf9f4] flex items-center lg:aspect-[3/1]">
-          <div className="absolute inset-0 pointer-events-none select-none" aria-hidden="true">
-            <Image
-              src="/images/hero_image.png"
-              alt="MyPrepMaster bilingual MPSC books, laptop, mobile app, sunrise, and Maharashtra fort"
-              fill
-              priority
-              sizes="100vw"
-              className="object-cover object-[66%_bottom] lg:object-center"
-            />
-            {/* Subtle left/top legibility wash while leaving the books, laptop, phone, sunrise, fort & desk unobstructed */}
-            <div className="absolute inset-0 bg-gradient-to-b from-[#fdf9f4]/92 via-[#fdf9f4]/78 to-[#fdf9f4]/20 lg:bg-gradient-to-r lg:from-[#fdf9f4]/40 lg:via-transparent lg:to-transparent" />
-          </div>
-
-          <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 pt-5 pb-28 sm:pb-36 lg:pt-3 lg:pb-5 xl:py-5 relative z-10 grid lg:grid-cols-12 gap-4 items-center">
-            {/* Left Hero Copy & CTAs */}
-            <div className="lg:col-span-5 max-w-[405px] xl:max-w-[445px] space-y-2 lg:space-y-1.5 xl:space-y-2.5">
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 xl:px-3 xl:py-1 rounded-full bg-white/95 backdrop-blur-xs border border-[#e3c2ca] shadow-xs text-[10px] xl:text-[11px] font-bold text-[#611528]">
-                <Award className="w-3 h-3 xl:w-3.5 xl:h-3.5 text-[#d49a24] shrink-0" />
+      {/* HERO SECTION — Mobile Portrait Artwork (/images/hero_image_mobile_view.png) + Desktop Panoramic Banner (/images/hero_image.png) */}
+      <section className="relative bg-[#faf6f2] md:bg-[#fdf9f4]">
+        {/* Mobile Hero (< 768px) matched to /images/hero_image_mobile_view.png (1086x1448 / 3:4) */}
+        <div className="md:hidden">
+          <div className="relative overflow-hidden bg-[#fef2eb]">
+            <div className="relative z-10 px-4 pt-4 sm:px-6 sm:pt-5 space-y-2.5">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/95 backdrop-blur-xs border border-[#deb8c1] shadow-2xs text-[11px] font-bold text-[#611528]">
+                <Award className="w-3.5 h-3.5 text-[#d49a24] shrink-0" />
                 <span>MPSC Focused Preparation &bull; Group B &amp; C</span>
               </div>
 
-              <h1 className="text-[26px] sm:text-4xl lg:text-[28px] xl:text-[38px] font-extrabold tracking-tight leading-[1.08] text-[#1f1216]">
+              <h1 className="max-w-[300px] sm:max-w-[380px] text-[27px] min-[360px]:text-[31px] sm:text-4xl font-extrabold tracking-tight leading-[1.08] text-[#1f1216]">
                 Your Complete{" "}
-                <span className="text-[#7a0d27] relative inline-block">
-                  MPSC
+                <span className="text-[#7a0d27]">MPSC</span>{" "}
+                Preparation{" "}
+                <span className="relative inline-block">
+                  Partner
                   <svg
                     viewBox="0 0 180 12"
-                    className="w-full h-2.5 -mt-1 text-[#e5a823]"
+                    className="w-full h-2.5 -mt-0.5 text-[#e5a823]"
                     fill="none"
                     aria-hidden="true"
                   >
@@ -109,30 +158,29 @@ export default async function HomePage() {
                       strokeLinecap="round"
                     />
                   </svg>
-                </span>{" "}
-                Preparation Partner
+                </span>
               </h1>
 
-              <p className="text-xs sm:text-sm lg:text-[11.5px] xl:text-[13px] text-[#453136] font-medium leading-snug">
+              <p className="max-w-[290px] min-[375px]:max-w-[305px] min-[430px]:max-w-[330px] sm:max-w-[400px] text-[12px] min-[375px]:text-[12.5px] sm:text-sm text-[#311f23] font-medium leading-[1.38] [text-shadow:0_1px_8px_rgba(254,242,235,0.95)]">
                 Smart Study Plans &bull; Expert Content &bull; Mock Tests &bull; Performance
                 Analysis &bull; AI Guidance &mdash; All in One Place
               </p>
 
-              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+              <div className="flex flex-wrap items-center gap-1.5 min-[410px]:gap-2 pt-0.5">
                 {sessionUser ? (
                   <>
                     <Link
                       href={workspaceHref}
-                      className="inline-flex items-center gap-1.5 bg-[#7a0d27] hover:bg-[#5e091e] text-white font-semibold px-3.5 py-2 lg:py-1.5 xl:px-4 xl:py-2 rounded-xl text-xs xl:text-[13px] whitespace-nowrap shadow-md shadow-[#7a0d27]/25 transition-colors"
+                      className="inline-flex items-center gap-1.5 bg-[#7a0d27] hover:bg-[#5e091e] text-white font-semibold px-3.5 min-[410px]:px-4 py-1.5 min-[410px]:py-2 rounded-full text-[11.5px] min-[410px]:text-[12.5px] whitespace-nowrap shadow-md shadow-[#7a0d27]/25 transition-colors"
                     >
-                      <LayoutDashboard className="w-3.5 h-3.5 xl:w-4 xl:h-4 text-[#e5b339]" />
+                      <LayoutDashboard className="w-3.5 h-3.5 text-[#e5b339]" />
                       {isStaff ? "Open Admin Console" : "Open My Dashboard"}
                     </Link>
                     <Link
                       href="/settings"
-                      className="inline-flex items-center gap-1.5 bg-white/95 hover:bg-[#fdf2f4] border border-[#c99aa5] text-[#7a0d27] font-semibold px-3.5 py-2 lg:py-1.5 xl:px-4 xl:py-2 rounded-xl text-xs xl:text-[13px] whitespace-nowrap shadow-2xs transition-colors"
+                      className="inline-flex items-center gap-1.5 bg-white/95 hover:bg-[#fdf2f4] border border-[#b48490] text-[#2b171c] font-semibold px-3 min-[410px]:px-3.5 py-1.5 min-[410px]:py-2 rounded-full text-[11.5px] min-[410px]:text-[12.5px] whitespace-nowrap shadow-2xs transition-colors"
                     >
-                      <Settings className="w-3.5 h-3.5 xl:w-4 xl:h-4" />
+                      <Settings className="w-3.5 h-3.5 text-[#7a0d27]" />
                       My Profile &amp; Account
                     </Link>
                   </>
@@ -140,162 +188,289 @@ export default async function HomePage() {
                   <>
                     <Link
                       href="/auth"
-                      className="inline-flex items-center gap-1.5 bg-[#7a0d27] hover:bg-[#5e091e] text-white font-semibold px-3.5 py-2 lg:py-1.5 xl:px-4 xl:py-2 rounded-xl text-xs xl:text-[13px] whitespace-nowrap shadow-md shadow-[#7a0d27]/25 transition-colors"
+                      className="inline-flex items-center gap-1 min-[410px]:gap-1.5 bg-[#7a0d27] hover:bg-[#5e091e] text-white font-semibold px-3 min-[410px]:px-4 py-1.5 min-[410px]:py-2 rounded-full text-[11px] min-[375px]:text-[11.5px] min-[410px]:text-[12.5px] whitespace-nowrap shadow-md shadow-[#7a0d27]/25 transition-colors"
                     >
                       <span>Start Preparing Free</span>
-                      <ArrowRight className="w-3.5 h-3.5 xl:w-4 xl:h-4 text-[#e5b339]" />
+                      <ArrowRight className="w-3 min-[410px]:w-3.5 h-3 min-[410px]:h-3.5 text-[#e5b339]" />
                     </Link>
                     <Link
                       href="/onboarding"
-                      className="inline-flex items-center gap-1.5 bg-white/95 hover:bg-[#fdf2f4] border border-[#c99aa5] text-[#7a0d27] font-semibold px-3.5 py-2 lg:py-1.5 xl:px-4 xl:py-2 rounded-xl text-xs xl:text-[13px] whitespace-nowrap shadow-2xs transition-colors"
+                      className="inline-flex items-center gap-1.5 bg-white/95 hover:bg-[#fdf2f4] border border-[#b48490] text-[#2b171c] font-semibold px-2.5 min-[375px]:px-3 min-[410px]:px-3.5 py-1 min-[410px]:py-1.5 rounded-full text-[11px] min-[375px]:text-[11.5px] min-[410px]:text-[12.5px] whitespace-nowrap shadow-2xs transition-colors"
                     >
-                      <span className="w-4 h-4 xl:w-5 xl:h-5 rounded-full bg-[#7a0d27] text-white flex items-center justify-center">
-                        <Play className="w-2 h-2 xl:w-2.5 xl:h-2.5 fill-white ml-0.5" />
+                      <span className="w-4 h-4 min-[410px]:w-5 min-[410px]:h-5 rounded-full bg-[#7a0d27] text-white flex items-center justify-center shrink-0">
+                        <Play className="w-2 min-[410px]:w-2.5 h-2 min-[410px]:h-2.5 fill-white ml-0.5" />
                       </span>
                       Try 24h Routine Builder
                     </Link>
                   </>
                 )}
               </div>
+            </div>
 
-              {sessionUser && (
-                <div className="rounded-lg xl:rounded-xl bg-white/95 backdrop-blur-xs border border-[#e7cdd3] px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 shadow-xs">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <div className="w-6 h-6 rounded-full bg-[#7a0d27] border border-[#e5b339] text-[#fff6df] text-[10px] font-extrabold flex items-center justify-center shrink-0">
-                      {sessionUser.fullName
-                        .trim()
-                        .split(/\s+/)
-                        .slice(0, 2)
-                        .map((p) => p[0] ?? "")
-                        .join("")
-                        .toUpperCase()}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-[11px] font-bold text-[#1f1216] truncate">
-                        Signed in as {sessionUser.fullName} &bull;{" "}
-                        <span className="text-[#7a0d27]">
-                          {isStaff
-                            ? sessionUser.role.replace("_", " ").toUpperCase()
-                            : `${activeNormPlan?.replace("_", " ")} Plan`}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                  <Link
-                    href="/settings"
-                    className="text-[11px] font-bold text-[#7a0d27] hover:underline shrink-0"
-                  >
-                    Profile →
-                  </Link>
-                </div>
-              )}
+            <div className="relative w-full aspect-[3/4] -mt-[54%] min-[375px]:-mt-[59%] sm:-mt-[50%] pointer-events-none select-none">
+              <Image
+                src="/images/hero_image_mobile_view.png"
+                alt="MyPrepMaster bilingual MPSC books, laptop dashboard, mobile app, sunrise, and Maharashtra fort"
+                fill
+                priority
+                sizes="(max-width: 767px) 100vw, 1px"
+                className="object-cover object-bottom"
+              />
+              <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-[#fef2eb] via-[#fef2eb]/75 to-transparent" />
+              <div className="absolute inset-x-0 top-0 h-[44%] bg-gradient-to-r from-[#fef2eb]/85 via-[#fef2eb]/45 to-transparent" />
+              <div className="absolute inset-x-0 bottom-0 h-5 bg-gradient-to-t from-[#faf6f2] to-transparent" />
+            </div>
+          </div>
 
-              {/* 4 Crisp Highlight Links */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-0.5">
-                {[
-                  {
-                    href: sessionUser ? "/my-plan" : "/onboarding",
-                    label: "Personalized Study Plan",
-                    icon: CalendarDays,
-                  },
-                  {
-                    href: sessionUser ? "/exam-guide" : "/exams",
-                    label: "11 Subjects Coverage",
-                    icon: BookOpen,
-                  },
-                  {
-                    href: sessionUser ? "/tests" : "/auth?next=%2Ftests",
-                    label: "Mock Tests & Analysis",
-                    icon: BarChart3,
-                  },
-                  {
-                    href: sessionUser ? "/ai-tutor" : "/auth?next=%2Fai-tutor",
-                    label: "AI Study Assistant",
-                    icon: Bot,
-                  },
-                ].map((feat) => {
-                  const Icon = feat.icon;
+          {/* Mobile Floating Rounded Maroon Feature Card */}
+          <div className="relative z-20 px-3 min-[375px]:px-3.5 sm:px-6 -mt-1 pb-2 space-y-2.5">
+            <div className="max-w-xl mx-auto rounded-[22px] bg-gradient-to-b from-[#7a0d27] via-[#6b0820] to-[#540517] text-white border border-[#96223e]/60 shadow-xl shadow-[#4d0516]/20 px-3 min-[375px]:px-3.5 sm:px-5 py-4">
+              <div className="grid grid-cols-2 gap-x-2 min-[375px]:gap-x-3 gap-y-4">
+                {ribbonItems.map((item, idx) => {
+                  const Icon = item.icon;
                   return (
-                    <Link
-                      key={feat.label}
-                      href={feat.href}
-                      className="flex items-center gap-1 xl:gap-1.5 px-1.5 py-1 xl:px-2 xl:py-1.5 rounded-lg xl:rounded-xl bg-white/90 hover:bg-white border border-[#eadcdf] hover:border-[#7a0d27]/40 shadow-2xs transition group"
+                    <div
+                      key={item.title}
+                      className={idx % 2 === 1 ? "border-l border-white/15 pl-2.5 min-[375px]:pl-3.5" : "pr-1"}
                     >
-                      <span className="w-5 h-5 xl:w-6 xl:h-6 rounded-md xl:rounded-lg bg-[#fdf2f4] text-[#7a0d27] group-hover:bg-[#7a0d27] group-hover:text-white flex items-center justify-center shrink-0 transition-colors">
-                        <Icon className="w-3 h-3 xl:w-3.5 xl:h-3.5" />
-                      </span>
-                      <span className="text-[9.5px] xl:text-[10px] font-bold text-[#2b171c] leading-[1.15]">
-                        {feat.label}
-                      </span>
-                    </Link>
+                      <Link
+                        href={item.href}
+                        className="flex items-center gap-2 min-[375px]:gap-2.5 rounded-xl p-1 -m-1 hover:bg-white/10 transition group min-w-0"
+                      >
+                        <span className="w-8 h-8 min-[400px]:w-9 min-[400px]:h-9 rounded-full bg-white/10 border border-[#e5b339]/45 flex items-center justify-center text-[#e5b339] shrink-0 group-hover:bg-[#e5b339] group-hover:text-[#2b1016] transition-colors">
+                          <Icon className="w-3.5 h-3.5 min-[400px]:w-4 min-[400px]:h-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-[11.5px] min-[375px]:text-[12.5px] font-extrabold text-[#fff4dc] leading-tight">
+                            {item.title}
+                          </div>
+                          <div className="text-[9.5px] min-[375px]:text-[10px] min-[420px]:text-[11px] text-[#f3cfd8] leading-snug mt-0.5">
+                            {item.sub}
+                          </div>
+                        </div>
+                      </Link>
+                    </div>
                   );
                 })}
               </div>
+
+              <div className="border-t border-white/15 mt-3.5 pt-3 flex justify-center">
+                <OpenTranslatorButton className="inline-flex items-center gap-2.5 px-3 py-1 rounded-xl hover:bg-white/10 transition group text-left">
+                  <span className="w-8 h-8 min-[400px]:w-9 min-[400px]:h-9 rounded-full bg-white/10 border border-[#e5b339]/45 flex items-center justify-center text-[#e5b339] shrink-0 group-hover:bg-[#e5b339] group-hover:text-[#2b1016] transition-colors">
+                    <Globe2 className="w-3.5 h-3.5 min-[400px]:w-4 min-[400px]:h-4" />
+                  </span>
+                  <div>
+                    <div className="text-[12.5px] font-extrabold text-[#fff4dc] leading-tight">
+                      EN &bull; हिंदी &bull; मराठी
+                    </div>
+                    <div className="text-[10.5px] text-[#f3cfd8] leading-tight mt-0.5">
+                      Open Live Translator
+                    </div>
+                  </div>
+                </OpenTranslatorButton>
+              </div>
             </div>
 
-            {/* Open right spacer so the background books, laptop, phone, sunrise, and fort stay unobstructed */}
-            <div className="hidden lg:block lg:col-span-7" aria-hidden="true" />
+            {sessionUser && (
+              <div className="max-w-xl mx-auto rounded-xl bg-white border border-[#e7cdd3] px-3 py-2 flex items-center justify-between gap-2 shadow-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-6 h-6 rounded-full bg-[#7a0d27] border border-[#e5b339] text-[#fff6df] text-[10px] font-extrabold flex items-center justify-center shrink-0">
+                    {userInitials}
+                  </div>
+                  <div className="text-[11px] font-bold text-[#1f1216] truncate">
+                    Signed in as {sessionUser.fullName} &bull;{" "}
+                    <span className="text-[#7a0d27]">{userRoleOrPlanLabel}</span>
+                  </div>
+                </div>
+                <Link
+                  href="/settings"
+                  className="text-[11px] font-bold text-[#7a0d27] hover:underline shrink-0"
+                >
+                  Profile →
+                </Link>
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Seamless Curved Maroon Feature Strip Anchoring Below Hero */}
-        <div className="relative z-20 -mt-2 sm:-mt-3 rounded-t-[24px] sm:rounded-t-[36px] bg-gradient-to-r from-[#6c071f] via-[#7a0d27] to-[#5e071c] text-white border-t border-[#94213e]/80 shadow-lg">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 sm:py-3.5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
-            {[
-              {
-                href: sessionUser ? "/syllabus" : "/#subjects-directory",
-                title: "11 Subjects",
-                sub: "Prelims + Mains Covered",
-                icon: BookOpen,
-              },
-              { href: "/exams", title: "Group B & C", sub: "STI • ASO • PSI • Clerk", icon: GraduationCap },
-              {
-                href: sessionUser ? "/tests" : "/auth?next=%2Ftests",
-                title: "Mocks & PYQs",
-                sub: "Bilingual Test Engine",
-                icon: FileSpreadsheet,
-              },
-              {
-                href: sessionUser ? (onboardingDone ? "/my-plan" : "/onboarding") : "/onboarding",
-                title: "24h Routine",
-                sub: "5 Adaptive Study Plans",
-                icon: CalendarDays,
-              },
-            ].map((item) => {
-              const Icon = item.icon;
-              return (
-                <Link
-                  key={item.title}
-                  href={item.href}
-                  className="flex items-center gap-2.5 px-2 py-1 rounded-xl hover:bg-white/10 transition group"
-                >
-                  <span className="w-8 h-8 rounded-xl bg-white/10 border border-[#e5b339]/35 flex items-center justify-center text-[#e5b339] shrink-0 group-hover:bg-[#e5b339] group-hover:text-[#2b1016] transition-colors">
-                    <Icon className="w-4 h-4" />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-xs sm:text-sm font-extrabold text-[#fff4dc] truncate">
-                      {item.title}
-                    </div>
-                    <div className="text-[10px] sm:text-[11px] text-[#f3cfd8] truncate">
-                      {item.sub}
-                    </div>
-                  </div>
-                </Link>
-              );
-            })}
-            <OpenTranslatorButton className="flex items-center gap-2.5 px-2 py-1 rounded-xl hover:bg-white/10 transition group text-left col-span-2 sm:col-span-1">
-              <span className="w-8 h-8 rounded-xl bg-white/10 border border-[#e5b339]/35 flex items-center justify-center text-[#e5b339] shrink-0 group-hover:bg-[#e5b339] group-hover:text-[#2b1016] transition-colors">
-                <Globe2 className="w-4 h-4" />
-              </span>
-              <div className="min-w-0">
-                <div className="text-xs sm:text-sm font-extrabold text-[#fff4dc] truncate">
-                  EN • हिंदी • मराठी
+        {/* Tablet & Desktop Hero (>= 768px) matched to /images/hero_image.png (2172x724) proportions */}
+        <div className="hidden md:block">
+          <div className="relative overflow-hidden bg-[#fdf9f4] flex items-center md:aspect-[11/5] lg:aspect-[3/1]">
+            <div className="absolute inset-0 pointer-events-none select-none" aria-hidden="true">
+              <Image
+                src="/images/hero_image.png"
+                alt="MyPrepMaster bilingual MPSC books, laptop, mobile app, sunrise, and Maharashtra fort"
+                fill
+                priority
+                sizes="(min-width: 768px) 100vw, 1px"
+                className="object-cover object-[82%_bottom] lg:object-center"
+              />
+              {/* Subtle left legibility wash while leaving the books, laptop, phone, sunrise, fort & desk unobstructed */}
+              <div className="absolute inset-0 bg-gradient-to-r from-[#fdf9f4]/90 via-[#fdf9f4]/70 to-transparent lg:from-[#fdf9f4]/40 lg:via-transparent" />
+            </div>
+
+            <div className="max-w-7xl mx-auto w-full px-6 py-3 xl:py-5 relative z-10 grid md:grid-cols-12 gap-4 items-center">
+              {/* Left Hero Copy & CTAs */}
+              <div className="md:col-span-5 lg:col-span-5 max-w-[305px] lg:max-w-[405px] xl:max-w-[445px] space-y-1.5 xl:space-y-2.5">
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 xl:px-3 xl:py-1 rounded-full bg-white/95 backdrop-blur-xs border border-[#e3c2ca] shadow-xs text-[10px] xl:text-[11px] font-bold text-[#611528]">
+                  <Award className="w-3 h-3 xl:w-3.5 xl:h-3.5 text-[#d49a24] shrink-0" />
+                  <span>MPSC Focused Preparation &bull; Group B &amp; C</span>
                 </div>
-                <div className="text-[10px] sm:text-[11px] text-[#f3cfd8] truncate">
-                  Open Live Translator
+
+                <h1 className="text-[26px] lg:text-[28px] xl:text-[38px] font-extrabold tracking-tight leading-[1.08] text-[#1f1216]">
+                  Your Complete{" "}
+                  <span className="text-[#7a0d27] relative inline-block">
+                    MPSC
+                    <svg
+                      viewBox="0 0 180 12"
+                      className="w-full h-2.5 -mt-1 text-[#e5a823]"
+                      fill="none"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M2 9 C48 2, 132 2, 178 8"
+                        stroke="currentColor"
+                        strokeWidth="3.5"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                  </span>{" "}
+                  Preparation Partner
+                </h1>
+
+                <p className="text-[11.5px] xl:text-[13px] text-[#453136] font-medium leading-snug">
+                  Smart Study Plans &bull; Expert Content &bull; Mock Tests &bull; Performance
+                  Analysis &bull; AI Guidance &mdash; All in One Place
+                </p>
+
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  {sessionUser ? (
+                    <>
+                      <Link
+                        href={workspaceHref}
+                        className="inline-flex items-center gap-1.5 bg-[#7a0d27] hover:bg-[#5e091e] text-white font-semibold px-3.5 py-1.5 xl:px-4 xl:py-2 rounded-xl text-xs xl:text-[13px] whitespace-nowrap shadow-md shadow-[#7a0d27]/25 transition-colors"
+                      >
+                        <LayoutDashboard className="w-3.5 h-3.5 xl:w-4 xl:h-4 text-[#e5b339]" />
+                        {isStaff ? "Open Admin Console" : "Open My Dashboard"}
+                      </Link>
+                      <Link
+                        href="/settings"
+                        className="inline-flex items-center gap-1.5 bg-white/95 hover:bg-[#fdf2f4] border border-[#c99aa5] text-[#7a0d27] font-semibold px-3.5 py-1.5 xl:px-4 xl:py-2 rounded-xl text-xs xl:text-[13px] whitespace-nowrap shadow-2xs transition-colors"
+                      >
+                        <Settings className="w-3.5 h-3.5 xl:w-4 xl:h-4" />
+                        My Profile &amp; Account
+                      </Link>
+                    </>
+                  ) : (
+                    <>
+                      <Link
+                        href="/auth"
+                        className="inline-flex items-center gap-1.5 bg-[#7a0d27] hover:bg-[#5e091e] text-white font-semibold px-3.5 py-1.5 xl:px-4 xl:py-2 rounded-xl text-xs xl:text-[13px] whitespace-nowrap shadow-md shadow-[#7a0d27]/25 transition-colors"
+                      >
+                        <span>Start Preparing Free</span>
+                        <ArrowRight className="w-3.5 h-3.5 xl:w-4 xl:h-4 text-[#e5b339]" />
+                      </Link>
+                      <Link
+                        href="/onboarding"
+                        className="inline-flex items-center gap-1.5 bg-white/95 hover:bg-[#fdf2f4] border border-[#c99aa5] text-[#7a0d27] font-semibold px-3.5 py-1.5 xl:px-4 xl:py-2 rounded-xl text-xs xl:text-[13px] whitespace-nowrap shadow-2xs transition-colors"
+                      >
+                        <span className="w-4 h-4 xl:w-5 xl:h-5 rounded-full bg-[#7a0d27] text-white flex items-center justify-center">
+                          <Play className="w-2 h-2 xl:w-2.5 xl:h-2.5 fill-white ml-0.5" />
+                        </span>
+                        Try 24h Routine Builder
+                      </Link>
+                    </>
+                  )}
+                </div>
+
+                {sessionUser && (
+                  <div className="rounded-lg xl:rounded-xl bg-white/95 backdrop-blur-xs border border-[#e7cdd3] px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 shadow-xs">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="w-6 h-6 rounded-full bg-[#7a0d27] border border-[#e5b339] text-[#fff6df] text-[10px] font-extrabold flex items-center justify-center shrink-0">
+                        {userInitials}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-[11px] font-bold text-[#1f1216] truncate">
+                          Signed in as {sessionUser.fullName} &bull;{" "}
+                          <span className="text-[#7a0d27]">{userRoleOrPlanLabel}</span>
+                        </div>
+                      </div>
+                    </div>
+                    <Link
+                      href="/settings"
+                      className="text-[11px] font-bold text-[#7a0d27] hover:underline shrink-0"
+                    >
+                      Profile →
+                    </Link>
+                  </div>
+                )}
+
+                {/* 4 Crisp Highlight Links */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-1.5 pt-0.5">
+                  {heroHighlightCards.map((feat) => {
+                    const Icon = feat.icon;
+                    return (
+                      <Link
+                        key={feat.label}
+                        href={feat.href}
+                        className="flex items-center gap-1 xl:gap-1.5 px-1.5 py-1 xl:px-2 xl:py-1.5 rounded-lg xl:rounded-xl bg-white/90 hover:bg-white border border-[#eadcdf] hover:border-[#7a0d27]/40 shadow-2xs transition group"
+                      >
+                        <span className="w-5 h-5 xl:w-6 xl:h-6 rounded-md xl:rounded-lg bg-[#fdf2f4] text-[#7a0d27] group-hover:bg-[#7a0d27] group-hover:text-white flex items-center justify-center shrink-0 transition-colors">
+                          <Icon className="w-3 h-3 xl:w-3.5 xl:h-3.5" />
+                        </span>
+                        <span className="text-[9.5px] xl:text-[10px] font-bold text-[#2b171c] leading-[1.15]">
+                          {feat.label}
+                        </span>
+                      </Link>
+                    );
+                  })}
                 </div>
               </div>
-            </OpenTranslatorButton>
+
+              {/* Open right spacer so the background books, laptop, phone, sunrise, and fort stay unobstructed */}
+              <div className="md:col-span-7 lg:col-span-7" aria-hidden="true" />
+            </div>
+          </div>
+
+          {/* Seamless Curved Maroon Feature Strip Anchoring Below Desktop Hero */}
+          <div className="relative z-20 -mt-3 rounded-t-[36px] bg-gradient-to-r from-[#6c071f] via-[#7a0d27] to-[#5e071c] text-white border-t border-[#94213e]/80 shadow-lg">
+            <div className="max-w-7xl mx-auto px-6 py-3.5 grid md:grid-cols-3 lg:grid-cols-5 gap-4">
+              {ribbonItems.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <Link
+                    key={item.title}
+                    href={item.href}
+                    className="flex items-center gap-2.5 px-2 py-1 rounded-xl hover:bg-white/10 transition group"
+                  >
+                    <span className="w-8 h-8 rounded-xl bg-white/10 border border-[#e5b339]/35 flex items-center justify-center text-[#e5b339] shrink-0 group-hover:bg-[#e5b339] group-hover:text-[#2b1016] transition-colors">
+                      <Icon className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-sm font-extrabold text-[#fff4dc] truncate">
+                        {item.title}
+                      </div>
+                      <div className="text-[11px] text-[#f3cfd8] truncate">
+                        {item.sub}
+                      </div>
+                    </div>
+                  </Link>
+                );
+              })}
+              <OpenTranslatorButton className="flex items-center gap-2.5 px-2 py-1 rounded-xl hover:bg-white/10 transition group text-left md:col-span-2 lg:col-span-1">
+                <span className="w-8 h-8 rounded-xl bg-white/10 border border-[#e5b339]/35 flex items-center justify-center text-[#e5b339] shrink-0 group-hover:bg-[#e5b339] group-hover:text-[#2b1016] transition-colors">
+                  <Globe2 className="w-4 h-4" />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-sm font-extrabold text-[#fff4dc] truncate">
+                    EN • हिंदी • मराठी
+                  </div>
+                  <div className="text-[11px] text-[#f3cfd8] truncate">
+                    Open Live Translator
+                  </div>
+                </div>
+              </OpenTranslatorButton>
+            </div>
           </div>
         </div>
       </section>
