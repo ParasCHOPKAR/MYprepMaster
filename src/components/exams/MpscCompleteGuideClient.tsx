@@ -89,14 +89,32 @@ const TABS: Array<{ id: GuideTab; label: string }> = [
 
 export function MpscCompleteGuideClient({
   inStudentPortal = false,
+  initialGroup,
+  initialPost,
+  initialTab,
 }: {
   inStudentPortal?: boolean;
+  initialGroup?: "ALL" | "GROUP_B" | "GROUP_C";
+  initialPost?: string;
+  initialTab?: string;
 }) {
-  const [tab, setTab] = useState<GuideTab>("all_subjects");
+  const resolvedInitialTab: GuideTab = (() => {
+    if (initialTab && TABS.some((t) => t.id === initialTab)) {
+      return initialTab as GuideTab;
+    }
+    if (initialGroup || initialPost) {
+      return "overview";
+    }
+    return "all_subjects";
+  })();
+
+  const [tab, setTab] = useState<GuideTab>(resolvedInitialTab);
   const [cadreQuery, setCadreQuery] = useState("");
 
   // Interactive Eligibility Checker state
-  const [selectedProfileId, setSelectedProfileId] = useState<string>("sti");
+  const [selectedProfileId, setSelectedProfileId] = useState<string>(
+    initialPost === "sti" ? "sti" : initialGroup === "GROUP_C" ? "clerk_typist" : "sti"
+  );
   const [hasGraduation, setHasGraduation] = useState(true);
   const [hasTypingCert, setHasTypingCert] = useState(false);
   const [hasMarathi, setHasMarathi] = useState(true);

@@ -258,7 +258,7 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
       if (res.status === 401) {
         setUser(null);
         setActivePlan(null);
-        router.replace("/auth");
+        router.replace(pathname ? `/auth?next=${encodeURIComponent(pathname)}` : "/auth");
         return;
       }
       if (res.ok) {
@@ -785,7 +785,9 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
           { href: "/dashboard", label: "Home", icon: LayoutDashboard },
           { href: "/today", label: "Today", icon: ListChecks },
           { href: "/practice", label: "Practice", icon: CheckSquare },
-          { href: "/ai-tutor", label: "AI Coach", icon: Sparkles },
+          user && isRouteAllowedForPlan(user, "/ai-tutor")
+            ? { href: "/ai-tutor", label: "AI Coach", icon: Sparkles }
+            : { href: "/my-plan", label: "My Plan", icon: CalendarDays },
         ].map((item) => {
           const Icon = item.icon;
           const active = pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(item.href));

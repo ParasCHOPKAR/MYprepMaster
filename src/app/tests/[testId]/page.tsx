@@ -106,14 +106,24 @@ export default function TestRunnerPage({
   if (error) {
     return (
       <StudentShell>
-        <div className="bg-white rounded-2xl border border-rose-200 p-8 text-center space-y-3">
-          <div className="text-rose-700 font-bold">{error}</div>
-          <button
-            onClick={() => router.push("/subscription")}
-            className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold"
-          >
-            View Plans
-          </button>
+        <div className="bg-white rounded-2xl border border-rose-200 p-8 text-center space-y-4 max-w-lg mx-auto">
+          <div className="text-rose-700 font-bold text-sm">{error}</div>
+          <div className="flex flex-wrap justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => router.push("/subscription")}
+              className="px-4 py-2 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-bold"
+            >
+              View Plans &amp; Upgrade
+            </button>
+            <button
+              type="button"
+              onClick={() => router.push("/tests")}
+              className="px-4 py-2 rounded-xl border border-[#eadcdf] bg-[#faf6f2] hover:bg-white text-[#4b232d] text-xs font-bold"
+            >
+              Back to Mock Tests
+            </button>
+          </div>
         </div>
       </StudentShell>
     );

@@ -660,10 +660,10 @@ export default function DashboardPage() {
                     Upgrade to AI Coach (₹199/mo) <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                   <Link
-                    href="/ai-coach"
+                    href="/pricing"
                     className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-[#e3cfd4] text-[#4b232d] text-xs font-semibold hover:bg-[#faf6f2]"
                   >
-                    Open AI Coach
+                    Compare Plans
                   </Link>
                 </div>
               </div>

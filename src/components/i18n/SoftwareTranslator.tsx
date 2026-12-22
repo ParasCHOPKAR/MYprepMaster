@@ -740,3 +740,26 @@ export function QuickTranslatorModal({
     </div>
   );
 }
+
+/**
+ * Lightweight client trigger button to open the live Trilingual Software Translator modal
+ * from server-rendered surfaces such as the homepage feature strip.
+ */
+export function OpenTranslatorButton({
+  className,
+  children,
+}: {
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const { setTranslatorOpen } = useAppStore();
+  return (
+    <button
+      type="button"
+      onClick={() => setTranslatorOpen(true)}
+      className={className}
+    >
+      {children}
+    </button>
+  );
+}

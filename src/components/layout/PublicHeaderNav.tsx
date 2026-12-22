@@ -202,7 +202,7 @@ export function PublicHeaderNav({
                     All 11 MPSC Prelims &amp; Mains Modules
                   </span>
                   <Link
-                    href="/exam-guide"
+                    href={initialUser ? "/exam-guide" : "/exams"}
                     onClick={() => setOpenMenu(null)}
                     className="text-[11px] font-bold text-[#7a0d27] hover:underline"
                   >
@@ -325,7 +325,9 @@ export function PublicHeaderNav({
                   { href: "/tests", label: "Mock Tests & Practice", icon: BookOpen },
                   { href: initialUser ? "/my-plan" : "/onboarding", label: "24h Study Plan Builder", icon: CalendarDays },
                   { href: "/pyq", label: "PYQ Archive", icon: Archive },
-                  { href: "/pricing", label: "Subscription Plans", icon: Sparkles },
+                  { href: "/ai-tutor", label: "AI Study Coach", icon: Sparkles },
+                  { href: "/pricing", label: "Subscription Plans", icon: Award },
+                  { href: "/contact", label: "Contact & Support", icon: ShieldCheck },
                 ].map((link) => {
                   const Icon = link.icon;
                   return (

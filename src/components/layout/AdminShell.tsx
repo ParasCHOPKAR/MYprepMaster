@@ -72,7 +72,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     fetch("/api/users/me", { cache: "no-store" })
       .then(async (res) => {
         if (!res.ok) {
-          router.replace("/auth");
+          router.replace(pathname ? `/auth?next=${encodeURIComponent(pathname)}` : "/auth");
           return;
         }
         const data = await res.json();
@@ -85,11 +85,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           setReady(true);
         }
       })
-      .catch(() => router.replace("/auth"));
+      .catch(() => router.replace(pathname ? `/auth?next=${encodeURIComponent(pathname)}` : "/auth"));
     return () => {
       active = false;
     };
-  }, [router]);
+  }, [pathname, router]);
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });

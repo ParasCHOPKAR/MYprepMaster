@@ -2,7 +2,8 @@
 
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { CheckCircle2, CreditCard, Printer, Receipt, X } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, CheckCircle2, CreditCard, Printer, Receipt, X } from "lucide-react";
 import { StudentShell } from "@/components/layout/StudentShell";
 import { Badge } from "@/components/ui/Badge";
 import { PaymentCheckoutModal } from "@/components/payments/PaymentCheckoutModal";
@@ -26,7 +27,7 @@ function SubscriptionInner() {
   const [dummyPaymentEnabled, setDummyPaymentEnabled] = useState(true);
 
   const [billingCycle, setBillingCycle] = useState<"MONTHLY" | "ANNUAL">(
-    billingParam === "MONTHLY" ? "MONTHLY" : "ANNUAL"
+    billingParam === "ANNUAL" ? "ANNUAL" : "MONTHLY"
   );
   const [showOtherPlans, setShowOtherPlans] = useState(true);
   const [checkoutPlan, setCheckoutPlan] = useState<SubscriptionPlan | null>(null);
@@ -137,13 +138,22 @@ function SubscriptionInner() {
               Upgrade, switch billing cycles, complete Dummy Test or Razorpay checkout, and view invoices.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => setShowOtherPlans((s) => !s)}
-            className="px-4 py-2 rounded-xl border border-[#cda3ae] bg-white hover:bg-[#fdf2f4] text-xs font-bold text-[#7a0d27]"
-          >
-            {showOtherPlans ? "Hide Other Plans" : "Change / Upgrade Plan"}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href={user && !user.onboardingCompleted ? "/onboarding" : "/dashboard"}
+              className="px-4 py-2 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-bold inline-flex items-center gap-1.5"
+            >
+              {user && !user.onboardingCompleted ? "Continue Onboarding" : "Open Dashboard"}
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+            <button
+              type="button"
+              onClick={() => setShowOtherPlans((s) => !s)}
+              className="px-4 py-2 rounded-xl border border-[#cda3ae] bg-white hover:bg-[#fdf2f4] text-xs font-bold text-[#7a0d27]"
+            >
+              {showOtherPlans ? "Hide Other Plans" : "Change / Upgrade Plan"}
+            </button>
+          </div>
         </div>
 
         {message && (

@@ -28,9 +28,24 @@ import { normalizePlanCode } from "@/lib/permissions/entitlements";
 import { PublicFooter, PublicHeader } from "@/components/layout/PublicHeaderFooter";
 import { MpscMasterSubjectsDirectory } from "@/components/exams/MpscMasterSubjectsDirectory";
 import { FreeChatbotWidget } from "@/components/chat/FreeChatbotWidget";
+import { OpenTranslatorButton } from "@/components/i18n/SoftwareTranslator";
 import { PricingGrid } from "@/components/payments/PricingGrid";
 
 export const dynamic = "force-dynamic";
+
+const SUBJECT_LINK_MAP: Record<string, { route: string; tab: string }> = {
+  sub_history: { route: "/history", tab: "history" },
+  sub_geography: { route: "/geography", tab: "geography" },
+  sub_polity: { route: "/polity", tab: "polity" },
+  sub_economics: { route: "/economy", tab: "economy" },
+  sub_science: { route: "/science", tab: "science" },
+  sub_environment: { route: "/environment", tab: "environment" },
+  sub_maths: { route: "/aptitude", tab: "aptitude" },
+  sub_reasoning: { route: "/aptitude", tab: "aptitude" },
+  sub_marathi: { route: "/marathi", tab: "marathi" },
+  sub_english: { route: "/english", tab: "english" },
+  sub_ca: { route: "/current-affairs", tab: "current_affairs" },
+};
 
 export default async function HomePage() {
   const db = await readDbAsync();
@@ -136,7 +151,7 @@ export default async function HomePage() {
                       <span className="w-4 h-4 xl:w-5 xl:h-5 rounded-full bg-[#7a0d27] text-white flex items-center justify-center">
                         <Play className="w-2 h-2 xl:w-2.5 xl:h-2.5 fill-white ml-0.5" />
                       </span>
-                      Routine Onboarding
+                      Try 24h Routine Builder
                     </Link>
                   </>
                 )}
@@ -177,15 +192,31 @@ export default async function HomePage() {
               {/* 4 Crisp Highlight Links */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-0.5">
                 {[
-                  { href: "/my-plan", label: "Personalized Study Plan", icon: CalendarDays },
-                  { href: "/exam-guide", label: "11 Subjects Coverage", icon: BookOpen },
-                  { href: "/tests", label: "Mock Tests & Analysis", icon: BarChart3 },
-                  { href: "/ai-tutor", label: "AI Study Assistant", icon: Bot },
+                  {
+                    href: sessionUser ? "/my-plan" : "/onboarding",
+                    label: "Personalized Study Plan",
+                    icon: CalendarDays,
+                  },
+                  {
+                    href: sessionUser ? "/exam-guide" : "/exams",
+                    label: "11 Subjects Coverage",
+                    icon: BookOpen,
+                  },
+                  {
+                    href: sessionUser ? "/tests" : "/auth?next=%2Ftests",
+                    label: "Mock Tests & Analysis",
+                    icon: BarChart3,
+                  },
+                  {
+                    href: sessionUser ? "/ai-tutor" : "/auth?next=%2Fai-tutor",
+                    label: "AI Study Assistant",
+                    icon: Bot,
+                  },
                 ].map((feat) => {
                   const Icon = feat.icon;
                   return (
                     <Link
-                      key={feat.href}
+                      key={feat.label}
                       href={feat.href}
                       className="flex items-center gap-1 xl:gap-1.5 px-1.5 py-1 xl:px-2 xl:py-1.5 rounded-lg xl:rounded-xl bg-white/90 hover:bg-white border border-[#eadcdf] hover:border-[#7a0d27]/40 shadow-2xs transition group"
                     >
@@ -210,11 +241,25 @@ export default async function HomePage() {
         <div className="relative z-20 -mt-2 sm:-mt-3 rounded-t-[24px] sm:rounded-t-[36px] bg-gradient-to-r from-[#6c071f] via-[#7a0d27] to-[#5e071c] text-white border-t border-[#94213e]/80 shadow-lg">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 sm:py-3.5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
             {[
-              { href: "/syllabus", title: "11 Subjects", sub: "Prelims + Mains Covered", icon: BookOpen },
+              {
+                href: sessionUser ? "/syllabus" : "/#subjects-directory",
+                title: "11 Subjects",
+                sub: "Prelims + Mains Covered",
+                icon: BookOpen,
+              },
               { href: "/exams", title: "Group B & C", sub: "STI • ASO • PSI • Clerk", icon: GraduationCap },
-              { href: "/tests", title: "Mocks & PYQs", sub: "Bilingual Test Engine", icon: FileSpreadsheet },
-              { href: "/onboarding", title: "24h Routine", sub: "5 Adaptive Study Plans", icon: CalendarDays },
-              { href: "/revision", title: "EN • हिंदी • मराठी", sub: "Translator & Spaced Review", icon: Globe2 },
+              {
+                href: sessionUser ? "/tests" : "/auth?next=%2Ftests",
+                title: "Mocks & PYQs",
+                sub: "Bilingual Test Engine",
+                icon: FileSpreadsheet,
+              },
+              {
+                href: sessionUser ? (onboardingDone ? "/my-plan" : "/onboarding") : "/onboarding",
+                title: "24h Routine",
+                sub: "5 Adaptive Study Plans",
+                icon: CalendarDays,
+              },
             ].map((item) => {
               const Icon = item.icon;
               return (
@@ -237,6 +282,19 @@ export default async function HomePage() {
                 </Link>
               );
             })}
+            <OpenTranslatorButton className="flex items-center gap-2.5 px-2 py-1 rounded-xl hover:bg-white/10 transition group text-left col-span-2 sm:col-span-1">
+              <span className="w-8 h-8 rounded-xl bg-white/10 border border-[#e5b339]/35 flex items-center justify-center text-[#e5b339] shrink-0 group-hover:bg-[#e5b339] group-hover:text-[#2b1016] transition-colors">
+                <Globe2 className="w-4 h-4" />
+              </span>
+              <div className="min-w-0">
+                <div className="text-xs sm:text-sm font-extrabold text-[#fff4dc] truncate">
+                  EN • हिंदी • मराठी
+                </div>
+                <div className="text-[10px] sm:text-[11px] text-[#f3cfd8] truncate">
+                  Open Live Translator
+                </div>
+              </div>
+            </OpenTranslatorButton>
           </div>
         </div>
       </section>
@@ -265,28 +323,28 @@ export default async function HomePage() {
             {
               title: "MPSC Group B",
               sub: "Gazetted / Non-Gazetted Posts",
-              href: "/auth?plan=STARTER",
+              href: "/exams?group=GROUP_B",
               highlighted: false,
               icon: Landmark,
             },
             {
               title: "MPSC Group C",
-              sub: "Clerical & Other Posts",
-              href: "/auth?plan=STARTER",
+              sub: "Clerk, Tax Asst. & 27 Services",
+              href: "/exams?group=GROUP_C",
               highlighted: false,
               icon: Users,
             },
             {
               title: "STI",
               sub: "State Tax Inspector",
-              href: "/exams",
+              href: "/exams?group=GROUP_B&post=sti",
               highlighted: true,
               icon: Award,
             },
             {
               title: "ASO / PSI / Other",
-              sub: "Other MPSC Examinations",
-              href: "/exams",
+              sub: "All MPSC Combined Examinations",
+              href: "/exams?group=ALL",
               highlighted: false,
               icon: ShieldCheck,
             },
@@ -359,14 +417,14 @@ export default async function HomePage() {
                 step: "Step 2",
                 title: "Preview 5 Feasible Plans",
                 desc: "System calculates required syllabus hours, revision slots & mocks — pick the plan that fits your exam date.",
-                href: "/my-plan",
-                cta: "View Planner",
+                href: sessionUser ? "/my-plan" : "/onboarding/exam-setup",
+                cta: "Preview 5 Study Plans",
               },
               {
                 step: "Step 3",
                 title: "Execute Today's Study Daily",
                 desc: "Follow today's exact topic checklist, track study timer minutes, solve PYQs, and watch readiness grow.",
-                href: "/today",
+                href: sessionUser ? "/today" : "/auth?next=%2Ftoday",
                 cta: "Open Today's Study",
               },
             ].map((s) => (
@@ -495,15 +553,31 @@ export default async function HomePage() {
               </p>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              {subjects.map((sub) => (
-                <div
-                  key={sub.id}
-                  className="bg-white rounded-xl border border-[#eadcdf] p-3.5 shadow-2xs"
-                >
-                  <div className="text-xs font-bold text-[#1f1216]">{sub.nameEn}</div>
-                  <div className="text-[11px] text-[#7a0d27] font-medium">{sub.nameMr}</div>
-                </div>
-              ))}
+              {subjects.map((sub) => {
+                const target = SUBJECT_LINK_MAP[sub.id];
+                const subHref = sessionUser
+                  ? target?.route || "/exam-guide"
+                  : target?.tab
+                  ? `/exams?tab=${target.tab}`
+                  : "/exams";
+                return (
+                  <Link
+                    key={sub.id}
+                    href={subHref}
+                    className="bg-white rounded-xl border border-[#eadcdf] hover:border-[#7a0d27]/40 hover:bg-[#fdf2f4]/50 p-3.5 shadow-2xs transition flex items-center justify-between gap-2 group"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-[#1f1216] group-hover:text-[#7a0d27] truncate">
+                        {sub.nameEn}
+                      </div>
+                      <div className="text-[11px] text-[#7a0d27] font-medium truncate">
+                        {sub.nameMr}
+                      </div>
+                    </div>
+                    <ArrowRight className="w-3.5 h-3.5 text-[#7a0d27] opacity-60 group-hover:opacity-100 shrink-0" />
+                  </Link>
+                );
+              })}
             </div>
           </div>
 
@@ -538,10 +612,10 @@ export default async function HomePage() {
             </ul>
             <div className="pt-2">
               <Link
-                href="/onboarding"
+                href={sessionUser && onboardingDone ? "/my-plan" : "/onboarding"}
                 className="inline-flex items-center gap-2 bg-[#e5b339] hover:bg-[#d49a24] text-[#2b1016] font-bold px-5 py-2.5 rounded-xl text-xs"
               >
-                Preview Your Study Plan <ArrowRight className="w-4 h-4" />
+                {sessionUser && onboardingDone ? "Open My Active Plan" : "Preview Your Study Plan"} <ArrowRight className="w-4 h-4" />
               </Link>
             </div>
           </div>

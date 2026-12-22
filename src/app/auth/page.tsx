@@ -113,6 +113,20 @@ function resolveSafeNextUrl(rawNext: string | null): string | null {
   return rawNext;
 }
 
+function getNextDestinationLabel(rawNext: string | null): string | null {
+  if (!rawNext) return null;
+  if (rawNext.startsWith("/tests")) return "Mock Tests & Examination Engine";
+  if (rawNext.startsWith("/my-plan")) return "My Study Plan";
+  if (rawNext.startsWith("/today")) return "Today's Study Checklist";
+  if (rawNext.startsWith("/ai-tutor") || rawNext.startsWith("/ai-coach")) return "AI Study Coach";
+  if (rawNext.startsWith("/onboarding")) return "Routine & Study Plan Setup";
+  if (rawNext.startsWith("/subscription")) return "Subscription & Billing";
+  if (rawNext.startsWith("/syllabus")) return "Interactive Syllabus";
+  if (rawNext.startsWith("/admin")) return "Admin Console";
+  if (rawNext.startsWith("/dashboard")) return "Student Dashboard";
+  return "your requested workspace page";
+}
+
 function UnifiedAuthInner() {
   const router = useRouter();
   const params = useSearchParams();
@@ -167,6 +181,8 @@ function UnifiedAuthInner() {
 
   const [showDemoAccounts, setShowDemoAccounts] = useState(false);
   const [serverDemoMode, setServerDemoMode] = useState(false);
+  const [alreadySignedInUser, setAlreadySignedInUser] = useState<ClientUser | null>(null);
+  const [alreadyDoneOnboarding, setAlreadyDoneOnboarding] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -176,10 +192,34 @@ function UnifiedAuthInner() {
         if (active && d) setServerDemoMode(Boolean(d.demoMode));
       })
       .catch(() => {});
+
+    if (params.get("switch") !== "1") {
+      fetch("/api/users/me", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (!active || !d?.user) return;
+          const u: ClientUser = d.user;
+          setAlreadySignedInUser(u);
+          setAlreadyDoneOnboarding(Boolean(d.onboardingCompleted));
+          setUser(u);
+          setActivePlan(d.activePlan ?? null);
+          const reqPaidPlan = parsePlanParam(params.get("plan"));
+          if (
+            u.role === "student" &&
+            reqPaidPlan !== "FREE" &&
+            params.get("checkout") === "1" &&
+            normalizePlanCode(u.planCode) !== reqPaidPlan
+          ) {
+            router.replace(`/subscription?upgrade=${reqPaidPlan}&billing=${billingParam}&checkout=1`);
+          }
+        })
+        .catch(() => {});
+    }
+
     return () => {
       active = false;
     };
-  }, []);
+  }, [billingParam, params, router, setActivePlan, setUser]);
 
   useEffect(() => {
     if (loginOtpCooldown <= 0 && verifyCooldown <= 0 && forgotCooldown <= 0) return;
@@ -242,12 +282,26 @@ function UnifiedAuthInner() {
       return;
     }
 
+    if (nextParam && nextParam.startsWith("/onboarding")) {
+      router.push(nextParam);
+      router.refresh();
+      return;
+    }
+
     if (!doneOnboarding) {
       router.push("/onboarding");
     } else {
       router.push(nextParam || "/dashboard");
     }
     router.refresh();
+  }
+
+  async function handleSignOutSwitch() {
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
+    setUser(null);
+    setActivePlan(null);
+    setUnreadNotifications(0);
+    setAlreadySignedInUser(null);
   }
 
   function switchEmail() {
@@ -660,6 +714,68 @@ function UnifiedAuthInner() {
           </div>
         )}
 
+        {alreadySignedInUser ? (
+          <div className="space-y-4">
+            <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 space-y-1">
+              <div className="font-extrabold text-sm">
+                Signed in as {alreadySignedInUser.fullName}
+              </div>
+              <div className="text-emerald-800">
+                {alreadySignedInUser.email} &bull;{" "}
+                {alreadySignedInUser.role !== "student"
+                  ? alreadySignedInUser.role.replace("_", " ").toUpperCase()
+                  : `${normalizePlanCode(alreadySignedInUser.planCode).replace("_", " ")} Plan`}
+              </div>
+            </div>
+
+            <Link
+              href={
+                nextParam ||
+                (alreadySignedInUser.role !== "student"
+                  ? "/admin"
+                  : alreadyDoneOnboarding
+                  ? "/dashboard"
+                  : "/onboarding")
+              }
+              className="w-full bg-[#7a0d27] hover:bg-[#5e091e] text-white font-semibold py-2.5 px-4 rounded-xl text-sm transition-colors flex items-center justify-center"
+            >
+              {nextParam
+                ? `Continue to ${getNextDestinationLabel(nextParam)}`
+                : alreadySignedInUser.role !== "student"
+                ? "Open Admin Console →"
+                : alreadyDoneOnboarding
+                ? "Open Student Dashboard →"
+                : "Continue Routine Setup →"}
+            </Link>
+
+            {alreadySignedInUser.role === "student" &&
+              selectedPlan !== "FREE" &&
+              normalizePlanCode(alreadySignedInUser.planCode) !== selectedPlan && (
+                <Link
+                  href={`/subscription?upgrade=${selectedPlan}&billing=${selectedBilling}&checkout=1`}
+                  className="w-full bg-[#e5b339] hover:bg-[#d49a24] text-[#2b1016] font-bold py-2.5 px-4 rounded-xl text-xs transition-colors flex items-center justify-center"
+                >
+                  Proceed to {activePlanObj.name} Checkout ({activePriceLabel}) →
+                </Link>
+              )}
+
+            <button
+              type="button"
+              onClick={handleSignOutSwitch}
+              className="w-full py-2.5 rounded-xl border border-[#e3cfd4] hover:bg-[#faf6f2] text-xs font-bold text-[#7a0d27] transition"
+            >
+              Sign Out &amp; Switch Account
+            </button>
+          </div>
+        ) : (
+        <>
+        {nextParam && step === "EMAIL" && (
+          <div className="p-2.5 rounded-xl bg-[#fdf2f4] border border-[#e7c5ce] text-[11px] text-[#611528] font-semibold">
+            Sign in or create a free account to open{" "}
+            <strong className="text-[#7a0d27]">{getNextDestinationLabel(nextParam)}</strong>.
+          </div>
+        )}
+
         {/* 1. INITIAL EMAIL CHECK */}
         {step === "EMAIL" && (
           <form onSubmit={handleEmailContinue} className="space-y-4">
@@ -693,7 +809,9 @@ function UnifiedAuthInner() {
                   {activePlanObj.name} ({activePlanObj.price})
                 </strong>
               </span>
-              <span className="text-[#6e5a60] shrink-0">Pick right →</span>
+              <a href="#auth-plan-cards" className="text-[#7a0d27] font-bold hover:underline shrink-0">
+                Change plan →
+              </a>
             </div>
 
             <div className="flex items-center justify-center gap-4 text-[11px] text-[#6e5a60] pt-1">
@@ -1191,10 +1309,12 @@ function UnifiedAuthInner() {
             )}
           </div>
         )}
+        </>
+        )}
         </div>
 
         {/* RIGHT COLUMN: All Subscription Plans, Registration Requirements & Platform Details */}
-        <div className="lg:col-span-7 space-y-4">
+        <div id="auth-plan-cards" className="lg:col-span-7 space-y-4">
           <div className="bg-white rounded-2xl border border-[#eadcdf] shadow-sm p-5 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#f0e4e7] pb-3">
               <div>
