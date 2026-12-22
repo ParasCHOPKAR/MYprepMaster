@@ -51,10 +51,10 @@ export default async function HomePage() {
     <div className="min-h-screen flex flex-col bg-[#faf6f2] text-[#1f1216]">
       <PublicHeader activeNav="home" initialUser={sessionUser} />
 
-      {/* HERO SECTION — Scenic Maharashtra Fort + Wooden Desk Background + Showcase Devices & Bilingual MPSC Books */}
-      <section className="relative overflow-hidden bg-[#fdf9f4]">
-        {/* Full-Bleed Atmospheric Fort & Desk Background Image */}
-        <div className="relative overflow-hidden">
+      {/* HERO SECTION — 16:6 Widescreen Showcase Composition (Fort Sunrise + Desk Showcase + Curved Maroon Strip) */}
+      <section className="relative overflow-hidden bg-[#fdf9f4] flex flex-col justify-between lg:aspect-[16/6] lg:min-h-[460px]">
+        {/* Upper Atmospheric Fort + Desk Canvas */}
+        <div className="relative flex-1 flex items-end overflow-hidden">
           <div className="absolute inset-0 pointer-events-none select-none" aria-hidden="true">
             <Image
               src="/images/hero-fort-bg.jpg"
@@ -62,22 +62,21 @@ export default async function HomePage() {
               fill
               priority
               sizes="100vw"
-              className="object-cover object-[72%_85%] lg:object-[center_84%]"
+              className="object-cover object-[76%_bottom] lg:object-bottom"
             />
-            {/* Soft left readability veil so hero text stays razor-sharp while fort & saffron flag shine on the right */}
-            <div className="absolute inset-0 bg-gradient-to-r from-[#fdf9f4]/92 via-[#fdf9f4]/55 to-transparent lg:from-[#fdf9f4]/82 lg:via-[#fdf9f4]/25 lg:to-transparent" />
-            <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#750720]/25 via-transparent to-transparent" />
+            {/* Subtle warm-cream left readability gradient while preserving right Fort, Saffron Flag & Desk */}
+            <div className="absolute inset-0 bg-gradient-to-r from-[#fdf9f4]/90 via-[#fdf9f4]/50 to-transparent lg:from-[#fdf9f4]/78 lg:via-[#fdf9f4]/20 lg:to-transparent" />
           </div>
 
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-8 sm:pt-10 lg:pt-12 pb-6 lg:pb-8 relative z-10 grid lg:grid-cols-12 gap-6 lg:gap-4 items-end">
+          <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 pt-7 sm:pt-8 lg:pt-6 pb-4 lg:pb-3 relative z-10 grid lg:grid-cols-12 gap-5 lg:gap-4 items-end">
             {/* Left Hero Copy & CTAs */}
-            <div className="lg:col-span-5 space-y-4 pb-2 lg:pb-7">
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/95 backdrop-blur-xs border border-[#e3c2ca] shadow-xs text-xs font-bold text-[#611528]">
-                <Award className="w-4 h-4 text-[#d49a24] shrink-0" />
+            <div className="lg:col-span-5 space-y-3 lg:space-y-3.5 pb-1 lg:pb-4">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/95 backdrop-blur-xs border border-[#e3c2ca] shadow-xs text-[11px] font-bold text-[#611528]">
+                <Award className="w-3.5 h-3.5 text-[#d49a24] shrink-0" />
                 <span>MPSC Focused Preparation &bull; Group B &amp; C</span>
               </div>
 
-              <h1 className="text-3xl sm:text-4xl lg:text-[44px] font-extrabold tracking-tight leading-[1.12] text-[#1f1216]">
+              <h1 className="text-3xl sm:text-4xl lg:text-[36px] xl:text-[42px] font-extrabold tracking-tight leading-[1.1] text-[#1f1216]">
                 Your Complete{" "}
                 <span className="text-[#7a0d27] relative inline-block">
                   MPSC
@@ -98,24 +97,24 @@ export default async function HomePage() {
                 Preparation Partner
               </h1>
 
-              <p className="text-sm sm:text-[15px] text-[#453136] font-medium leading-relaxed">
+              <p className="text-xs sm:text-sm text-[#453136] font-medium leading-relaxed">
                 Smart Study Plans &bull; Expert Content &bull; Mock Tests &bull; Performance
                 Analysis &bull; AI Guidance &mdash; All in One Place
               </p>
 
-              <div className="flex flex-wrap items-center gap-3 pt-1">
+              <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
                 {sessionUser ? (
                   <>
                     <Link
                       href={workspaceHref}
-                      className="inline-flex items-center gap-2 bg-[#7a0d27] hover:bg-[#5e091e] text-white font-semibold px-5 py-3 rounded-xl text-sm shadow-md shadow-[#7a0d27]/25 transition-colors"
+                      className="inline-flex items-center gap-2 bg-[#7a0d27] hover:bg-[#5e091e] text-white font-semibold px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm shadow-md shadow-[#7a0d27]/25 transition-colors"
                     >
                       <LayoutDashboard className="w-4 h-4 text-[#e5b339]" />
                       {isStaff ? "Open Admin Console" : "Open My Dashboard"}
                     </Link>
                     <Link
                       href="/settings"
-                      className="inline-flex items-center gap-2 bg-white/95 hover:bg-[#fdf2f4] border border-[#c99aa5] text-[#7a0d27] font-semibold px-5 py-3 rounded-xl text-sm shadow-2xs transition-colors"
+                      className="inline-flex items-center gap-2 bg-white/95 hover:bg-[#fdf2f4] border border-[#c99aa5] text-[#7a0d27] font-semibold px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm shadow-2xs transition-colors"
                     >
                       <Settings className="w-4 h-4" />
                       My Profile &amp; Account
@@ -125,14 +124,14 @@ export default async function HomePage() {
                   <>
                     <Link
                       href="/auth"
-                      className="inline-flex items-center gap-2 bg-[#7a0d27] hover:bg-[#5e091e] text-white font-semibold px-5 py-3 rounded-xl text-sm shadow-md shadow-[#7a0d27]/25 transition-colors"
+                      className="inline-flex items-center gap-2 bg-[#7a0d27] hover:bg-[#5e091e] text-white font-semibold px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm shadow-md shadow-[#7a0d27]/25 transition-colors"
                     >
                       <span>Start Preparing Free</span>
                       <ArrowRight className="w-4 h-4 text-[#e5b339]" />
                     </Link>
                     <Link
                       href="/onboarding"
-                      className="inline-flex items-center gap-2 bg-white/95 hover:bg-[#fdf2f4] border border-[#c99aa5] text-[#7a0d27] font-semibold px-5 py-3 rounded-xl text-sm shadow-2xs transition-colors"
+                      className="inline-flex items-center gap-2 bg-white/95 hover:bg-[#fdf2f4] border border-[#c99aa5] text-[#7a0d27] font-semibold px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm shadow-2xs transition-colors"
                     >
                       <span className="w-5 h-5 rounded-full bg-[#7a0d27] text-white flex items-center justify-center">
                         <Play className="w-2.5 h-2.5 fill-white ml-0.5" />
@@ -144,9 +143,9 @@ export default async function HomePage() {
               </div>
 
               {sessionUser && (
-                <div className="rounded-xl bg-white/95 backdrop-blur-xs border border-[#e7cdd3] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shadow-xs">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-full bg-[#7a0d27] border border-[#e5b339] text-[#fff6df] text-xs font-extrabold flex items-center justify-center shrink-0">
+                <div className="rounded-xl bg-white/95 backdrop-blur-xs border border-[#e7cdd3] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 shadow-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-7 h-7 rounded-full bg-[#7a0d27] border border-[#e5b339] text-[#fff6df] text-[11px] font-extrabold flex items-center justify-center shrink-0">
                       {sessionUser.fullName
                         .trim()
                         .split(/\s+/)
@@ -156,12 +155,9 @@ export default async function HomePage() {
                         .toUpperCase()}
                     </div>
                     <div className="min-w-0">
-                      <div className="text-xs font-bold text-[#1f1216] truncate">
-                        Signed in as {sessionUser.fullName}
-                      </div>
-                      <div className="text-[11px] text-[#6e5a60] truncate">
-                        {sessionUser.email} &bull;{" "}
-                        <span className="font-bold text-[#7a0d27]">
+                      <div className="text-[11px] font-bold text-[#1f1216] truncate">
+                        Signed in as {sessionUser.fullName} &bull;{" "}
+                        <span className="text-[#7a0d27]">
                           {isStaff
                             ? sessionUser.role.replace("_", " ").toUpperCase()
                             : `${activeNormPlan?.replace("_", " ")} Plan`}
@@ -171,15 +167,15 @@ export default async function HomePage() {
                   </div>
                   <Link
                     href="/settings"
-                    className="text-xs font-bold text-[#7a0d27] hover:underline shrink-0"
+                    className="text-[11px] font-bold text-[#7a0d27] hover:underline shrink-0"
                   >
-                    View Profile →
+                    Profile →
                   </Link>
                 </div>
               )}
 
-              {/* 4 Crisp Highlight Icons Matching Showcase Strip */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2">
+              {/* 4 Crisp Highlight Links */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-0.5">
                 {[
                   { href: "/my-plan", label: "Personalized Study Plan", icon: CalendarDays },
                   { href: "/exam-guide", label: "11 Subjects Coverage", icon: BookOpen },
@@ -191,12 +187,12 @@ export default async function HomePage() {
                     <Link
                       key={feat.href}
                       href={feat.href}
-                      className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-white/90 hover:bg-white border border-[#eadcdf] hover:border-[#7a0d27]/40 shadow-2xs transition group"
+                      className="flex items-center gap-1.5 px-2 py-1.5 rounded-xl bg-white/90 hover:bg-white border border-[#eadcdf] hover:border-[#7a0d27]/40 shadow-2xs transition group"
                     >
-                      <span className="w-7 h-7 rounded-lg bg-[#fdf2f4] text-[#7a0d27] group-hover:bg-[#7a0d27] group-hover:text-white flex items-center justify-center shrink-0 transition-colors">
+                      <span className="w-6 h-6 rounded-lg bg-[#fdf2f4] text-[#7a0d27] group-hover:bg-[#7a0d27] group-hover:text-white flex items-center justify-center shrink-0 transition-colors">
                         <Icon className="w-3.5 h-3.5" />
                       </span>
-                      <span className="text-[11px] font-bold text-[#2b171c] leading-tight">
+                      <span className="text-[10px] font-bold text-[#2b171c] leading-tight">
                         {feat.label}
                       </span>
                     </Link>
@@ -205,9 +201,9 @@ export default async function HomePage() {
               </div>
             </div>
 
-            {/* Right Showcase Desk Art: Laptop, Mobile App, 11 Bilingual MPSC Books, Plan Notepad & Mug */}
+            {/* Right Showcase Desk Art Sitting Flush on Wooden Desk Surface */}
             <div className="lg:col-span-7 flex items-end justify-center lg:justify-end">
-              <div className="w-full max-w-[700px] lg:translate-y-4">
+              <div className="w-full max-w-[580px] xl:max-w-[650px] lg:translate-y-3">
                 <Image
                   src="/images/hero-desk-showcase.png"
                   alt="MyPrepMaster laptop and mobile dashboard surrounded by 11 bilingual MPSC subject books, study plan notepad, pen, and mug"
@@ -221,9 +217,9 @@ export default async function HomePage() {
           </div>
         </div>
 
-        {/* Seamless Curved Maroon Feature Ribbon at Bottom of Hero (Zero Fake Stats) */}
-        <div className="relative bg-gradient-to-r from-[#6c071f] via-[#7a0d27] to-[#5e071c] text-white border-t border-[#94213e]">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+        {/* Seamless Curved Maroon Feature Strip Anchoring Bottom of 16:6 Hero */}
+        <div className="relative shrink-0 z-20 -mt-2 sm:-mt-3 rounded-t-[24px] sm:rounded-t-[36px] bg-gradient-to-r from-[#6c071f] via-[#7a0d27] to-[#5e071c] text-white border-t border-[#94213e]/80 shadow-lg">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 sm:py-3.5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
             {[
               { href: "/syllabus", title: "11 Subjects", sub: "Prelims + Mains Covered", icon: BookOpen },
               { href: "/exams", title: "Group B & C", sub: "STI • ASO • PSI • Clerk", icon: GraduationCap },
@@ -236,16 +232,18 @@ export default async function HomePage() {
                 <Link
                   key={item.title}
                   href={item.href}
-                  className="flex items-center gap-3 px-2 py-1 rounded-xl hover:bg-white/10 transition group"
+                  className="flex items-center gap-2.5 px-2 py-1 rounded-xl hover:bg-white/10 transition group"
                 >
-                  <span className="w-9 h-9 rounded-xl bg-white/10 border border-[#e5b339]/35 flex items-center justify-center text-[#e5b339] shrink-0 group-hover:bg-[#e5b339] group-hover:text-[#2b1016] transition-colors">
+                  <span className="w-8 h-8 rounded-xl bg-white/10 border border-[#e5b339]/35 flex items-center justify-center text-[#e5b339] shrink-0 group-hover:bg-[#e5b339] group-hover:text-[#2b1016] transition-colors">
                     <Icon className="w-4 h-4" />
                   </span>
                   <div className="min-w-0">
-                    <div className="text-sm font-extrabold text-[#fff4dc] truncate">
+                    <div className="text-xs sm:text-sm font-extrabold text-[#fff4dc] truncate">
                       {item.title}
                     </div>
-                    <div className="text-[11px] text-[#f3cfd8] truncate">{item.sub}</div>
+                    <div className="text-[10px] sm:text-[11px] text-[#f3cfd8] truncate">
+                      {item.sub}
+                    </div>
                   </div>
                 </Link>
               );
