@@ -209,7 +209,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
+        <div className="fixed inset-0 z-[70] lg:hidden flex">
           <div
             className="fixed inset-0 bg-black/55 backdrop-blur-xs"
             onClick={() => setMobileOpen(false)}

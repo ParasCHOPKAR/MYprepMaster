@@ -110,6 +110,7 @@ export function PublicHeaderNav({
     }`;
 
   return (
+    <>
     <header className="bg-white/95 backdrop-blur-md border-b border-[#eadcdf] sticky top-0 z-40 shadow-2xs">
       <div
         ref={navRef}
@@ -291,10 +292,11 @@ export function PublicHeaderNav({
         {/* Right: Language Dropdown, Search, Account/Auth */}
         <PublicHeaderAccount initialUser={initialUser} />
       </div>
+    </header>
 
-      {/* Mobile Full Slide-Over Navigation Drawer */}
+      {/* Mobile Full Slide-Over Navigation Drawer (Rendered outside backdrop-blur header so fixed inset-0 covers full viewport) */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
+        <div className="fixed inset-0 z-[70] lg:hidden flex">
           <div
             className="fixed inset-0 bg-[#2b060f]/55 backdrop-blur-xs"
             onClick={() => setMobileOpen(false)}
@@ -411,6 +413,6 @@ export function PublicHeaderNav({
           </aside>
         </div>
       )}
-    </header>
+    </>
   );
 }

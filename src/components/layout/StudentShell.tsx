@@ -492,7 +492,7 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
 
       {/* Mobile Drawer */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
+        <div className="fixed inset-0 z-[70] lg:hidden flex">
           <div
             className="fixed inset-0 bg-[#2b060f]/60"
             onClick={() => setMobileOpen(false)}
