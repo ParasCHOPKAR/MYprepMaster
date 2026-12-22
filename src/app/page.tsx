@@ -51,26 +51,26 @@ export default async function HomePage() {
     <div className="min-h-screen flex flex-col bg-[#faf6f2] text-[#1f1216]">
       <PublicHeader activeNav="home" initialUser={sessionUser} />
 
-      {/* HERO SECTION — 16:6 Widescreen Showcase Composition (Fort Sunrise + Desk Showcase + Curved Maroon Strip) */}
-      <section className="relative overflow-hidden bg-[#fdf9f4] flex flex-col justify-between lg:aspect-[16/6] lg:min-h-[460px]">
-        {/* Upper Atmospheric Fort + Desk Canvas */}
-        <div className="relative flex-1 flex items-end overflow-hidden">
+      {/* HERO SECTION — Pure 16:6 Single-Image Widescreen Banner + Maroon Feature Ribbon */}
+      <section className="relative bg-[#fdf9f4]">
+        {/* 16:6 Hero Canvas using ONLY /images/hero-bg.jpg */}
+        <div className="relative overflow-hidden bg-[#fdf9f4] flex items-center lg:aspect-[16/6] lg:min-h-[450px]">
           <div className="absolute inset-0 pointer-events-none select-none" aria-hidden="true">
             <Image
-              src="/images/hero-fort-bg.jpg"
-              alt=""
+              src="/images/hero-bg.jpg"
+              alt="MyPrepMaster bilingual MPSC books, laptop, mobile app, sunrise, and Maharashtra fort"
               fill
               priority
               sizes="100vw"
-              className="object-cover object-[76%_bottom] lg:object-bottom"
+              className="object-cover object-[66%_bottom] lg:object-right-bottom"
             />
-            {/* Subtle warm-cream left readability gradient while preserving right Fort, Saffron Flag & Desk */}
-            <div className="absolute inset-0 bg-gradient-to-r from-[#fdf9f4]/90 via-[#fdf9f4]/50 to-transparent lg:from-[#fdf9f4]/78 lg:via-[#fdf9f4]/20 lg:to-transparent" />
+            {/* Subtle left/top legibility wash while leaving the books, laptop, phone, sunrise, fort & desk unobstructed */}
+            <div className="absolute inset-0 bg-gradient-to-b from-[#fdf9f4]/92 via-[#fdf9f4]/78 to-[#fdf9f4]/20 lg:bg-gradient-to-r lg:from-[#fdf9f4]/72 lg:via-[#fdf9f4]/15 lg:to-transparent" />
           </div>
 
-          <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 pt-7 sm:pt-8 lg:pt-6 pb-4 lg:pb-3 relative z-10 grid lg:grid-cols-12 gap-5 lg:gap-4 items-end">
+          <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 pt-7 pb-36 sm:pb-44 lg:py-6 relative z-10 grid lg:grid-cols-12 gap-4 items-center">
             {/* Left Hero Copy & CTAs */}
-            <div className="lg:col-span-5 space-y-3 lg:space-y-3.5 pb-1 lg:pb-4">
+            <div className="lg:col-span-5 max-w-[440px] space-y-2.5 lg:space-y-3">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/95 backdrop-blur-xs border border-[#e3c2ca] shadow-xs text-[11px] font-bold text-[#611528]">
                 <Award className="w-3.5 h-3.5 text-[#d49a24] shrink-0" />
                 <span>MPSC Focused Preparation &bull; Group B &amp; C</span>
@@ -201,24 +201,13 @@ export default async function HomePage() {
               </div>
             </div>
 
-            {/* Right Showcase Desk Art Sitting Flush on Wooden Desk Surface */}
-            <div className="lg:col-span-7 flex items-end justify-center lg:justify-end">
-              <div className="w-full max-w-[580px] xl:max-w-[650px] lg:translate-y-3">
-                <Image
-                  src="/images/hero-desk-showcase.png"
-                  alt="MyPrepMaster laptop and mobile dashboard surrounded by 11 bilingual MPSC subject books, study plan notepad, pen, and mug"
-                  width={1024}
-                  height={512}
-                  priority
-                  className="w-full h-auto object-contain drop-shadow-[0_14px_26px_rgba(61,15,24,0.22)] select-none"
-                />
-              </div>
-            </div>
+            {/* Open right spacer so the background books, laptop, phone, sunrise, and fort stay unobstructed */}
+            <div className="hidden lg:block lg:col-span-7" aria-hidden="true" />
           </div>
         </div>
 
-        {/* Seamless Curved Maroon Feature Strip Anchoring Bottom of 16:6 Hero */}
-        <div className="relative shrink-0 z-20 -mt-2 sm:-mt-3 rounded-t-[24px] sm:rounded-t-[36px] bg-gradient-to-r from-[#6c071f] via-[#7a0d27] to-[#5e071c] text-white border-t border-[#94213e]/80 shadow-lg">
+        {/* Seamless Curved Maroon Feature Strip Anchoring Below 16:6 Hero */}
+        <div className="relative z-20 -mt-2 sm:-mt-3 rounded-t-[24px] sm:rounded-t-[36px] bg-gradient-to-r from-[#6c071f] via-[#7a0d27] to-[#5e071c] text-white border-t border-[#94213e]/80 shadow-lg">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 sm:py-3.5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
             {[
               { href: "/syllabus", title: "11 Subjects", sub: "Prelims + Mains Covered", icon: BookOpen },
