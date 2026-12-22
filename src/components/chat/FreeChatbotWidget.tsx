@@ -296,8 +296,12 @@ export function FreeChatbotWidget({
         <div
           className={`mb-3 bg-white rounded-2xl border border-[#e2c9cf] shadow-2xl flex flex-col overflow-hidden transition-all ${
             expanded
-              ? "w-[94vw] sm:w-[560px] h-[640px] max-h-[86vh]"
-              : "w-[92vw] sm:w-[410px] h-[540px] max-h-[82vh]"
+              ? "w-[calc(100vw-2rem)] sm:w-[560px] h-[640px]"
+              : "w-[calc(100vw-2rem)] sm:w-[410px] h-[540px]"
+          } ${
+            surface === "dashboard"
+              ? "max-h-[calc(100dvh-7.5rem)] lg:max-h-[84vh]"
+              : "max-h-[calc(100dvh-6rem)]"
           }`}
         >
           {/* Header */}
@@ -492,20 +496,20 @@ export function FreeChatbotWidget({
         </div>
       )}
 
-      {/* Floating Mascot Launcher (Mascot-only, larger pop-up button) */}
+      {/* Floating Mascot Launcher */}
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-label={open ? "Close Free AI Chatbot" : "Open Free AI Chatbot"}
         title={open ? "Close AI Assistant" : "Ask MyPrepMaster AI"}
-        className="group relative flex items-center justify-center w-[72px] h-[72px] sm:w-20 sm:h-20 rounded-full bg-white/95 border-2 border-[#e5b339] shadow-[0_12px_28px_rgba(122,13,39,0.35)] hover:shadow-[0_18px_36px_rgba(122,13,39,0.5)] -translate-y-0.5 hover:-translate-y-2 hover:scale-110 active:scale-95 transition-all duration-300 cursor-pointer"
+        className="group relative flex items-center justify-center w-14 h-14 sm:w-[74px] sm:h-[74px] rounded-full bg-white/95 border-2 border-[#e5b339] shadow-[0_12px_28px_rgba(122,13,39,0.35)] hover:shadow-[0_18px_36px_rgba(122,13,39,0.5)] -translate-y-0.5 hover:-translate-y-2 hover:scale-110 active:scale-95 transition-all duration-300 cursor-pointer"
       >
         <Image
           src="/images/chatbot-mascot.png"
           alt="MyPrepMaster AI Mascot"
           width={76}
           height={76}
-          className="w-16 h-16 sm:w-[74px] sm:h-[74px] object-contain drop-shadow-md transition-transform duration-300 group-hover:scale-105"
+          className="w-12 h-12 sm:w-16 sm:h-16 object-contain drop-shadow-md transition-transform duration-300 group-hover:scale-105"
         />
         {open ? (
           <span className="absolute -top-1 -right-1 w-6 h-6 rounded-full bg-[#7a0d27] border-2 border-white text-white flex items-center justify-center shadow-md">

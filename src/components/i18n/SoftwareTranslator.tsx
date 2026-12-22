@@ -584,18 +584,18 @@ export function QuickTranslatorModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4"
       data-no-translate="true"
     >
-      <div className="bg-white w-full max-w-2xl rounded-2xl border border-[#eadcdf] shadow-2xl overflow-hidden">
-        <div className="bg-gradient-to-r from-[#7a0d27] to-[#4c0717] text-white px-5 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Languages className="w-5 h-5 text-[#e5b339]" />
-            <div>
-              <h2 className="text-sm font-extrabold">
+      <div className="bg-white w-full max-w-2xl rounded-2xl border border-[#eadcdf] shadow-2xl overflow-hidden max-h-[90dvh] flex flex-col">
+        <div className="bg-gradient-to-r from-[#7a0d27] to-[#4c0717] text-white px-4 sm:px-5 py-3.5 sm:py-4 flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <Languages className="w-5 h-5 text-[#e5b339] shrink-0" />
+            <div className="min-w-0">
+              <h2 className="text-sm font-extrabold truncate">
                 MPSC Trilingual Translator (English • हिंदी • मराठी)
               </h2>
-              <p className="text-[11px] text-[#f4d7de]">
+              <p className="text-[11px] text-[#f4d7de] truncate">
                 Translate notes, articles, questions, or syllabus passages across all 3 languages.
               </p>
             </div>
@@ -604,13 +604,13 @@ export function QuickTranslatorModal({
             type="button"
             onClick={onClose}
             aria-label="Close translator"
-            className="p-1.5 rounded-lg hover:bg-white/15"
+            className="p-1.5 rounded-lg hover:bg-white/15 shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <form onSubmit={runTranslate} className="p-5 space-y-4">
+        <form onSubmit={runTranslate} className="p-4 sm:p-5 space-y-4 overflow-y-auto">
           <div className="grid sm:grid-cols-2 gap-3 text-xs">
             <label className="space-y-1">
               <span className="font-bold text-slate-700">From Language</span>

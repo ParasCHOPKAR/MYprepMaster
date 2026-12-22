@@ -26,15 +26,28 @@ export function OnboardingHeaderNav({
   secondaryActionHref?: string;
   secondaryActionLabel?: string;
 }) {
-  const steps: Array<{ key: OnboardingStepKey; num: number; label: string; href: string }> = [
-    { key: "METHOD", num: 1, label: "Choose Method", href: "/onboarding" },
+  const steps: Array<{
+    key: OnboardingStepKey;
+    num: number;
+    label: string;
+    mobileLabel: string;
+    href: string;
+  }> = [
+    { key: "METHOD", num: 1, label: "Choose Method", mobileLabel: "Method", href: "/onboarding" },
     {
       key: "ROUTINE",
       num: 2,
       label: optionLabel ? `Routine (${optionLabel})` : "Daily Routine",
+      mobileLabel: "Routine",
       href: optionLabel === "Option B" ? "/onboarding/templates" : "/onboarding/custom-routine",
     },
-    { key: "EXAM_PLAN", num: 3, label: "Exam & 5 Study Plans", href: "/onboarding/exam-setup" },
+    {
+      key: "EXAM_PLAN",
+      num: 3,
+      label: "Exam & 5 Study Plans",
+      mobileLabel: "Goal & Plan",
+      href: "/onboarding/exam-setup",
+    },
   ];
 
   const activeIdx = steps.findIndex((s) => s.key === activeStep);
@@ -42,27 +55,27 @@ export function OnboardingHeaderNav({
   return (
     <div className="space-y-4">
       {/* Clean, Calm Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-[#eadcdf] rounded-2xl px-4 py-3 shadow-xs">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3 bg-white border border-[#eadcdf] rounded-2xl px-3 sm:px-4 py-2.5 sm:py-3 shadow-xs">
+        <div className="flex items-center gap-2 sm:gap-3">
           <Link href="/" className="shrink-0" title="Go to Home">
-            <BrandLogo />
+            <BrandLogo className="!h-10 sm:!h-14" />
           </Link>
           {backHref && (
             <Link
               href={backHref}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#faf6f2] hover:bg-[#fdf2f4] border border-[#e3cfd4] text-xs font-bold text-[#7a0d27] transition"
+              className="inline-flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#faf6f2] hover:bg-[#fdf2f4] border border-[#e3cfd4] text-[11px] sm:text-xs font-bold text-[#7a0d27] transition"
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              {backLabel || "Back"}
+              <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate max-w-[120px] sm:max-w-none">{backLabel || "Back"}</span>
             </Link>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           {secondaryActionHref && secondaryActionLabel && (
             <Link
               href={secondaryActionHref}
-              className="px-3 py-1.5 rounded-xl border border-[#e3cfd4] bg-[#faf6f2] hover:bg-white text-xs font-bold text-[#5e2937] transition"
+              className="px-2.5 sm:px-3 py-1.5 rounded-xl border border-[#e3cfd4] bg-[#faf6f2] hover:bg-white text-[11px] sm:text-xs font-bold text-[#5e2937] transition"
             >
               {secondaryActionLabel}
             </Link>
@@ -70,7 +83,7 @@ export function OnboardingHeaderNav({
           <LanguageSwitcher variant="dropdown" />
           <Link
             href="/dashboard"
-            className="px-3 py-1.5 rounded-xl text-xs font-bold text-[#6e5a60] hover:text-[#7a0d27] hover:bg-[#faf6f2] transition"
+            className="px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold text-[#6e5a60] hover:text-[#7a0d27] hover:bg-[#faf6f2] transition"
           >
             Dashboard
           </Link>
@@ -78,8 +91,8 @@ export function OnboardingHeaderNav({
       </div>
 
       {/* Friendly Progress Stepper + Title */}
-      <div className="bg-gradient-to-r from-[#7a0d27] to-[#4c0717] text-white rounded-2xl p-5 sm:p-6 shadow-md space-y-4">
-        <div className="grid grid-cols-3 gap-2 text-xs">
+      <div className="bg-gradient-to-r from-[#7a0d27] to-[#4c0717] text-white rounded-2xl p-4 sm:p-6 shadow-md space-y-4">
+        <div className="grid grid-cols-3 gap-1.5 sm:gap-2 text-[11px] sm:text-xs">
           {steps.map((st, idx) => {
             const isCurrent = st.key === activeStep;
             const isDone = idx < activeIdx;
@@ -87,7 +100,7 @@ export function OnboardingHeaderNav({
               <Link
                 key={st.key}
                 href={st.href}
-                className={`flex items-center gap-2 px-3 py-2 rounded-xl border transition ${
+                className={`flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-2 sm:px-3 py-2 rounded-xl border transition ${
                   isCurrent
                     ? "bg-[#e5b339] text-[#2b1016] border-[#f0c966] font-extrabold shadow-xs"
                     : isDone
@@ -96,7 +109,7 @@ export function OnboardingHeaderNav({
                 }`}
               >
                 <span
-                  className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-extrabold shrink-0 ${
+                  className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] sm:text-[11px] font-extrabold shrink-0 ${
                     isCurrent
                       ? "bg-[#2b1016] text-[#e5b339]"
                       : isDone
@@ -106,7 +119,8 @@ export function OnboardingHeaderNav({
                 >
                   {isDone ? <Check className="w-3 h-3" /> : st.num}
                 </span>
-                <span className="truncate">{st.label}</span>
+                <span className="sm:hidden truncate">{st.mobileLabel}</span>
+                <span className="hidden sm:inline truncate">{st.label}</span>
               </Link>
             );
           })}

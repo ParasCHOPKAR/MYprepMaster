@@ -113,20 +113,20 @@ export function PublicHeaderNav({
     <header className="bg-white/95 backdrop-blur-md border-b border-[#eadcdf] sticky top-0 z-40 shadow-2xs">
       <div
         ref={navRef}
-        className="max-w-7xl mx-auto px-3 sm:px-6 h-[72px] flex items-center justify-between gap-3"
+        className="max-w-7xl mx-auto px-2.5 sm:px-6 h-16 sm:h-[72px] flex items-center justify-between gap-2 sm:gap-3"
       >
         {/* Left: Mobile Trigger + Brand */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setMobileOpen(true)}
             aria-label="Open navigation menu"
-            className="lg:hidden p-2 rounded-xl border border-[#eadcdf] bg-[#faf6f2] text-[#7a0d27] hover:bg-[#fdf2f4]"
+            className="lg:hidden p-1.5 sm:p-2 rounded-xl border border-[#eadcdf] bg-[#faf6f2] text-[#7a0d27] hover:bg-[#fdf2f4]"
           >
             <Menu className="w-5 h-5" />
           </button>
           <Link href="/" className="flex items-center shrink-0 overflow-hidden">
-            <BrandLogo variant="compact" className="h-[54px] sm:h-[60px] w-auto" />
+            <BrandLogo variant="compact" className="!h-10 sm:!h-[54px] md:!h-[60px] w-auto" />
           </Link>
         </div>
 
@@ -196,7 +196,7 @@ export function PublicHeaderNav({
               />
             </button>
             {openMenu === "subjects" && (
-              <div className="absolute left-0 mt-2 w-[420px] rounded-2xl bg-white border border-[#eadcdf] shadow-xl p-3 z-50 space-y-2.5">
+              <div className="absolute left-0 mt-2 w-[420px] max-w-[92vw] rounded-2xl bg-white border border-[#eadcdf] shadow-xl p-3 z-50 space-y-2.5">
                 <div className="flex items-center justify-between px-1">
                   <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#7a0d27]">
                     All 11 MPSC Prelims &amp; Mains Modules

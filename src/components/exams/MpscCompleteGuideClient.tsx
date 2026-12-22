@@ -185,14 +185,14 @@ export function MpscCompleteGuideClient({
         </div>
       </div>
 
-      {/* Section Navigation Tabs */}
-      <div className="flex flex-wrap gap-2 bg-white p-2 rounded-2xl border border-[#eadcdf] shadow-2xs sticky top-20 z-20">
+      {/* Section Navigation Tabs — single horizontal swipe bar on mobile, wrapped bar on desktop */}
+      <div className="flex lg:flex-wrap gap-1.5 sm:gap-2 overflow-x-auto lg:overflow-visible bg-white p-2 rounded-2xl border border-[#eadcdf] shadow-2xs sticky top-[66px] sm:top-20 z-20">
         {TABS.map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors ${
+            className={`px-3 sm:px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
               tab === t.id
                 ? "bg-[#7a0d27] text-white shadow-sm"
                 : "text-[#4b383d] hover:bg-[#fdf2f4] hover:text-[#7a0d27]"

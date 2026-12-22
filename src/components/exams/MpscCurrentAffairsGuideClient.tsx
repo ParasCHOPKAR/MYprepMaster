@@ -340,24 +340,26 @@ export function MpscCurrentAffairsGuideClient({
                 Daily, Weekly &amp; Monthly Current Affairs Timetable
               </h3>
             </div>
-            <table className="w-full text-xs">
-              <thead className="bg-[#fdf8f9] text-[#7a0d27]">
-                <tr>
-                  <th className="p-3 text-left font-bold border-b border-[#eadcdf]">Frequency</th>
-                  <th className="p-3 text-left font-bold border-b border-[#eadcdf]">Task</th>
-                  <th className="p-3 text-left font-bold border-b border-[#eadcdf]">Time</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#f3e8eb]">
-                {CA_STUDY_TIMETABLE.map((row) => (
-                  <tr key={`${row.frequency}-${row.task}`}>
-                    <td className="p-3 font-extrabold text-[#7a0d27]">{row.frequency}</td>
-                    <td className="p-3 text-[#1f1216] font-semibold">{row.task}</td>
-                    <td className="p-3 text-[#4a373c] font-bold">{row.time}</td>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead className="bg-[#fdf8f9] text-[#7a0d27]">
+                  <tr>
+                    <th className="p-3 text-left font-bold border-b border-[#eadcdf]">Frequency</th>
+                    <th className="p-3 text-left font-bold border-b border-[#eadcdf]">Task</th>
+                    <th className="p-3 text-left font-bold border-b border-[#eadcdf]">Time</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-[#f3e8eb]">
+                  {CA_STUDY_TIMETABLE.map((row) => (
+                    <tr key={`${row.frequency}-${row.task}`}>
+                      <td className="p-3 font-extrabold text-[#7a0d27]">{row.frequency}</td>
+                      <td className="p-3 text-[#1f1216] font-semibold">{row.task}</td>
+                      <td className="p-3 text-[#4a373c] font-bold">{row.time}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
 
           <div className="bg-white rounded-2xl border border-[#eadcdf] overflow-hidden shadow-sm">

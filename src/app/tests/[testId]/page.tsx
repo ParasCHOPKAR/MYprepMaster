@@ -172,7 +172,7 @@ export default function TestRunnerPage({
         {currentQ && currentAns && (
           <div className="grid lg:grid-cols-4 gap-5">
             {/* Question Body */}
-            <div className="lg:col-span-3 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-5">
+            <div className="lg:col-span-3 bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-sm space-y-5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-blue-700">
                   Question #{currentIndex + 1}
@@ -221,7 +221,7 @@ export default function TestRunnerPage({
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <button
                     onClick={() =>
                       saveAnswerPatch(currentQ.id, {
@@ -247,7 +247,7 @@ export default function TestRunnerPage({
                   </button>
                 </div>
 
-                <div className="flex gap-2">
+                <div className="flex gap-2 w-full sm:w-auto justify-end">
                   <button
                     disabled={currentIndex === 0}
                     onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}

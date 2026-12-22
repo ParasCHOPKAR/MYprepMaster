@@ -723,7 +723,7 @@ export function Routine24HourBuilder({
               Tap any quick button below to add an activity to {FULL_DAY_LABELS[activeDay]}, or edit any card in your schedule.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setShowAllCategories((v) => !v)}
@@ -865,8 +865,8 @@ export function Routine24HourBuilder({
 
       {/* Add / Edit Activity Modal Popup */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="w-full max-w-lg bg-white rounded-2xl border border-[#eadcdf] p-6 shadow-2xl space-y-4 text-xs">
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3 sm:p-4">
+          <div className="w-full max-w-lg bg-white rounded-2xl border border-[#eadcdf] p-4 sm:p-6 shadow-2xl space-y-4 text-xs max-h-[90dvh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-[#f1e5e8] pb-3">
               <h3 className="font-extrabold text-[#7a0d27] text-base">
                 {editingId ? "Edit Daily Activity" : "Add an Activity to Your Day"}

@@ -423,8 +423,8 @@ function SubscriptionInner() {
 
       {/* Printable Invoice Receipt Modal */}
       {selectedReceipt && (
-        <div className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white rounded-2xl border border-[#eadcdf] shadow-xl p-6 space-y-4">
+        <div className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-3 sm:p-4">
+          <div className="w-full max-w-md bg-white rounded-2xl border border-[#eadcdf] shadow-xl p-5 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <div className="text-[11px] font-bold uppercase tracking-wider text-[#7a0d27]">

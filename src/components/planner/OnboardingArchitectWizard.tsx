@@ -563,7 +563,7 @@ export function OnboardingArchitectWizard() {
         />
 
         {/* Quick 8-Step Stepper */}
-        <div className="bg-white rounded-2xl border border-[#eadcdf] p-4 shadow-xs space-y-3">
+        <div className="bg-white rounded-2xl border border-[#eadcdf] p-3 sm:p-4 shadow-xs space-y-3">
           <div className="h-2 rounded-full bg-[#f3e8eb] overflow-hidden">
             <div className="h-full bg-[#7a0d27] transition-all" style={{ width: `${progressPct}%` }} />
           </div>
@@ -591,7 +591,7 @@ export function OnboardingArchitectWizard() {
         </div>
 
         {/* Main Card */}
-        <div className="bg-white rounded-2xl border border-[#eadcdf] p-6 sm:p-8 shadow-sm space-y-5">
+        <div className="bg-white rounded-2xl border border-[#eadcdf] p-4 sm:p-8 shadow-sm space-y-5">
           {error && (
             <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 font-semibold">
               {error}

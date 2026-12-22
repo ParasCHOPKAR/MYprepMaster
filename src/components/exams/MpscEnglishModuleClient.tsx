@@ -386,24 +386,26 @@ export function MpscEnglishModuleClient({
                   Idioms &amp; Phrases Examples (वाक्प्रचार)
                 </h3>
               </div>
-              <table className="w-full text-xs">
-                <thead className="bg-[#fdf8f9] text-[#7a0d27]">
-                  <tr>
-                    <th className="p-3 text-left font-bold border-b border-[#eadcdf]">Idiom</th>
-                    <th className="p-3 text-left font-bold border-b border-[#eadcdf]">English Meaning</th>
-                    <th className="p-3 text-left font-bold border-b border-[#eadcdf]">मराठी अर्थ</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#f3e8eb]">
-                  {ENGLISH_IDIOMS_EXAMPLES.map((row) => (
-                    <tr key={row.idiom}>
-                      <td className="p-3 font-bold text-[#1f1216]">{row.idiom}</td>
-                      <td className="p-3 text-[#4a373c]">{row.meaningEn}</td>
-                      <td className="p-3 text-[#4a373c]">{row.meaningMr}</td>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead className="bg-[#fdf8f9] text-[#7a0d27]">
+                    <tr>
+                      <th className="p-3 text-left font-bold border-b border-[#eadcdf]">Idiom</th>
+                      <th className="p-3 text-left font-bold border-b border-[#eadcdf]">English Meaning</th>
+                      <th className="p-3 text-left font-bold border-b border-[#eadcdf]">मराठी अर्थ</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-[#f3e8eb]">
+                    {ENGLISH_IDIOMS_EXAMPLES.map((row) => (
+                      <tr key={row.idiom}>
+                        <td className="p-3 font-bold text-[#1f1216]">{row.idiom}</td>
+                        <td className="p-3 text-[#4a373c]">{row.meaningEn}</td>
+                        <td className="p-3 text-[#4a373c]">{row.meaningMr}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
 
             <div className="bg-white rounded-2xl border border-[#eadcdf] overflow-hidden shadow-sm">
@@ -412,24 +414,26 @@ export function MpscEnglishModuleClient({
                   One-Word Substitution Examples (एका शब्दात अर्थ)
                 </h3>
               </div>
-              <table className="w-full text-xs">
-                <thead className="bg-[#fdf8f9] text-[#7a0d27]">
-                  <tr>
-                    <th className="p-3 text-left font-bold border-b border-[#eadcdf]">Description</th>
-                    <th className="p-3 text-left font-bold border-b border-[#eadcdf]">One Word</th>
-                    <th className="p-3 text-left font-bold border-b border-[#eadcdf]">मराठी</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#f3e8eb]">
-                  {ENGLISH_ONE_WORD_EXAMPLES.map((row) => (
-                    <tr key={row.oneWord}>
-                      <td className="p-3 text-[#4a373c]">{row.description}</td>
-                      <td className="p-3 font-bold text-[#7a0d27]">{row.oneWord}</td>
-                      <td className="p-3 text-[#4a373c]">{row.meaningMr}</td>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead className="bg-[#fdf8f9] text-[#7a0d27]">
+                    <tr>
+                      <th className="p-3 text-left font-bold border-b border-[#eadcdf]">Description</th>
+                      <th className="p-3 text-left font-bold border-b border-[#eadcdf]">One Word</th>
+                      <th className="p-3 text-left font-bold border-b border-[#eadcdf]">मराठी</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-[#f3e8eb]">
+                    {ENGLISH_ONE_WORD_EXAMPLES.map((row) => (
+                      <tr key={row.oneWord}>
+                        <td className="p-3 text-[#4a373c]">{row.description}</td>
+                        <td className="p-3 font-bold text-[#7a0d27]">{row.oneWord}</td>
+                        <td className="p-3 text-[#4a373c]">{row.meaningMr}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         </div>

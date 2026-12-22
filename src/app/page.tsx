@@ -84,7 +84,7 @@ export default async function HomePage() {
             <div className="absolute inset-0 bg-gradient-to-b from-[#fdf9f4]/92 via-[#fdf9f4]/78 to-[#fdf9f4]/20 lg:bg-gradient-to-r lg:from-[#fdf9f4]/40 lg:via-transparent lg:to-transparent" />
           </div>
 
-          <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 pt-6 pb-36 sm:pb-44 lg:pt-3 lg:pb-5 xl:py-5 relative z-10 grid lg:grid-cols-12 gap-4 items-center">
+          <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 pt-5 pb-28 sm:pb-36 lg:pt-3 lg:pb-5 xl:py-5 relative z-10 grid lg:grid-cols-12 gap-4 items-center">
             {/* Left Hero Copy & CTAs */}
             <div className="lg:col-span-5 max-w-[405px] xl:max-w-[445px] space-y-2 lg:space-y-1.5 xl:space-y-2.5">
               <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 xl:px-3 xl:py-1 rounded-full bg-white/95 backdrop-blur-xs border border-[#e3c2ca] shadow-xs text-[10px] xl:text-[11px] font-bold text-[#611528]">
@@ -92,7 +92,7 @@ export default async function HomePage() {
                 <span>MPSC Focused Preparation &bull; Group B &amp; C</span>
               </div>
 
-              <h1 className="text-3xl sm:text-4xl lg:text-[28px] xl:text-[38px] font-extrabold tracking-tight leading-[1.08] text-[#1f1216]">
+              <h1 className="text-[26px] sm:text-4xl lg:text-[28px] xl:text-[38px] font-extrabold tracking-tight leading-[1.08] text-[#1f1216]">
                 Your Complete{" "}
                 <span className="text-[#7a0d27] relative inline-block">
                   MPSC
