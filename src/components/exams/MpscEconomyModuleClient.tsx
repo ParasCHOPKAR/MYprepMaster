@@ -500,7 +500,7 @@ export function MpscEconomyModuleClient({
                 </button>
               </div>
 
-              <div className="grid grid-cols-3 gap-2 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
                 <label className="space-y-1">
                   <span className="font-bold text-[#4b383d]">Taxable Value (Rs)</span>
                   <input

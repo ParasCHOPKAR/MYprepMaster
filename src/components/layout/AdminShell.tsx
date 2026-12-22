@@ -167,7 +167,17 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           </div>
         ))}
       </nav>
-      <div className="p-3 border-t border-[#5b0a1e] space-y-1.5">
+      <div className="p-3 border-t border-[#5b0a1e] space-y-1.5 shrink-0">
+        {isMobile && (
+          <Link
+            href="/"
+            onClick={() => setMobileOpen(false)}
+            className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-[#e5b339] hover:bg-[#57091c]"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            Public Home Site
+          </Link>
+        )}
         <Link
           href="/dashboard"
           onClick={() => isMobile && setMobileOpen(false)}
@@ -204,20 +214,20 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             className="fixed inset-0 bg-black/55 backdrop-blur-xs"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="relative w-72 max-w-[85vw] bg-[#3b0512] text-[#f4e6ea] flex flex-col z-10">
+          <aside className="relative w-72 max-w-[85vw] h-full max-h-[100dvh] bg-[#3b0512] text-[#f4e6ea] flex flex-col z-10 shadow-2xl">
             {navContent(true)}
           </aside>
         </div>
       )}
 
       <div className="flex-1 flex flex-col min-w-0 lg:pl-64 overflow-x-clip">
-        <header className="h-16 bg-white/95 backdrop-blur-md border-b border-[#eadcdf] px-4 sm:px-6 flex items-center justify-between gap-3 sticky top-0 z-30">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <header className="h-16 bg-white/95 backdrop-blur-md border-b border-[#eadcdf] px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3 sticky top-0 z-30">
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1 overflow-hidden">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
               aria-label="Open admin menu"
-              className="lg:hidden p-2 rounded-xl border border-[#eadcdf] bg-[#faf6f2] text-[#7a0d27]"
+              className="lg:hidden p-1.5 sm:p-2 rounded-xl border border-[#eadcdf] bg-[#faf6f2] text-[#7a0d27] shrink-0"
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -225,7 +235,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
               MongoDB Live
             </span>
-            <div className="text-sm font-extrabold text-[#1f1216] truncate">
+            <div className="text-xs sm:text-sm font-extrabold text-[#1f1216] truncate">
               {activeAdminItem?.label || "Admin Control Centre"}
             </div>
           </div>
@@ -236,7 +246,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             >
               Public Site
             </Link>
-            <div className="px-2.5 py-1 rounded-xl bg-[#fdf2f4] border border-[#e7c5ce] text-[#4b232d] truncate max-w-[200px]">
+            <span className="sm:hidden px-2 py-1 rounded-lg bg-[#fdf2f4] border border-[#e7c5ce] text-[10px] font-extrabold text-[#7a0d27] uppercase">
+              {user?.role.replace("_", " ")}
+            </span>
+            <div className="hidden sm:block px-2.5 py-1 rounded-xl bg-[#fdf2f4] border border-[#e7c5ce] text-[#4b232d] truncate max-w-[200px]">
               <span className="font-bold text-[#7a0d27]">{user?.email}</span>
             </div>
           </div>

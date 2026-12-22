@@ -497,69 +497,108 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
             className="fixed inset-0 bg-[#2b060f]/60"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="relative w-72 max-w-[85vw] bg-[#4a0717] text-white flex flex-col z-10">
-            <div className="h-16 px-4 flex items-center justify-between border-b border-[#630c21]">
+          <aside className="relative w-72 max-w-[85vw] h-full max-h-[100dvh] bg-[#4a0717] text-white flex flex-col z-10 shadow-2xl">
+            <div className="h-16 px-4 flex items-center justify-between border-b border-[#630c21] shrink-0">
               <Link href="/" onClick={() => setMobileOpen(false)} className="inline-flex" title="Go to Home Page">
-                <BrandLogo variant="light-card" />
+                <BrandLogo variant="light-card" className="!px-2 !py-0.5" />
               </Link>
-              <button onClick={() => setMobileOpen(false)} aria-label="Close menu">
+              <button
+                type="button"
+                onClick={() => setMobileOpen(false)}
+                aria-label="Close menu"
+                className="p-2 rounded-xl hover:bg-[#620c21]"
+              >
                 <X className="w-5 h-5" />
               </button>
             </div>
             <nav className="flex-1 overflow-y-auto p-3 space-y-3">
-              {visibleSections.map((section) => (
-                <div key={section.id} className="space-y-1">
-                  <div className="px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#e5b339]">
-                    {lang === "MR"
-                      ? section.titleMr
-                      : lang === "HI"
-                      ? section.titleHi
-                      : section.titleEn}
-                  </div>
-                  {section.items.map((item) => {
-                    const Icon = item.icon;
-                    const isActive =
-                      pathname === item.href ||
-                      (item.href !== "/dashboard" && pathname.startsWith(item.href));
-                    const itemAllowed = user ? isRouteAllowedForPlan(user, item.href) : true;
-                    const itemMinPlan = normalizePlanCode(getRequiredPlanForRoute(item.href));
-                    return (
-                      <Link
-                        key={item.href}
-                        href={item.href}
-                        onClick={() => setMobileOpen(false)}
-                        className={cn(
-                          "flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm font-medium",
-                          isActive
-                            ? "bg-[#7a0d27] text-white border-l-4 border-[#e5b339]"
-                            : itemAllowed
-                            ? "text-[#ebd4da] hover:bg-[#620c21]"
-                            : "text-[#cfa9b3] hover:bg-[#620c21]/70"
-                        )}
+              {visibleSections.map((section) => {
+                const isCollapsible = Boolean(section.collapsible);
+                const open = !isCollapsible || showSubjects;
+                return (
+                  <div key={section.id} className="space-y-1">
+                    {isCollapsible ? (
+                      <button
+                        type="button"
+                        onClick={() => setSubjectsExpanded((prev) => !prev)}
+                        className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[#380410]/70 border border-[#681026]/70 text-[10px] font-extrabold uppercase tracking-wider text-[#e5b339] hover:text-white transition"
                       >
-                        <span className="flex items-center gap-3 min-w-0">
-                          <Icon className="w-4 h-4 shrink-0" />
-                          <span className="truncate">
-                            {lang === "MR"
-                              ? item.labelMr
-                              : lang === "HI"
-                              ? item.labelHi
-                              : item.label}
-                          </span>
+                        <span>
+                          {lang === "MR"
+                            ? section.titleMr
+                            : lang === "HI"
+                            ? section.titleHi
+                            : section.titleEn}{" "}
+                          (11)
                         </span>
-                        {!itemAllowed && (
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#360410] border border-[#70162b] text-[9px] font-bold uppercase text-[#e5b339] shrink-0">
-                            <Lock className="w-2.5 h-2.5" />
-                            {itemMinPlan === "AI_COACH" ? "AI" : itemMinPlan}
-                          </span>
-                        )}
-                      </Link>
-                    );
-                  })}
-                </div>
-              ))}
+                        {open ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                      </button>
+                    ) : (
+                      <div className="px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#e5b339]">
+                        {lang === "MR"
+                          ? section.titleMr
+                          : lang === "HI"
+                          ? section.titleHi
+                          : section.titleEn}
+                      </div>
+                    )}
+                    {open &&
+                      section.items.map((item) => {
+                        const Icon = item.icon;
+                        const isActive =
+                          pathname === item.href ||
+                          (item.href !== "/dashboard" && pathname.startsWith(item.href));
+                        const itemAllowed = user ? isRouteAllowedForPlan(user, item.href) : true;
+                        const itemMinPlan = normalizePlanCode(getRequiredPlanForRoute(item.href));
+                        return (
+                          <Link
+                            key={item.href}
+                            href={item.href}
+                            onClick={() => setMobileOpen(false)}
+                            className={cn(
+                              "flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm font-medium",
+                              isActive
+                                ? "bg-[#7a0d27] text-white border-l-4 border-[#e5b339]"
+                                : itemAllowed
+                                ? "text-[#ebd4da] hover:bg-[#620c21]"
+                                : "text-[#cfa9b3] hover:bg-[#620c21]/70"
+                            )}
+                          >
+                            <span className="flex items-center gap-3 min-w-0">
+                              <Icon className="w-4 h-4 shrink-0" />
+                              <span className="truncate">
+                                {lang === "MR"
+                                  ? item.labelMr
+                                  : lang === "HI"
+                                  ? item.labelHi
+                                  : item.label}
+                              </span>
+                            </span>
+                            {!itemAllowed && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#360410] border border-[#70162b] text-[9px] font-bold uppercase text-[#e5b339] shrink-0">
+                                <Lock className="w-2.5 h-2.5" />
+                                {itemMinPlan === "AI_COACH" ? "AI" : itemMinPlan}
+                              </span>
+                            )}
+                          </Link>
+                        );
+                      })}
+                  </div>
+                );
+              })}
+
+              {user && user.role !== "student" && (
+                <Link
+                  href="/admin"
+                  onClick={() => setMobileOpen(false)}
+                  className="mt-2 flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 border border-amber-500/30"
+                >
+                  <ShieldCheck className="w-4 h-4 shrink-0" />
+                  <span>Admin Console</span>
+                </Link>
+              )}
             </nav>
-            <div className="p-3 border-t border-[#630c21] space-y-2">
+            <div className="p-3 border-t border-[#630c21] space-y-2 shrink-0">
               <div className="px-3 py-2 rounded-xl bg-[#3a0512]">
                 <div className="text-xs font-semibold text-white truncate">{user?.fullName}</div>
                 <div className="text-[11px] text-[#e7ccd2] flex items-center justify-between mt-0.5">
@@ -583,23 +622,23 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0 lg:pl-64 overflow-x-clip">
-        <header className="h-16 bg-white/95 backdrop-blur-md border-b border-[#eadcdf] px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2 sticky top-0 z-30">
-          <div className="flex items-center gap-2.5 min-w-0 flex-1 overflow-hidden">
+        <header className="h-16 bg-white/95 backdrop-blur-md border-b border-[#eadcdf] px-2.5 sm:px-5 lg:px-6 flex items-center justify-between gap-1.5 sm:gap-2 sticky top-0 z-30">
+          <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
             <button
               onClick={() => setMobileOpen(true)}
-              className="lg:hidden p-2 rounded-xl border border-[#eadcdf] bg-[#faf6f2] text-[#7a0d27] shrink-0"
+              className="lg:hidden p-1.5 sm:p-2 rounded-xl border border-[#eadcdf] bg-[#faf6f2] text-[#7a0d27] shrink-0"
               aria-label="Open navigation"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <div className="flex items-center gap-2 text-xs text-[#6e5a60] min-w-0 overflow-hidden">
-              <span className="px-2.5 py-1 rounded-lg bg-[#fdf2f4] border border-[#e7c5ce] text-[#7a0d27] font-extrabold shrink-0 whitespace-nowrap">
+            <div className="flex items-center gap-1.5 sm:gap-2 text-xs text-[#6e5a60] min-w-0 overflow-hidden">
+              <span className="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg bg-[#fdf2f4] border border-[#e7c5ce] text-[#7a0d27] text-[10px] sm:text-xs font-extrabold shrink-0 whitespace-nowrap">
                 {currentPlanLabel}
               </span>
               {activeNavItem && (
                 <>
                   <span className="hidden sm:inline text-[#d2bcc2] shrink-0">/</span>
-                  <span className="font-bold text-[#1f1216] truncate text-sm sm:text-xs">
+                  <span className="font-bold text-[#1f1216] truncate text-xs">
                     {lang === "MR"
                       ? activeNavItem.labelMr
                       : lang === "HI"
@@ -663,7 +702,7 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-80 bg-white rounded-2xl shadow-xl border border-[#eadcdf] z-40 overflow-hidden">
+                <div className="absolute right-0 mt-2 w-[min(20rem,calc(100vw-1.5rem))] bg-white rounded-2xl shadow-xl border border-[#eadcdf] z-40 overflow-hidden">
                   <div className="px-4 py-2.5 border-b border-[#f1e5e8] flex items-center justify-between">
                     <span className="text-xs font-bold text-[#1f1216]">Notifications</span>
                     <button
@@ -779,7 +818,7 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
       {/* Mobile Bottom Quick-Navigation Bar */}
       <nav
         aria-label="Mobile quick workspace navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#eadcdf] px-2 py-1.5 grid grid-cols-5 gap-1 shadow-lg"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#eadcdf] px-1.5 sm:px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] grid grid-cols-5 gap-1 shadow-lg"
       >
         {[
           { href: "/dashboard", label: "Home", icon: LayoutDashboard },

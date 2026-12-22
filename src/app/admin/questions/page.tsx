@@ -195,7 +195,7 @@ export default function AdminQuestionsPage() {
               <input value={optC} onChange={(e) => setOptC(e.target.value)} required placeholder="Option C" className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs" />
               <input value={optD} onChange={(e) => setOptD(e.target.value)} required placeholder="Option D" className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs" />
             </div>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <select value={correct} onChange={(e) => setCorrect(e.target.value)} className="px-2 py-1.5 rounded-lg border border-slate-300 text-xs bg-white">
                 <option value="a">Correct: A</option>
                 <option value="b">Correct: B</option>

@@ -398,7 +398,7 @@ export default function AdminSubscriptionsPage() {
                 className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-slate-600"
               />
 
-              <div className="grid grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <div>
                   <label className="block text-[11px] text-slate-500">Monthly ₹</label>
                   <input

@@ -527,7 +527,7 @@ export function MpscCompleteGuideClient({
                   Interactive Prelims Negative-Marking Calculator
                 </h3>
               </div>
-              <div className="grid grid-cols-3 gap-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                 <div>
                   <label className="block font-bold text-[#1f1216] mb-1">Correct Qs</label>
                   <input

@@ -715,7 +715,7 @@ export function OnboardingArchitectWizard() {
             <div className="space-y-5 text-xs">
               <div>
                 <label className="block font-bold text-[#1f1216] mb-1.5">1. Which exam are you preparing for?</label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   {(
                     [
                       { id: "GROUP_B", label: "MPSC Group B" },
@@ -1150,7 +1150,7 @@ export function OnboardingArchitectWizard() {
                   </span>
                   <span className="text-[#7a0d27] font-bold">Avg {avgDailyHours}h/day</span>
                 </div>
-                <div className="grid grid-cols-7 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2">
                   {(
                     [
                       ["mon", "Mon"],
@@ -1259,7 +1259,7 @@ export function OnboardingArchitectWizard() {
                         <span className="font-extrabold text-[#1f1216]">{sub.nameEn}</span>
                         <span className="text-[11px] text-[#7a0d27] font-bold">Confidence: {conf}/5</span>
                       </div>
-                      <div className="grid grid-cols-4 gap-1">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                         {(
                           [
                             { val: "NOT_STARTED", label: "New" },
@@ -1692,7 +1692,7 @@ export function OnboardingArchitectWizard() {
                                 {isSelected && <CheckCircle2 className="w-5 h-5 text-[#7a0d27] shrink-0" />}
                               </div>
                               <p className="text-[11px] text-[#4a373c] leading-relaxed">{opt.tagline}</p>
-                              <div className="grid grid-cols-4 gap-1.5 text-[10px] pt-1">
+                              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[10px] pt-1">
                                 <div className="p-1.5 rounded-lg bg-white border border-[#eadcdf]">
                                   <div className="text-[#6e5a60]">Daily</div>
                                   <div className="font-extrabold text-[#7a0d27]">

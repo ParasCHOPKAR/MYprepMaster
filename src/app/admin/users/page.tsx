@@ -608,7 +608,7 @@ function AdminUsersInner() {
                   className="w-full px-3 py-2 rounded-lg border border-slate-300"
                 />
               </div>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Role</label>
                   <select

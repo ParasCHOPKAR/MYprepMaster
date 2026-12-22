@@ -527,7 +527,7 @@ export default function MyPlanPage() {
                       )}
                     </div>
                     <p className="text-[11px] text-[#4a373c]">{opt.tagline}</p>
-                    <div className="grid grid-cols-4 gap-1.5 text-[10px]">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[10px]">
                       <div className="p-2 rounded-lg bg-[#faf6f2] border border-[#eadcdf]">
                         <div className="text-[#6e5a60]">Daily / Weekly</div>
                         <div className="font-extrabold text-[#7a0d27]">

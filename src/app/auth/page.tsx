@@ -1271,7 +1271,7 @@ function UnifiedAuthInner() {
 
             {showDemoAccounts && (
               <div className="space-y-3">
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {STUDENT_PLAN_DEMOS.map((acc) => (
                     <button
                       key={acc.email}
@@ -1290,7 +1290,7 @@ function UnifiedAuthInner() {
                   ))}
                 </div>
 
-                <div className="grid grid-cols-3 gap-1.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
                   {STAFF_DEMOS.map((acc) => (
                     <button
                       key={acc.email}
@@ -1315,7 +1315,7 @@ function UnifiedAuthInner() {
 
         {/* RIGHT COLUMN: All Subscription Plans, Registration Requirements & Platform Details */}
         <div id="auth-plan-cards" className="lg:col-span-7 space-y-4">
-          <div className="bg-white rounded-2xl border border-[#eadcdf] shadow-sm p-5 sm:p-6 space-y-4">
+          <div className="bg-white rounded-2xl border border-[#eadcdf] shadow-sm p-4 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#f0e4e7] pb-3">
               <div>
                 <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#7a0d27]">

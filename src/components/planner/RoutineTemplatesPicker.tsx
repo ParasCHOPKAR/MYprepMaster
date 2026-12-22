@@ -70,7 +70,7 @@ export function RoutineTemplatesPicker({
 
                 <p className="text-xs text-[#4a373c] leading-relaxed">{tpl.tagline}</p>
 
-                <div className="grid grid-cols-3 gap-2 text-[11px]">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
                   <div className="p-2.5 rounded-xl bg-[#faf6f2] border border-[#eadcdf]">
                     <div className="text-[#6e5a60]">Daily Study</div>
                     <div className="font-extrabold text-[#7a0d27] text-sm mt-0.5">{tpl.studyHoursPerDay} hrs</div>

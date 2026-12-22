@@ -121,7 +121,7 @@ export function PublicHeaderAccount({
         <>
           <Link
             href={workspaceHref}
-            className="hidden md:inline-flex items-center gap-1.5 bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow-sm transition-colors whitespace-nowrap"
+            className="hidden md:inline-flex items-center gap-1.5 bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-bold px-2.5 xl:px-3.5 py-1.5 xl:py-2 rounded-xl shadow-sm transition-colors whitespace-nowrap"
           >
             {isStaff ? (
               <Shield className="w-3.5 h-3.5 text-[#e5b339]" />
@@ -137,12 +137,12 @@ export function PublicHeaderAccount({
               onClick={() => setMenuOpen((v) => !v)}
               aria-expanded={menuOpen}
               aria-label="Account profile menu"
-              className="flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-full border border-[#d8b8c0] bg-[#fdf2f4] hover:border-[#7a0d27] transition-colors"
+              className="flex items-center gap-1.5 sm:gap-2 pl-1 pr-2 sm:pl-1.5 sm:pr-2.5 py-1 rounded-full border border-[#d8b8c0] bg-[#fdf2f4] hover:border-[#7a0d27] transition-colors"
             >
               <span className="w-7 h-7 rounded-full bg-[#7a0d27] border border-[#e5b339] text-[#fff6df] text-[11px] font-extrabold flex items-center justify-center shrink-0">
                 {getInitials(displayUser.fullName)}
               </span>
-              <span className="hidden sm:flex flex-col items-start text-left leading-tight">
+              <span className="hidden sm:flex lg:hidden xl:flex flex-col items-start text-left leading-tight">
                 <span className="text-xs font-bold text-[#1f1216] max-w-[115px] truncate">
                   {displayUser.fullName}
                 </span>
@@ -154,7 +154,7 @@ export function PublicHeaderAccount({
             </button>
 
             {menuOpen && (
-              <div className="absolute right-0 mt-2 w-64 rounded-2xl bg-white border border-[#eadcdf] shadow-xl p-2 z-50">
+              <div className="absolute right-0 mt-2 w-64 max-w-[calc(100vw-1.5rem)] rounded-2xl bg-white border border-[#eadcdf] shadow-xl p-2 z-50">
                 <div className="px-3 py-2.5 rounded-xl bg-[#faf6f2] border border-[#f0e4e7] mb-1.5">
                   <div className="text-xs font-bold text-[#1f1216] truncate">
                     {displayUser.fullName}

@@ -103,7 +103,7 @@ export function PublicHeaderNav({
   }, []);
 
   const navBtnClass = (isActive: boolean) =>
-    `inline-flex items-center gap-1 px-3 py-2 rounded-xl text-[13px] font-semibold whitespace-nowrap transition-colors ${
+    `inline-flex items-center gap-1 px-2 xl:px-3 py-2 rounded-xl text-[12px] xl:text-[13px] font-semibold whitespace-nowrap transition-colors ${
       isActive
         ? "bg-[#fdf2f4] text-[#7a0d27] font-bold"
         : "text-[#3b2329] hover:bg-[#faf6f2] hover:text-[#7a0d27]"
@@ -113,7 +113,7 @@ export function PublicHeaderNav({
     <header className="bg-white/95 backdrop-blur-md border-b border-[#eadcdf] sticky top-0 z-40 shadow-2xs">
       <div
         ref={navRef}
-        className="max-w-7xl mx-auto px-2.5 sm:px-6 h-16 sm:h-[72px] flex items-center justify-between gap-2 sm:gap-3"
+        className="max-w-7xl mx-auto px-2.5 sm:px-4 lg:px-5 xl:px-6 h-16 sm:h-[72px] flex items-center justify-between gap-2 lg:gap-2 xl:gap-3"
       >
         {/* Left: Mobile Trigger + Brand */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -126,12 +126,12 @@ export function PublicHeaderNav({
             <Menu className="w-5 h-5" />
           </button>
           <Link href="/" className="flex items-center shrink-0 overflow-hidden">
-            <BrandLogo variant="compact" className="!h-10 sm:!h-[54px] md:!h-[60px] w-auto" />
+            <BrandLogo variant="compact" className="!h-10 sm:!h-12 lg:!h-11 xl:!h-[56px] w-auto" />
           </Link>
         </div>
 
         {/* Center: Clean Non-Wrapping Desktop Navigation with Real Dropdowns */}
-        <nav className="hidden lg:flex items-center gap-1">
+        <nav className="hidden lg:flex items-center gap-0.5 xl:gap-1 min-w-0">
           <Link href="/" className={navBtnClass(activeNav === "home")}>
             Home
           </Link>
@@ -299,10 +299,10 @@ export function PublicHeaderNav({
             className="fixed inset-0 bg-[#2b060f]/55 backdrop-blur-xs"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="relative w-80 max-w-[88vw] bg-white text-[#1f1216] flex flex-col z-10 shadow-2xl h-full">
-            <div className="h-[70px] px-4 border-b border-[#eadcdf] flex items-center justify-between">
+          <aside className="relative w-80 max-w-[88vw] bg-white text-[#1f1216] flex flex-col z-10 shadow-2xl h-full max-h-[100dvh]">
+            <div className="h-16 sm:h-[70px] px-4 border-b border-[#eadcdf] flex items-center justify-between shrink-0">
               <Link href="/" onClick={() => setMobileOpen(false)}>
-                <BrandLogo variant="compact" className="h-12 w-auto" />
+                <BrandLogo variant="compact" className="!h-10 sm:!h-12 w-auto" />
               </Link>
               <button
                 type="button"
@@ -327,6 +327,7 @@ export function PublicHeaderNav({
                   { href: "/pyq", label: "PYQ Archive", icon: Archive },
                   { href: "/ai-tutor", label: "AI Study Coach", icon: Sparkles },
                   { href: "/pricing", label: "Subscription Plans", icon: Award },
+                  { href: "/docs", label: "Platform Docs", icon: FileText },
                   { href: "/contact", label: "Contact & Support", icon: ShieldCheck },
                 ].map((link) => {
                   const Icon = link.icon;
@@ -335,21 +336,30 @@ export function PublicHeaderNav({
                       key={link.href}
                       href={link.href}
                       onClick={() => setMobileOpen(false)}
-                      className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-[#2b171c] hover:bg-[#fdf2f4] hover:text-[#7a0d27]"
+                      className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-semibold text-[#2b171c] hover:bg-[#fdf2f4] hover:text-[#7a0d27]"
                     >
-                      <Icon className="w-4 h-4 text-[#7a0d27]" />
-                      {link.label}
+                      <Icon className="w-4 h-4 text-[#7a0d27] shrink-0" />
+                      <span className="truncate">{link.label}</span>
                     </Link>
                   );
                 })}
               </div>
 
               <div className="space-y-2 border-t border-[#f0e4e7] pt-4">
-                <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#6e5a60] px-2">
-                  Quick Subject Modules
+                <div className="flex items-center justify-between px-2">
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#6e5a60]">
+                    Subject Modules
+                  </span>
+                  <Link
+                    href={initialUser ? "/exam-guide" : "/exams"}
+                    onClick={() => setMobileOpen(false)}
+                    className="text-[11px] font-bold text-[#7a0d27] hover:underline"
+                  >
+                    All 11 →
+                  </Link>
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
-                  {SUBJECT_LINKS.slice(0, 8).map((sub) => (
+                  {SUBJECT_LINKS.map((sub) => (
                     <Link
                       key={sub.href}
                       href={sub.href}
@@ -368,6 +378,35 @@ export function PublicHeaderNav({
                 </div>
                 <LanguageSwitcher />
               </div>
+            </div>
+
+            <div className="p-3.5 border-t border-[#eadcdf] bg-[#faf6f2] shrink-0">
+              {initialUser ? (
+                <div className="flex items-center justify-between gap-2">
+                  <Link
+                    href={initialUser.role !== "student" ? "/admin" : "/dashboard"}
+                    onClick={() => setMobileOpen(false)}
+                    className="flex-1 py-2.5 px-3 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-bold text-center"
+                  >
+                    {initialUser.role !== "student" ? "Open Admin Console" : "Open Dashboard"}
+                  </Link>
+                  <Link
+                    href="/settings"
+                    onClick={() => setMobileOpen(false)}
+                    className="py-2.5 px-3 rounded-xl border border-[#cda3ae] bg-white text-[#7a0d27] text-xs font-bold"
+                  >
+                    Settings
+                  </Link>
+                </div>
+              ) : (
+                <Link
+                  href="/auth"
+                  onClick={() => setMobileOpen(false)}
+                  className="block w-full py-2.5 px-4 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-bold text-center"
+                >
+                  Sign In / Create Free Account →
+                </Link>
+              )}
             </div>
           </aside>
         </div>

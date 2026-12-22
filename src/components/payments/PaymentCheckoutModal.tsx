@@ -453,7 +453,7 @@ export function PaymentCheckoutModal({
                   </div>
 
                   {/* Method Selector */}
-                  <div className="grid grid-cols-4 gap-1.5 text-[11px]">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px]">
                     {(
                       [
                         { id: "UPI", label: "UPI", icon: Smartphone },
