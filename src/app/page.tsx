@@ -51,13 +51,13 @@ export default async function HomePage() {
     <div className="min-h-screen flex flex-col bg-[#faf6f2] text-[#1f1216]">
       <PublicHeader activeNav="home" initialUser={sessionUser} />
 
-      {/* HERO SECTION — Single-Image Banner Sized to Natural Image Proportions (1024:341) + Maroon Feature Ribbon */}
+      {/* HERO SECTION — Single-Image Banner Sized to Natural Image Proportions (2172x724 / 3:1) + Maroon Feature Ribbon */}
       <section className="relative bg-[#fdf9f4]">
-        {/* Hero Canvas matched to /images/hero-bg.jpg (1024x341) proportions */}
-        <div className="relative overflow-hidden bg-[#fdf9f4] flex items-center lg:aspect-[1024/341]">
+        {/* Hero Canvas matched to /images/hero_image.png (2172x724) proportions */}
+        <div className="relative overflow-hidden bg-[#fdf9f4] flex items-center lg:aspect-[3/1]">
           <div className="absolute inset-0 pointer-events-none select-none" aria-hidden="true">
             <Image
-              src="/images/hero-bg.jpg"
+              src="/images/hero_image.png"
               alt="MyPrepMaster bilingual MPSC books, laptop, mobile app, sunrise, and Maharashtra fort"
               fill
               priority
