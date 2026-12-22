@@ -51,10 +51,10 @@ export default async function HomePage() {
     <div className="min-h-screen flex flex-col bg-[#faf6f2] text-[#1f1216]">
       <PublicHeader activeNav="home" initialUser={sessionUser} />
 
-      {/* HERO SECTION — Pure 16:6 Single-Image Widescreen Banner + Maroon Feature Ribbon */}
+      {/* HERO SECTION — Single-Image Banner Sized to Natural Image Proportions (1024:341) + Maroon Feature Ribbon */}
       <section className="relative bg-[#fdf9f4]">
-        {/* 16:6 Hero Canvas using ONLY /images/hero-bg.jpg */}
-        <div className="relative overflow-hidden bg-[#fdf9f4] flex items-center lg:aspect-[16/6] lg:min-h-[450px]">
+        {/* Hero Canvas matched to /images/hero-bg.jpg (1024x341) proportions */}
+        <div className="relative overflow-hidden bg-[#fdf9f4] flex items-center lg:aspect-[1024/341]">
           <div className="absolute inset-0 pointer-events-none select-none" aria-hidden="true">
             <Image
               src="/images/hero-bg.jpg"
@@ -62,21 +62,21 @@ export default async function HomePage() {
               fill
               priority
               sizes="100vw"
-              className="object-cover object-[66%_bottom] lg:object-right-bottom"
+              className="object-cover object-[66%_bottom] lg:object-center"
             />
             {/* Subtle left/top legibility wash while leaving the books, laptop, phone, sunrise, fort & desk unobstructed */}
-            <div className="absolute inset-0 bg-gradient-to-b from-[#fdf9f4]/92 via-[#fdf9f4]/78 to-[#fdf9f4]/20 lg:bg-gradient-to-r lg:from-[#fdf9f4]/72 lg:via-[#fdf9f4]/15 lg:to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-b from-[#fdf9f4]/92 via-[#fdf9f4]/78 to-[#fdf9f4]/20 lg:bg-gradient-to-r lg:from-[#fdf9f4]/40 lg:via-transparent lg:to-transparent" />
           </div>
 
-          <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 pt-7 pb-36 sm:pb-44 lg:py-6 relative z-10 grid lg:grid-cols-12 gap-4 items-center">
+          <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 pt-6 pb-36 sm:pb-44 lg:pt-3 lg:pb-5 xl:py-5 relative z-10 grid lg:grid-cols-12 gap-4 items-center">
             {/* Left Hero Copy & CTAs */}
-            <div className="lg:col-span-5 max-w-[440px] space-y-2.5 lg:space-y-3">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/95 backdrop-blur-xs border border-[#e3c2ca] shadow-xs text-[11px] font-bold text-[#611528]">
-                <Award className="w-3.5 h-3.5 text-[#d49a24] shrink-0" />
+            <div className="lg:col-span-5 max-w-[405px] xl:max-w-[445px] space-y-2 lg:space-y-1.5 xl:space-y-2.5">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 xl:px-3 xl:py-1 rounded-full bg-white/95 backdrop-blur-xs border border-[#e3c2ca] shadow-xs text-[10px] xl:text-[11px] font-bold text-[#611528]">
+                <Award className="w-3 h-3 xl:w-3.5 xl:h-3.5 text-[#d49a24] shrink-0" />
                 <span>MPSC Focused Preparation &bull; Group B &amp; C</span>
               </div>
 
-              <h1 className="text-3xl sm:text-4xl lg:text-[36px] xl:text-[42px] font-extrabold tracking-tight leading-[1.1] text-[#1f1216]">
+              <h1 className="text-3xl sm:text-4xl lg:text-[28px] xl:text-[38px] font-extrabold tracking-tight leading-[1.08] text-[#1f1216]">
                 Your Complete{" "}
                 <span className="text-[#7a0d27] relative inline-block">
                   MPSC
@@ -97,26 +97,26 @@ export default async function HomePage() {
                 Preparation Partner
               </h1>
 
-              <p className="text-xs sm:text-sm text-[#453136] font-medium leading-relaxed">
+              <p className="text-xs sm:text-sm lg:text-[11.5px] xl:text-[13px] text-[#453136] font-medium leading-snug">
                 Smart Study Plans &bull; Expert Content &bull; Mock Tests &bull; Performance
                 Analysis &bull; AI Guidance &mdash; All in One Place
               </p>
 
-              <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
                 {sessionUser ? (
                   <>
                     <Link
                       href={workspaceHref}
-                      className="inline-flex items-center gap-2 bg-[#7a0d27] hover:bg-[#5e091e] text-white font-semibold px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm shadow-md shadow-[#7a0d27]/25 transition-colors"
+                      className="inline-flex items-center gap-1.5 bg-[#7a0d27] hover:bg-[#5e091e] text-white font-semibold px-3.5 py-2 lg:py-1.5 xl:px-4 xl:py-2 rounded-xl text-xs xl:text-[13px] whitespace-nowrap shadow-md shadow-[#7a0d27]/25 transition-colors"
                     >
-                      <LayoutDashboard className="w-4 h-4 text-[#e5b339]" />
+                      <LayoutDashboard className="w-3.5 h-3.5 xl:w-4 xl:h-4 text-[#e5b339]" />
                       {isStaff ? "Open Admin Console" : "Open My Dashboard"}
                     </Link>
                     <Link
                       href="/settings"
-                      className="inline-flex items-center gap-2 bg-white/95 hover:bg-[#fdf2f4] border border-[#c99aa5] text-[#7a0d27] font-semibold px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm shadow-2xs transition-colors"
+                      className="inline-flex items-center gap-1.5 bg-white/95 hover:bg-[#fdf2f4] border border-[#c99aa5] text-[#7a0d27] font-semibold px-3.5 py-2 lg:py-1.5 xl:px-4 xl:py-2 rounded-xl text-xs xl:text-[13px] whitespace-nowrap shadow-2xs transition-colors"
                     >
-                      <Settings className="w-4 h-4" />
+                      <Settings className="w-3.5 h-3.5 xl:w-4 xl:h-4" />
                       My Profile &amp; Account
                     </Link>
                   </>
@@ -124,17 +124,17 @@ export default async function HomePage() {
                   <>
                     <Link
                       href="/auth"
-                      className="inline-flex items-center gap-2 bg-[#7a0d27] hover:bg-[#5e091e] text-white font-semibold px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm shadow-md shadow-[#7a0d27]/25 transition-colors"
+                      className="inline-flex items-center gap-1.5 bg-[#7a0d27] hover:bg-[#5e091e] text-white font-semibold px-3.5 py-2 lg:py-1.5 xl:px-4 xl:py-2 rounded-xl text-xs xl:text-[13px] whitespace-nowrap shadow-md shadow-[#7a0d27]/25 transition-colors"
                     >
                       <span>Start Preparing Free</span>
-                      <ArrowRight className="w-4 h-4 text-[#e5b339]" />
+                      <ArrowRight className="w-3.5 h-3.5 xl:w-4 xl:h-4 text-[#e5b339]" />
                     </Link>
                     <Link
                       href="/onboarding"
-                      className="inline-flex items-center gap-2 bg-white/95 hover:bg-[#fdf2f4] border border-[#c99aa5] text-[#7a0d27] font-semibold px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm shadow-2xs transition-colors"
+                      className="inline-flex items-center gap-1.5 bg-white/95 hover:bg-[#fdf2f4] border border-[#c99aa5] text-[#7a0d27] font-semibold px-3.5 py-2 lg:py-1.5 xl:px-4 xl:py-2 rounded-xl text-xs xl:text-[13px] whitespace-nowrap shadow-2xs transition-colors"
                     >
-                      <span className="w-5 h-5 rounded-full bg-[#7a0d27] text-white flex items-center justify-center">
-                        <Play className="w-2.5 h-2.5 fill-white ml-0.5" />
+                      <span className="w-4 h-4 xl:w-5 xl:h-5 rounded-full bg-[#7a0d27] text-white flex items-center justify-center">
+                        <Play className="w-2 h-2 xl:w-2.5 xl:h-2.5 fill-white ml-0.5" />
                       </span>
                       Routine Onboarding
                     </Link>
@@ -143,9 +143,9 @@ export default async function HomePage() {
               </div>
 
               {sessionUser && (
-                <div className="rounded-xl bg-white/95 backdrop-blur-xs border border-[#e7cdd3] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 shadow-xs">
+                <div className="rounded-lg xl:rounded-xl bg-white/95 backdrop-blur-xs border border-[#e7cdd3] px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 shadow-xs">
                   <div className="flex items-center gap-2 min-w-0">
-                    <div className="w-7 h-7 rounded-full bg-[#7a0d27] border border-[#e5b339] text-[#fff6df] text-[11px] font-extrabold flex items-center justify-center shrink-0">
+                    <div className="w-6 h-6 rounded-full bg-[#7a0d27] border border-[#e5b339] text-[#fff6df] text-[10px] font-extrabold flex items-center justify-center shrink-0">
                       {sessionUser.fullName
                         .trim()
                         .split(/\s+/)
@@ -187,12 +187,12 @@ export default async function HomePage() {
                     <Link
                       key={feat.href}
                       href={feat.href}
-                      className="flex items-center gap-1.5 px-2 py-1.5 rounded-xl bg-white/90 hover:bg-white border border-[#eadcdf] hover:border-[#7a0d27]/40 shadow-2xs transition group"
+                      className="flex items-center gap-1 xl:gap-1.5 px-1.5 py-1 xl:px-2 xl:py-1.5 rounded-lg xl:rounded-xl bg-white/90 hover:bg-white border border-[#eadcdf] hover:border-[#7a0d27]/40 shadow-2xs transition group"
                     >
-                      <span className="w-6 h-6 rounded-lg bg-[#fdf2f4] text-[#7a0d27] group-hover:bg-[#7a0d27] group-hover:text-white flex items-center justify-center shrink-0 transition-colors">
-                        <Icon className="w-3.5 h-3.5" />
+                      <span className="w-5 h-5 xl:w-6 xl:h-6 rounded-md xl:rounded-lg bg-[#fdf2f4] text-[#7a0d27] group-hover:bg-[#7a0d27] group-hover:text-white flex items-center justify-center shrink-0 transition-colors">
+                        <Icon className="w-3 h-3 xl:w-3.5 xl:h-3.5" />
                       </span>
-                      <span className="text-[10px] font-bold text-[#2b171c] leading-tight">
+                      <span className="text-[9.5px] xl:text-[10px] font-bold text-[#2b171c] leading-[1.15]">
                         {feat.label}
                       </span>
                     </Link>
@@ -206,7 +206,7 @@ export default async function HomePage() {
           </div>
         </div>
 
-        {/* Seamless Curved Maroon Feature Strip Anchoring Below 16:6 Hero */}
+        {/* Seamless Curved Maroon Feature Strip Anchoring Below Hero */}
         <div className="relative z-20 -mt-2 sm:-mt-3 rounded-t-[24px] sm:rounded-t-[36px] bg-gradient-to-r from-[#6c071f] via-[#7a0d27] to-[#5e071c] text-white border-t border-[#94213e]/80 shadow-lg">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 sm:py-3.5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
             {[
