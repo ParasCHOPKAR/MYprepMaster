@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -8,6 +9,9 @@ import {
   CalendarDays,
   CheckCircle2,
   ClipboardCheck,
+  FileSpreadsheet,
+  Globe2,
+  GraduationCap,
   Landmark,
   Layers,
   LayoutDashboard,
@@ -22,7 +26,6 @@ import { readDbAsync } from "@/lib/db/store";
 import { getSessionUser, isUserOnboardingCompleted, sanitizeUser } from "@/lib/auth/session";
 import { normalizePlanCode } from "@/lib/permissions/entitlements";
 import { PublicFooter, PublicHeader } from "@/components/layout/PublicHeaderFooter";
-import { BrandLogo } from "@/components/ui/BrandLogo";
 import { MpscMasterSubjectsDirectory } from "@/components/exams/MpscMasterSubjectsDirectory";
 import { FreeChatbotWidget } from "@/components/chat/FreeChatbotWidget";
 import { PricingGrid } from "@/components/payments/PricingGrid";
@@ -48,213 +51,206 @@ export default async function HomePage() {
     <div className="min-h-screen flex flex-col bg-[#faf6f2] text-[#1f1216]">
       <PublicHeader activeNav="home" initialUser={sessionUser} />
 
-      {/* HERO SECTION (Matching reference layout: Cream left + Curved Maroon right with books & laptop) */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-[#fdfaf7] via-[#faf4ee] to-[#f7ebee] border-b border-[#eadcdf]">
-        {/* Right-side diagonal/curved maroon graphic background */}
-        <div
-          className="hidden lg:block absolute inset-y-0 right-0 w-[50%] bg-gradient-to-br from-[#8c1130] via-[#710b24] to-[#4b0617]"
-          style={{ clipPath: "polygon(14% 0, 100% 0, 100% 100%, 0% 100%)" }}
-          aria-hidden="true"
-        >
-          {/* Subtle Parliament Dome & Maharashtra Map SVG line art */}
-          <svg
-            viewBox="0 0 640 420"
-            className="w-full h-full opacity-20"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-          >
-            {/* Parliament Dome Silhouette */}
-            <path
-              d="M110 140 C165 75, 295 75, 350 140 M135 140 L135 190 M170 140 L170 190 M205 140 L205 190 M240 140 L240 190 M275 140 L275 190 M310 140 L310 190 M95 190 L365 190"
-              stroke="#fff4e0"
-              strokeWidth="1.6"
+      {/* HERO SECTION — Scenic Maharashtra Fort + Wooden Desk Background + Showcase Devices & Bilingual MPSC Books */}
+      <section className="relative overflow-hidden bg-[#fdf9f4]">
+        {/* Full-Bleed Atmospheric Fort & Desk Background Image */}
+        <div className="relative overflow-hidden">
+          <div className="absolute inset-0 pointer-events-none select-none" aria-hidden="true">
+            <Image
+              src="/images/hero-fort-bg.jpg"
+              alt=""
+              fill
+              priority
+              sizes="100vw"
+              className="object-cover object-[72%_85%] lg:object-[center_84%]"
             />
-            <path d="M230 88 L230 50" stroke="#e5b339" strokeWidth="2" />
-            <rect x="230" y="50" width="24" height="14" fill="#e5b339" fillOpacity="0.65" />
-            {/* Stylized Maharashtra Map Outline */}
-            <path
-              d="M420 120 L465 95 L535 90 L585 118 L575 162 L525 182 L495 220 L445 235 L410 212 L392 175 L408 145 Z"
-              stroke="#fff4e0"
-              strokeWidth="1.8"
-              strokeDasharray="4 3"
-            />
-          </svg>
-        </div>
+            {/* Soft left readability veil so hero text stays razor-sharp while fort & saffron flag shine on the right */}
+            <div className="absolute inset-0 bg-gradient-to-r from-[#fdf9f4]/92 via-[#fdf9f4]/55 to-transparent lg:from-[#fdf9f4]/82 lg:via-[#fdf9f4]/25 lg:to-transparent" />
+            <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#750720]/25 via-transparent to-transparent" />
+          </div>
 
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-10 pb-16 lg:py-14 relative z-10 grid lg:grid-cols-12 gap-8 items-center">
-          {/* Left Hero Content */}
-          <div className="lg:col-span-6 space-y-5">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-[#e7cdd3] shadow-xs text-xs font-semibold text-[#5a2230]">
-              <Award className="w-4 h-4 text-[#d49a24]" />
-              <span>MPSC | Group B &amp; C | STI | Maharashtra Government Exams</span>
-            </div>
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-8 sm:pt-10 lg:pt-12 pb-6 lg:pb-8 relative z-10 grid lg:grid-cols-12 gap-6 lg:gap-4 items-end">
+            {/* Left Hero Copy & CTAs */}
+            <div className="lg:col-span-5 space-y-4 pb-2 lg:pb-7">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/95 backdrop-blur-xs border border-[#e3c2ca] shadow-xs text-xs font-bold text-[#611528]">
+                <Award className="w-4 h-4 text-[#d49a24] shrink-0" />
+                <span>MPSC Focused Preparation &bull; Group B &amp; C</span>
+              </div>
 
-            <h1 className="text-3xl sm:text-4xl lg:text-[42px] font-extrabold tracking-tight leading-[1.15] text-[#1f1216]">
-              Your Complete Preparation Partner for{" "}
-              <span className="text-[#7a0d27]">MPSC &amp; Other Competitive Exams</span>
-            </h1>
-
-            <p className="text-sm sm:text-base text-[#5a464c] font-medium">
-              Structured Study &bull; Practice Tests &bull; Expert Resources &bull; Real Exam Experience
-            </p>
-
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              {sessionUser ? (
-                <>
-                  <Link
-                    href={workspaceHref}
-                    className="inline-flex items-center gap-2 bg-[#7a0d27] hover:bg-[#5e091e] text-white font-semibold px-6 py-3 rounded-xl text-sm shadow-md shadow-[#7a0d27]/20 transition-colors"
+              <h1 className="text-3xl sm:text-4xl lg:text-[44px] font-extrabold tracking-tight leading-[1.12] text-[#1f1216]">
+                Your Complete{" "}
+                <span className="text-[#7a0d27] relative inline-block">
+                  MPSC
+                  <svg
+                    viewBox="0 0 180 12"
+                    className="w-full h-2.5 -mt-1 text-[#e5a823]"
+                    fill="none"
+                    aria-hidden="true"
                   >
-                    <LayoutDashboard className="w-4 h-4 text-[#e5b339]" />
-                    {isStaff ? "Open Admin Console" : "Open My Dashboard"}
-                  </Link>
+                    <path
+                      d="M2 9 C48 2, 132 2, 178 8"
+                      stroke="currentColor"
+                      strokeWidth="3.5"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                </span>{" "}
+                Preparation Partner
+              </h1>
+
+              <p className="text-sm sm:text-[15px] text-[#453136] font-medium leading-relaxed">
+                Smart Study Plans &bull; Expert Content &bull; Mock Tests &bull; Performance
+                Analysis &bull; AI Guidance &mdash; All in One Place
+              </p>
+
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                {sessionUser ? (
+                  <>
+                    <Link
+                      href={workspaceHref}
+                      className="inline-flex items-center gap-2 bg-[#7a0d27] hover:bg-[#5e091e] text-white font-semibold px-5 py-3 rounded-xl text-sm shadow-md shadow-[#7a0d27]/25 transition-colors"
+                    >
+                      <LayoutDashboard className="w-4 h-4 text-[#e5b339]" />
+                      {isStaff ? "Open Admin Console" : "Open My Dashboard"}
+                    </Link>
+                    <Link
+                      href="/settings"
+                      className="inline-flex items-center gap-2 bg-white/95 hover:bg-[#fdf2f4] border border-[#c99aa5] text-[#7a0d27] font-semibold px-5 py-3 rounded-xl text-sm shadow-2xs transition-colors"
+                    >
+                      <Settings className="w-4 h-4" />
+                      My Profile &amp; Account
+                    </Link>
+                  </>
+                ) : (
+                  <>
+                    <Link
+                      href="/auth"
+                      className="inline-flex items-center gap-2 bg-[#7a0d27] hover:bg-[#5e091e] text-white font-semibold px-5 py-3 rounded-xl text-sm shadow-md shadow-[#7a0d27]/25 transition-colors"
+                    >
+                      <span>Start Preparing Free</span>
+                      <ArrowRight className="w-4 h-4 text-[#e5b339]" />
+                    </Link>
+                    <Link
+                      href="/onboarding"
+                      className="inline-flex items-center gap-2 bg-white/95 hover:bg-[#fdf2f4] border border-[#c99aa5] text-[#7a0d27] font-semibold px-5 py-3 rounded-xl text-sm shadow-2xs transition-colors"
+                    >
+                      <span className="w-5 h-5 rounded-full bg-[#7a0d27] text-white flex items-center justify-center">
+                        <Play className="w-2.5 h-2.5 fill-white ml-0.5" />
+                      </span>
+                      Routine Onboarding
+                    </Link>
+                  </>
+                )}
+              </div>
+
+              {sessionUser && (
+                <div className="rounded-xl bg-white/95 backdrop-blur-xs border border-[#e7cdd3] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-full bg-[#7a0d27] border border-[#e5b339] text-[#fff6df] text-xs font-extrabold flex items-center justify-center shrink-0">
+                      {sessionUser.fullName
+                        .trim()
+                        .split(/\s+/)
+                        .slice(0, 2)
+                        .map((p) => p[0] ?? "")
+                        .join("")
+                        .toUpperCase()}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-[#1f1216] truncate">
+                        Signed in as {sessionUser.fullName}
+                      </div>
+                      <div className="text-[11px] text-[#6e5a60] truncate">
+                        {sessionUser.email} &bull;{" "}
+                        <span className="font-bold text-[#7a0d27]">
+                          {isStaff
+                            ? sessionUser.role.replace("_", " ").toUpperCase()
+                            : `${activeNormPlan?.replace("_", " ")} Plan`}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
                   <Link
                     href="/settings"
-                    className="inline-flex items-center gap-2 bg-white hover:bg-[#fdf2f4] border border-[#c99aa5] text-[#7a0d27] font-semibold px-6 py-3 rounded-xl text-sm transition-colors"
+                    className="text-xs font-bold text-[#7a0d27] hover:underline shrink-0"
                   >
-                    <Settings className="w-4 h-4" />
-                    My Profile &amp; Account
+                    View Profile →
                   </Link>
-                </>
-              ) : (
-                <>
-                  <Link
-                    href="/auth"
-                    className="inline-flex items-center gap-2 bg-[#7a0d27] hover:bg-[#5e091e] text-white font-semibold px-6 py-3 rounded-xl text-sm shadow-md shadow-[#7a0d27]/20 transition-colors"
-                  >
-                    <span className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center">
-                      <Play className="w-3 h-3 fill-white" />
-                    </span>
-                    Start Learning Free
-                  </Link>
-                  <Link
-                    href="/onboarding"
-                    className="inline-flex items-center gap-2 bg-white hover:bg-[#fdf2f4] border border-[#c99aa5] text-[#7a0d27] font-semibold px-6 py-3 rounded-xl text-sm transition-colors"
-                  >
-                    <CalendarDays className="w-4 h-4" />
-                    Routine Setup Onboarding
-                  </Link>
-                </>
+                </div>
               )}
-            </div>
 
-            {sessionUser && (
-              <div className="rounded-xl bg-white border border-[#e7cdd3] px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-xs">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-full bg-[#7a0d27] border border-[#e5b339] text-[#fff6df] text-xs font-extrabold flex items-center justify-center shrink-0">
-                    {sessionUser.fullName
-                      .trim()
-                      .split(/\s+/)
-                      .slice(0, 2)
-                      .map((p) => p[0] ?? "")
-                      .join("")
-                      .toUpperCase()}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-[#1f1216] truncate">
-                      Signed in as {sessionUser.fullName}
-                    </div>
-                    <div className="text-[11px] text-[#6e5a60] truncate">
-                      {sessionUser.email} &bull;{" "}
-                      <span className="font-bold text-[#7a0d27]">
-                        {isStaff
-                          ? sessionUser.role.replace("_", " ").toUpperCase()
-                          : `${activeNormPlan?.replace("_", " ")} Plan`}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-                <Link
-                  href="/settings"
-                  className="text-xs font-bold text-[#7a0d27] hover:underline shrink-0"
-                >
-                  View Profile →
-                </Link>
-              </div>
-            )}
-
-            <div className="flex flex-wrap items-center gap-2 pt-2 text-[11px] font-bold">
-              <span className="px-3 py-1.5 rounded-xl bg-white border border-[#e7cdd3] text-[#7a0d27] shadow-2xs">
-                11 MPSC Subjects
-              </span>
-              <span className="px-3 py-1.5 rounded-xl bg-white border border-[#e7cdd3] text-[#4b383d] shadow-2xs">
-                English &bull; हिंदी &bull; मराठी
-              </span>
-              <span className="px-3 py-1.5 rounded-xl bg-[#fef7e5] border border-[#edd086] text-[#8a5d07] shadow-2xs">
-                24h Smart Routine &amp; AI Coach
-              </span>
-            </div>
-          </div>
-
-          {/* Right Hero Visual Composition: Books Stack + Laptop with MyPrepMaster Logo */}
-          <div className="lg:col-span-6 flex items-end justify-center lg:justify-end pt-4 lg:pt-8">
-            <div className="w-full max-w-[540px] rounded-2xl lg:rounded-3xl bg-gradient-to-br from-[#7a0d27] via-[#62091e] to-[#420513] lg:bg-none p-5 lg:p-0 shadow-xl lg:shadow-none relative">
-              <div className="flex flex-col sm:flex-row items-center sm:items-end justify-center gap-4">
-                {/* Stacked Subject Books */}
-                <div className="w-52 shrink-0 space-y-1.5 drop-shadow-lg">
-                  {[
-                    { title: "Indian Polity", bg: "bg-[#5f0a1f]", text: "text-[#f8e7c4]", border: "border-[#9a314b]" },
-                    { title: "Maharashtra GK", bg: "bg-[#e5b339]", text: "text-[#2b1016]", border: "border-[#f3cf72]" },
-                    { title: "Economics", bg: "bg-[#7e122d]", text: "text-white", border: "border-[#b0405c]" },
-                    { title: "General Science", bg: "bg-[#d78352]", text: "text-[#1f1216]", border: "border-[#f0ae86]" },
-                    { title: "Reasoning & Maths", bg: "bg-[#430715]", text: "text-[#f5e7ea]", border: "border-[#7a283c]" },
-                  ].map((bk, idx) => (
-                    <div
-                      key={bk.title}
-                      style={{ marginLeft: `${idx % 2 === 0 ? 0 : 8}px` }}
-                      className={`${bk.bg} ${bk.text} border-l-8 ${bk.border} rounded-r-md px-3.5 py-2 text-xs font-bold tracking-wide shadow-md`}
+              {/* 4 Crisp Highlight Icons Matching Showcase Strip */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2">
+                {[
+                  { href: "/my-plan", label: "Personalized Study Plan", icon: CalendarDays },
+                  { href: "/exam-guide", label: "11 Subjects Coverage", icon: BookOpen },
+                  { href: "/tests", label: "Mock Tests & Analysis", icon: BarChart3 },
+                  { href: "/ai-tutor", label: "AI Study Assistant", icon: Bot },
+                ].map((feat) => {
+                  const Icon = feat.icon;
+                  return (
+                    <Link
+                      key={feat.href}
+                      href={feat.href}
+                      className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-white/90 hover:bg-white border border-[#eadcdf] hover:border-[#7a0d27]/40 shadow-2xs transition group"
                     >
-                      {bk.title}
-                    </div>
-                  ))}
-                </div>
+                      <span className="w-7 h-7 rounded-lg bg-[#fdf2f4] text-[#7a0d27] group-hover:bg-[#7a0d27] group-hover:text-white flex items-center justify-center shrink-0 transition-colors">
+                        <Icon className="w-3.5 h-3.5" />
+                      </span>
+                      <span className="text-[11px] font-bold text-[#2b171c] leading-tight">
+                        {feat.label}
+                      </span>
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
 
-                {/* Laptop Frame displaying MyPrepMaster Brand Logo */}
-                <div className="w-full max-w-[310px]">
-                  <div className="rounded-t-2xl bg-[#1f1619] p-2.5 border-2 border-[#3b282e] shadow-2xl">
-                    <div className="rounded-xl bg-white px-4 py-8 flex flex-col items-center justify-center">
-                      <BrandLogo variant="full" className="h-20 sm:h-24 w-auto" />
-                    </div>
-                  </div>
-                  <div className="h-3.5 bg-gradient-to-b from-[#d8cfd1] to-[#a99ca0] rounded-b-xl mx-[-8px] shadow-md flex items-center justify-center">
-                    <div className="w-12 h-1 rounded-full bg-[#7a6b70]" />
-                  </div>
-                </div>
+            {/* Right Showcase Desk Art: Laptop, Mobile App, 11 Bilingual MPSC Books, Plan Notepad & Mug */}
+            <div className="lg:col-span-7 flex items-end justify-center lg:justify-end">
+              <div className="w-full max-w-[700px] lg:translate-y-4">
+                <Image
+                  src="/images/hero-desk-showcase.png"
+                  alt="MyPrepMaster laptop and mobile dashboard surrounded by 11 bilingual MPSC subject books, study plan notepad, pen, and mug"
+                  width={1024}
+                  height={512}
+                  priority
+                  className="w-full h-auto object-contain drop-shadow-[0_14px_26px_rgba(61,15,24,0.22)] select-none"
+                />
               </div>
             </div>
           </div>
         </div>
-      </section>
 
-      {/* 5-ITEM QUICK FEATURE BAR (Floating strip right below hero) */}
-      <section className="max-w-6xl mx-auto px-4 w-full -mt-7 relative z-20">
-        <div className="bg-white rounded-2xl border border-[#eadcdf] shadow-xl shadow-[#7a0d27]/8 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-[#f1e5e8]">
-          {[
-            { href: "/syllabus", title: "Study", sub: "Chapter-wise learning", icon: BookOpen },
-            { href: "/practice", title: "Practice", sub: "Topic-wise MCQs", icon: Target },
-            { href: "/tests", title: "Mock Tests", sub: "Exam-like experience", icon: Layers },
-            { href: "/performance", title: "Analysis", sub: "Track your progress", icon: BarChart3 },
-            { href: "/ai-tutor", title: "AI Assistant", sub: "Doubt solving & smart guidance", icon: Bot },
-          ].map((item) => {
-            const Icon = item.icon;
-            return (
-              <Link
-                key={item.title}
-                href={item.href}
-                className="p-4 flex items-center gap-3 hover:bg-[#fdf2f4]/70 hover:-translate-y-0.5 transition-all first:rounded-tl-2xl last:rounded-br-2xl group"
-              >
-                <div className="w-10 h-10 rounded-xl bg-[#fdf2f4] border border-[#f0d6dc] group-hover:bg-[#7a0d27] group-hover:text-white flex items-center justify-center text-[#7a0d27] transition-colors shrink-0">
-                  <Icon className="w-5 h-5" />
-                </div>
-                <div className="min-w-0">
-                  <div className="text-sm font-bold text-[#1f1216] truncate group-hover:text-[#7a0d27]">
-                    {item.title}
+        {/* Seamless Curved Maroon Feature Ribbon at Bottom of Hero (Zero Fake Stats) */}
+        <div className="relative bg-gradient-to-r from-[#6c071f] via-[#7a0d27] to-[#5e071c] text-white border-t border-[#94213e]">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+            {[
+              { href: "/syllabus", title: "11 Subjects", sub: "Prelims + Mains Covered", icon: BookOpen },
+              { href: "/exams", title: "Group B & C", sub: "STI • ASO • PSI • Clerk", icon: GraduationCap },
+              { href: "/tests", title: "Mocks & PYQs", sub: "Bilingual Test Engine", icon: FileSpreadsheet },
+              { href: "/onboarding", title: "24h Routine", sub: "5 Adaptive Study Plans", icon: CalendarDays },
+              { href: "/revision", title: "EN • हिंदी • मराठी", sub: "Translator & Spaced Review", icon: Globe2 },
+            ].map((item) => {
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.title}
+                  href={item.href}
+                  className="flex items-center gap-3 px-2 py-1 rounded-xl hover:bg-white/10 transition group"
+                >
+                  <span className="w-9 h-9 rounded-xl bg-white/10 border border-[#e5b339]/35 flex items-center justify-center text-[#e5b339] shrink-0 group-hover:bg-[#e5b339] group-hover:text-[#2b1016] transition-colors">
+                    <Icon className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-sm font-extrabold text-[#fff4dc] truncate">
+                      {item.title}
+                    </div>
+                    <div className="text-[11px] text-[#f3cfd8] truncate">{item.sub}</div>
                   </div>
-                  <div className="text-[11px] text-[#6e5a60] truncate">{item.sub}</div>
-                </div>
-              </Link>
-            );
-          })}
+                </Link>
+              );
+            })}
+          </div>
         </div>
       </section>
 
