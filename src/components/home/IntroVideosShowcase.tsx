@@ -29,7 +29,7 @@ export const INTRO_VIDEOS: IntroVideoItem[] = [
   {
     id: "intro-promo",
     order: 1,
-    partLabel: "Video 1 of 5",
+    partLabel: "Video 1 of 4",
     title: "Welcome to MyPrepMaster",
     subtitle:
       "Meet Maharashtra's structured preparation workspace for MPSC Group B & Group C aspirants.",
@@ -38,20 +38,9 @@ export const INTRO_VIDEOS: IntroVideoItem[] = [
     src: "/video/MyPrepMaster_promotional_video_s%E2%80%A6_51a4522c_1080p.mp4",
   },
   {
-    id: "intro-platform",
-    order: 2,
-    partLabel: "Video 2 of 5",
-    title: "Complete Exam Preparation Walkthrough",
-    subtitle:
-      "Explore how syllabus mastery tracking, Prelims + Mains structure, and practice analytics fit together.",
-    badge: "Platform Tour",
-    languageTag: "English",
-    src: "/video/Exam_preparation_platform_video_%E2%80%A6_e2e5562c_1080p.mp4",
-  },
-  {
     id: "intro-study-plan-mr",
-    order: 3,
-    partLabel: "Video 3 of 5",
+    order: 2,
+    partLabel: "Video 2 of 4",
     title: "MyPrepMaster अभ्यास प्लॅन तयार करणे",
     subtitle:
       "Build your realistic 24-hour weekly routine and preview five tailored MPSC study plans.",
@@ -61,8 +50,8 @@ export const INTRO_VIDEOS: IntroVideoItem[] = [
   },
   {
     id: "intro-student-app",
-    order: 4,
-    partLabel: "Video 4 of 5",
+    order: 3,
+    partLabel: "Video 3 of 4",
     title: "Daily Study Routine, Notes & Practice",
     subtitle:
       "Follow daily chapter checklists, study timer sessions, and targeted topic MCQ quizzes cleanly.",
@@ -72,8 +61,8 @@ export const INTRO_VIDEOS: IntroVideoItem[] = [
   },
   {
     id: "intro-aspirant-mr",
-    order: 5,
-    partLabel: "Video 5 of 5",
+    order: 4,
+    partLabel: "Video 4 of 4",
     title: "विद्यार्थी MPSC ची तयारी करत आहे",
     subtitle:
       "Stay consistent from your first Prelims study chapter through revision, mock tests, and Mains readiness.",
@@ -182,13 +171,13 @@ export function IntroVideosShowcase() {
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div className="border-l-4 border-[#7a0d27] pl-3.5 space-y-1">
           <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#fdf2f4] border border-[#e7c5ce] text-[#7a0d27] text-[10px] font-extrabold uppercase tracking-wider">
-            <Film className="w-3 h-3 text-[#d49a24]" /> Platform Introduction Series • 5 Videos
+            <Film className="w-3 h-3 text-[#d49a24]" /> Platform Introduction Series • {INTRO_VIDEOS.length} Videos
           </div>
           <h2 className="text-2xl sm:text-3xl font-extrabold text-[#1f1216]">
             Watch <span className="text-[#7a0d27]">MyPrepMaster</span> in Action
           </h2>
           <p className="text-xs sm:text-sm text-[#6e5a60] max-w-2xl">
-            Watch all 5 bilingual introduction videos back-to-back in one continuous stream, or pick any video from the playlist.
+            Watch all {INTRO_VIDEOS.length} bilingual introduction videos back-to-back in one continuous stream, or pick any video from the playlist.
           </p>
         </div>
 
@@ -199,7 +188,7 @@ export function IntroVideosShowcase() {
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-extrabold shadow-sm transition"
           >
             <Play className="w-3.5 h-3.5 text-[#e5b339] fill-[#e5b339]" />
-            Play All Back-to-Back (1 → 5)
+            Play All Back-to-Back (1 → {INTRO_VIDEOS.length})
           </button>
 
           <button
@@ -301,7 +290,7 @@ export function IntroVideosShowcase() {
               <div className="text-xs font-semibold text-[#fdf4f6]">{activeVideo.subtitle}</div>
               {seriesComplete && (
                 <div className="text-[11px] text-[#e5b339] font-bold mt-0.5">
-                  All 5 introduction videos finished playing back-to-back.
+                  All {INTRO_VIDEOS.length} introduction videos finished playing back-to-back.
                 </div>
               )}
             </div>
@@ -338,11 +327,11 @@ export function IntroVideosShowcase() {
           </div>
         </div>
 
-        {/* Right Side: Back-to-Back Playlist Queue (1 -> 5) */}
+        {/* Right Side: Back-to-Back Playlist Queue */}
         <div className="lg:col-span-4 bg-[#faf6f2] rounded-2xl border border-[#eadcdf] p-3.5 flex flex-col justify-between gap-3">
           <div className="flex items-center justify-between px-1">
             <div className="text-xs font-extrabold uppercase tracking-wider text-[#7a0d27]">
-              Back-to-Back Playlist (5)
+              Back-to-Back Playlist ({INTRO_VIDEOS.length})
             </div>
             <span className="text-[11px] font-bold text-[#5d4249]">
               {activeIdx + 1} / {INTRO_VIDEOS.length}
