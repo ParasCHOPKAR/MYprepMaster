@@ -36,7 +36,9 @@ export function buildAdminUserSummary(db: DatabaseSchema, u: User) {
     ? db.posts.find((p) => p.id === goal.targetPostIds[0]) ?? null
     : null;
   const activeSubscription =
-    db.subscriptions.find((s) => s.userId === u.id && s.status === "ACTIVE") ?? null;
+    db.subscriptions
+      .filter((s) => s.userId === u.id && s.status === "ACTIVE")
+      .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0] ?? null;
   const userPayments = db.payments.filter((p) => p.userId === u.id);
   const paidPayments = userPayments.filter((p) => p.status === "PAID");
   const failedPayments = userPayments.filter((p) => p.status === "FAILED");
@@ -363,6 +365,7 @@ export function buildAdminOverviewData(
         userName: owner?.fullName || s.userId,
         userEmail: owner?.email || "",
         role: owner?.role || "student",
+        planCode: normalizePlanCode(owner?.planCode),
         ipAddress: s.ipAddress || "—",
         userAgent: s.userAgent || "Browser",
         lastActiveAt: s.lastActiveAt || s.createdAt,
@@ -791,4 +794,85 @@ export function applyAdminUserMutationInDraft(
   });
 
   return { user: buildAdminUserSummary(db, target) };
+}
+
+/**
+ * Permanently removes a user account and all of its operational/learning/session records
+ * from the platform store (and frees their email cleanly for fresh future signup).
+ */
+export function deleteUserPermanentlyInDraft(
+  db: DatabaseSchema,
+  actorUser: Pick<User, "id" | "email" | "role">,
+  userId: string
+):
+  | { error: string; status: number }
+  | { deleted: true; deletedUserId: string; deletedEmail: string } {
+  const target = db.users.find((u) => u.id === userId);
+  if (!target) {
+    return { error: "User not found", status: 404 };
+  }
+  if (target.id === actorUser.id) {
+    return {
+      error: "You cannot delete your own active admin account.",
+      status: 400,
+    };
+  }
+
+  const targetEmailLower = target.email.toLowerCase().trim();
+  const targetId = target.id;
+
+  db.users = db.users.filter((u) => u.id !== targetId);
+  db.sessions = db.sessions.filter((s) => s.userId !== targetId);
+  db.otpVerifications = db.otpVerifications.filter(
+    (o) => o.email.toLowerCase().trim() !== targetEmailLower
+  );
+  db.consents = db.consents.filter((c) => c.userId !== targetId);
+  db.notificationPreferences = db.notificationPreferences.filter((n) => n.userId !== targetId);
+  db.notifications = db.notifications.filter((n) => n.userId !== targetId);
+  db.subscriptions = db.subscriptions.filter((s) => s.userId !== targetId);
+  db.payments = db.payments.filter((p) => p.userId !== targetId);
+  db.userGoals = db.userGoals.filter((g) => g.userId !== targetId);
+  db.studyPlans = db.studyPlans.filter((p) => p.userId !== targetId);
+  db.studySessions = db.studySessions.filter((s) => s.userId !== targetId);
+  db.planProposals = (db.planProposals ?? []).filter((p) => p.userId !== targetId);
+  db.eveningCheckins = (db.eveningCheckins ?? []).filter((e) => e.userId !== targetId);
+  db.preparationAssessments = (db.preparationAssessments ?? []).filter(
+    (a) => a.userId !== targetId
+  );
+  db.planAdjustmentLogs = (db.planAdjustmentLogs ?? []).filter(
+    (l) => l.userId !== targetId
+  );
+  db.studentAvailabilities = (db.studentAvailabilities ?? []).filter(
+    (a) => a.userId !== targetId
+  );
+  db.studentCommitments = (db.studentCommitments ?? []).filter(
+    (c) => c.userId !== targetId
+  );
+  db.mistakeLogs = (db.mistakeLogs ?? []).filter((m) => m.userId !== targetId);
+  db.topicProgress = db.topicProgress.filter((t) => t.userId !== targetId);
+  db.revisionSchedules = db.revisionSchedules.filter((r) => r.userId !== targetId);
+  db.testAttempts = db.testAttempts.filter((a) => a.userId !== targetId);
+  db.mainsSubmissions = db.mainsSubmissions.filter((m) => m.userId !== targetId);
+  db.bookmarks = db.bookmarks.filter((b) => b.userId !== targetId);
+  db.studentNotes = db.studentNotes.filter((n) => n.userId !== targetId);
+  db.aiUsageLogs = db.aiUsageLogs.filter((l) => l.userId !== targetId);
+  db.aiMemory = db.aiMemory.filter((m) => m.userId !== targetId);
+  db.aiFeedbacks = db.aiFeedbacks.filter((f) => f.userId !== targetId);
+  db.supportTickets = db.supportTickets.filter((t) => t.userId !== targetId);
+
+  appendAuditLog(db, {
+    actorId: actorUser.id,
+    actorEmail: actorUser.email,
+    actorRole: actorUser.role,
+    action: "ADMIN_DELETE_USER",
+    entityType: "User",
+    entityId: targetId,
+    details: `Permanently deleted user ${targetEmailLower} (${target.role}) and removed all database records`,
+  });
+
+  return {
+    deleted: true,
+    deletedUserId: targetId,
+    deletedEmail: targetEmailLower,
+  };
 }

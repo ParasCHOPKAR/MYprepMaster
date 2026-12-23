@@ -161,6 +161,9 @@ export default function AdminSubscriptionsPage() {
       return;
     }
     setMsg(`Activated ${grantPlanCode} (${grantCycle}) and generated invoice ${d.payment?.invoiceNumber || ""}.`);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("mpsc-user-updated"));
+    }
     await loadBillingAdmin();
   }
 
@@ -188,6 +191,9 @@ export default function AdminSubscriptionsPage() {
       return;
     }
     setMsg(`Payment updated to ${status}.`);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("mpsc-user-updated"));
+    }
     await loadBillingAdmin();
   }
 
@@ -218,6 +224,9 @@ export default function AdminSubscriptionsPage() {
         ? "Subscription expired immediately and student reverted to FREE."
         : "Auto-renewal turned off cleanly."
     );
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("mpsc-user-updated"));
+    }
     await loadBillingAdmin();
   }
 

@@ -89,7 +89,15 @@ interface UserDetailPayload {
   auditLogs: AuditLog[];
 }
 
-type FilterTab = "ALL" | "STUDENTS" | "PAID" | "FREE" | "LOCKED" | "STAFF" | "PENDING_OTP";
+type FilterTab =
+  | "ALL"
+  | "ACTIVE_SESSIONS"
+  | "STUDENTS"
+  | "PAID"
+  | "FREE"
+  | "LOCKED"
+  | "STAFF"
+  | "PENDING_OTP";
 
 function AdminUsersInner() {
   const searchParams = useSearchParams();
@@ -184,6 +192,9 @@ function AdminUsersInner() {
       return;
     }
     setMsg(feedback || "User account updated and synced to MongoDB.");
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("mpsc-user-updated"));
+    }
     await loadUsers(detail?.summary.id === userId ? userId : undefined);
   }
 
@@ -215,10 +226,21 @@ function AdminUsersInner() {
     setNewName("");
     setNewEmail("");
     setNewPassword("");
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("mpsc-user-updated"));
+    }
     await loadUsers();
   }
 
   async function handleDeleteUser(userId: string, email: string) {
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(
+        `Permanently delete user "${email}" and all of their sessions/records from the MongoDB database? This cannot be undone.`
+      )
+    ) {
+      return;
+    }
     setBusy(true);
     setError("");
     setMsg("");
@@ -231,8 +253,13 @@ function AdminUsersInner() {
       setError(d.error || "Could not delete user");
       return;
     }
-    setMsg(`Soft-deleted account ${email} and revoked all sessions.`);
-    setDetail(null);
+    setMsg(`Permanently deleted ${email} from database and revoked all active sessions.`);
+    if (detail?.summary.id === userId) {
+      setDetail(null);
+    }
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("mpsc-user-updated"));
+    }
     await loadUsers();
   }
 
@@ -247,6 +274,8 @@ function AdminUsersInner() {
 
     const norm = normalizePlanCode(u.planCode);
     switch (tab) {
+      case "ACTIVE_SESSIONS":
+        return u.activeSessionsCount > 0;
       case "STUDENTS":
         return u.role === "student";
       case "PAID":
@@ -262,6 +291,7 @@ function AdminUsersInner() {
     }
   });
 
+  const loggedInCount = users.filter((u) => u.activeSessionsCount > 0).length;
   const studentCount = users.filter((u) => u.role === "student").length;
   const paidCount = users.filter((u) => u.role === "student" && normalizePlanCode(u.planCode) !== "FREE").length;
   const lockedCount = users.filter((u) => u.status !== "active" || u.isLocked).length;
@@ -377,6 +407,7 @@ function AdminUsersInner() {
           {(
             [
               { id: "ALL", label: `All (${users.length})` },
+              { id: "ACTIVE_SESSIONS", label: `Logged In (${loggedInCount})` },
               { id: "STUDENTS", label: `Students (${studentCount})` },
               { id: "PAID", label: `Paid Plans (${paidCount})` },
               { id: "FREE", label: "Free Tier" },
@@ -494,6 +525,9 @@ function AdminUsersInner() {
                           <div className="font-bold text-slate-900 flex flex-wrap items-center gap-1.5">
                             <span className="break-words">{u.fullName}</span>
                             {u.role !== "student" && <Badge tone="purple">{u.role}</Badge>}
+                            {u.activeSessionsCount > 0 && (
+                              <Badge tone="green">Logged In ({u.activeSessionsCount})</Badge>
+                            )}
                           </div>
                           <div className="text-slate-500 break-all">{u.email}</div>
                           <div className="text-[11px] text-slate-400">
@@ -576,6 +610,14 @@ function AdminUsersInner() {
                         >
                           {u.status === "active" ? "Suspend" : "Restore"}
                         </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleDeleteUser(u.id, u.email)}
+                          className="py-1.5 px-3 rounded-lg border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold inline-flex items-center justify-center gap-1"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> Delete
+                        </button>
                       </div>
                     </div>
                   );
@@ -603,10 +645,13 @@ function AdminUsersInner() {
                   return (
                     <tr key={u.id} className="hover:bg-slate-50/70">
                       <td className="px-4 py-3">
-                        <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                        <div className="font-bold text-slate-900 flex flex-wrap items-center gap-1.5">
                           <span>{u.fullName}</span>
                           {u.role !== "student" && (
                             <Badge tone="purple">{u.role}</Badge>
+                          )}
+                          {u.activeSessionsCount > 0 && (
+                            <Badge tone="green">Logged In</Badge>
                           )}
                         </div>
                         <div className="text-slate-500">{u.email}</div>
@@ -687,6 +732,15 @@ function AdminUsersInner() {
                             className="px-2.5 py-1 rounded-lg border border-slate-300 hover:bg-slate-50 font-semibold"
                           >
                             {u.status === "active" ? "Suspend" : "Restore"}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleDeleteUser(u.id, u.email)}
+                            className="px-2.5 py-1 rounded-lg border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold inline-flex items-center gap-1"
+                            title="Delete user permanently from MongoDB"
+                          >
+                            <Trash2 className="w-3 h-3" /> Delete
                           </button>
                         </div>
                       </td>
@@ -1010,7 +1064,7 @@ function AdminUsersInner() {
                     onClick={() => handleDeleteUser(detail.summary.id, detail.summary.email)}
                     className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold inline-flex items-center gap-1"
                   >
-                    <Trash2 className="w-3.5 h-3.5" /> Soft Delete
+                    <Trash2 className="w-3.5 h-3.5" /> Delete User from DB
                   </button>
                 </div>
               </div>

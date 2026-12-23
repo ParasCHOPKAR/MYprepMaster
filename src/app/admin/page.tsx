@@ -77,6 +77,7 @@ interface LiveSessionRow {
   userName: string;
   userEmail: string;
   role: string;
+  planCode?: PlanCode;
   ipAddress: string;
   userAgent: string;
   lastActiveAt: string;
@@ -253,6 +254,35 @@ export default function AdminOverviewPage() {
       return;
     }
     setBusyMsg("User record updated & synced to MongoDB.");
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("mpsc-user-updated"));
+    }
+    await refreshOverview();
+  }
+
+  async function quickDeleteUser(userId: string, email: string) {
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(
+        `Permanently delete user "${email}" and all their sessions & records from the database?`
+      )
+    ) {
+      return;
+    }
+    setBusyMsg("");
+    setError("");
+    const res = await fetch(`/api/admin/users?userId=${encodeURIComponent(userId)}`, {
+      method: "DELETE",
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setError(d.error || "User deletion failed.");
+      return;
+    }
+    setBusyMsg(`Permanently deleted ${email} from database and revoked active sessions.`);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("mpsc-user-updated"));
+    }
     await refreshOverview();
   }
 
@@ -858,28 +888,53 @@ export default function AdminOverviewPage() {
                   No active unexpired login sessions in this scope right now.
                 </p>
               ) : (
-                <div className="divide-y divide-slate-100 max-h-56 overflow-y-auto">
+                <div className="divide-y divide-slate-100 max-h-64 overflow-y-auto">
                   {data.activeSessions.map((sess) => (
                     <div
                       key={sess.id}
-                      className="py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                      className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="font-bold text-slate-900 flex flex-wrap items-center gap-1.5 break-all">
                           <span>{sess.userEmail || sess.userName}</span>
                           <Badge tone="slate">{sess.role}</Badge>
+                          <Badge tone="maroon">{sess.planCode || "FREE"}</Badge>
                         </div>
                         <div className="text-[11px] text-slate-500 truncate">
                           IP: {sess.ipAddress} • Active {sess.lastActiveAt.slice(0, 16).replace("T", " ")}
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleRevokeSession(sess.id)}
-                        className="px-2.5 py-1 rounded-lg border border-rose-300 text-rose-700 hover:bg-rose-50 text-[11px] font-semibold shrink-0 self-start sm:self-auto"
-                      >
-                        Revoke
-                      </button>
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        <select
+                          aria-label={`Session plan override for ${sess.userEmail || sess.userId}`}
+                          value={sess.planCode || "FREE"}
+                          onChange={(e) =>
+                            quickUpdateUser(sess.userId, { planCode: e.target.value })
+                          }
+                          className="px-2 py-1 rounded-lg border border-slate-300 bg-white font-semibold text-[11px]"
+                        >
+                          <option value="FREE">FREE</option>
+                          <option value="STARTER">STARTER</option>
+                          <option value="AI_COACH">AI_COACH</option>
+                          <option value="PRO">PRO</option>
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => handleRevokeSession(sess.id)}
+                          className="px-2 py-1 rounded-lg border border-amber-300 text-amber-800 hover:bg-amber-50 text-[11px] font-semibold"
+                        >
+                          Revoke
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            quickDeleteUser(sess.userId, sess.userEmail || sess.userId)
+                          }
+                          className="px-2 py-1 rounded-lg border border-rose-300 text-rose-700 hover:bg-rose-50 text-[11px] font-semibold"
+                        >
+                          Delete User
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -1007,6 +1062,13 @@ export default function AdminOverviewPage() {
                         >
                           {u.status === "active" ? "Suspend" : "Restore"}
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => quickDeleteUser(u.id, u.email)}
+                          className="px-2.5 py-1.5 rounded-lg border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold"
+                        >
+                          Delete
+                        </button>
                       </div>
                     </div>
                   ))}
@@ -1093,6 +1155,13 @@ export default function AdminOverviewPage() {
                               className="px-2.5 py-1 rounded-lg border border-slate-300 hover:bg-slate-100 font-semibold"
                             >
                               {u.status === "active" ? "Suspend" : "Restore"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => quickDeleteUser(u.id, u.email)}
+                              className="px-2.5 py-1 rounded-lg border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold"
+                            >
+                              Delete
                             </button>
                           </div>
                         </td>

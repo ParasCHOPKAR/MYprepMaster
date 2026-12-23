@@ -43,8 +43,14 @@ export function PublicHeaderAccount({
 
   useEffect(() => {
     let active = true;
-    fetch("/api/users/me", { cache: "no-store" })
-      .then(async (res) => {
+    let lastCheckedAt = 0;
+
+    async function refreshMe(force = false) {
+      const now = Date.now();
+      if (!force && now - lastCheckedAt < 2500) return;
+      lastCheckedAt = now;
+      try {
+        const res = await fetch("/api/users/me", { cache: "no-store" });
         if (!active) return;
         if (!res.ok) {
           setUser(null);
@@ -62,12 +68,28 @@ export function PublicHeaderAccount({
         setActivePlan(data.activePlan ?? null);
         setUnreadNotifications(data.unreadNotifications || 0);
         setAuthResolved(true);
-      })
-      .catch(() => {
+      } catch {
         if (active) setAuthResolved(true);
-      });
+      }
+    }
+
+    function handleSync() {
+      if (document.visibilityState === "hidden") return;
+      void refreshMe(false);
+    }
+    function handleForceSync() {
+      void refreshMe(true);
+    }
+
+    void refreshMe(true);
+    window.addEventListener("focus", handleSync);
+    document.addEventListener("visibilitychange", handleSync);
+    window.addEventListener("mpsc-user-updated", handleForceSync);
     return () => {
       active = false;
+      window.removeEventListener("focus", handleSync);
+      document.removeEventListener("visibilitychange", handleSync);
+      window.removeEventListener("mpsc-user-updated", handleForceSync);
     };
   }, [setUser, setLang, setActivePlan, setUnreadNotifications]);
 
@@ -95,10 +117,13 @@ export function PublicHeaderAccount({
 
   const displayUser = authResolved ? storeUser : storeUser ?? initialUser;
   const isStaff = displayUser ? displayUser.role !== "student" : false;
+  const normalizedPlanLabel = displayUser
+    ? normalizePlanCode(displayUser.planCode).replace("_", " ")
+    : "";
   const planLabel = displayUser
     ? isStaff
       ? displayUser.role.replace("_", " ").toUpperCase()
-      : normalizePlanCode(displayUser.planCode).replace("_", " ")
+      : normalizedPlanLabel
     : "";
   const workspaceHref = isStaff
     ? "/admin"
@@ -161,7 +186,7 @@ export function PublicHeaderAccount({
                   </div>
                   <div className="text-[11px] text-[#6e5a60] truncate">{displayUser.email}</div>
                   <span className="inline-block mt-1.5 px-2 py-0.5 rounded-full bg-[#7a0d27] text-[#e5b339] text-[10px] font-extrabold uppercase tracking-wider">
-                    {planLabel} {isStaff ? "Account" : "Plan"}
+                    {isStaff ? `${planLabel} • ${normalizedPlanLabel} PLAN` : `${planLabel} Plan`}
                   </span>
                 </div>
 

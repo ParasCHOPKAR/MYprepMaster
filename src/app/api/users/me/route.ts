@@ -4,33 +4,54 @@ import { apiError, parseJsonBody } from "@/lib/api/response";
 import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { generateId, hashPassword, verifyPassword, verifySessionCookie } from "@/lib/auth/crypto";
 import { appendAuditLog } from "@/lib/auth/audit";
+import { normalizePlanCode } from "@/lib/permissions/entitlements";
 import {
   clearSessionCookie,
+  getSessionUser,
   isUserOnboardingCompleted,
   requireAuth,
   sanitizeUser,
   SESSION_COOKIE_NAME,
 } from "@/lib/auth/session";
 
-export async function GET() {
-  const auth = await requireAuth();
-  if (auth.error) return auth.error;
+export async function GET(req: Request) {
+  const freshSessionUser = await getSessionUser(true);
+  if (!freshSessionUser) {
+    const res = NextResponse.json({ error: "Authentication required" }, { status: 401 });
+    clearSessionCookie(res, req);
+    return res;
+  }
 
   const db = await readDbAsync(true);
-  const onboardingCompleted = isUserOnboardingCompleted(db, auth.user);
-  const activeGoal = db.userGoals.find((g) => g.userId === auth.user.id && g.isActive) ?? null;
+  const currentUser =
+    db.users.find(
+      (u) => u.id === freshSessionUser.id && u.status === "active" && u.emailVerified
+    ) ?? null;
+
+  if (!currentUser) {
+    const res = NextResponse.json({ error: "Authentication required" }, { status: 401 });
+    clearSessionCookie(res, req);
+    return res;
+  }
+
+  const onboardingCompleted = isUserOnboardingCompleted(db, currentUser);
+  const activeGoal = db.userGoals.find((g) => g.userId === currentUser.id && g.isActive) ?? null;
   const unreadNotifications = db.notifications.filter(
-    (n) => n.userId === auth.user.id && !n.read
+    (n) => n.userId === currentUser.id && !n.read
   ).length;
   const subscription =
-    db.subscriptions.find((s) => s.userId === auth.user.id && s.status === "ACTIVE") ?? null;
+    db.subscriptions
+      .filter((s) => s.userId === currentUser.id && s.status === "ACTIVE")
+      .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0] ?? null;
+  const normPlan = normalizePlanCode(currentUser.planCode);
   const activePlan =
-    db.subscriptionPlans.find((p) => p.code === auth.user.planCode) ??
+    db.subscriptionPlans.find((p) => p.code === normPlan) ??
+    db.subscriptionPlans.find((p) => p.code === currentUser.planCode) ??
     db.subscriptionPlans.find((p) => p.code === "FREE") ??
     null;
-  const consent = db.consents.find((c) => c.userId === auth.user.id) ?? {
+  const consent = db.consents.find((c) => c.userId === currentUser.id) ?? {
     id: "default",
-    userId: auth.user.id,
+    userId: currentUser.id,
     essential: true,
     analytics: true,
     aiMemory: true,
@@ -39,7 +60,7 @@ export async function GET() {
   };
 
   return NextResponse.json({
-    user: sanitizeUser(auth.user, onboardingCompleted),
+    user: sanitizeUser(currentUser, onboardingCompleted),
     onboardingCompleted,
     activeGoal,
     unreadNotifications,

@@ -44,7 +44,7 @@ export async function createSessionForUser(
   };
 }
 
-export async function getSessionUser(): Promise<User | null> {
+export async function getSessionUser(forceRefresh = false): Promise<User | null> {
   const cookieStore = await cookies();
   const raw = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   if (!raw) return null;
@@ -52,7 +52,7 @@ export async function getSessionUser(): Promise<User | null> {
   const sessionId = verifySessionCookie(raw);
   if (!sessionId) return null;
 
-  const db = await readDbAsync();
+  const db = await readDbAsync(forceRefresh);
   const sess = db.sessions.find(
     (s) => s.id === sessionId && !s.revokedAt && new Date(s.expiresAt).getTime() > Date.now()
   );

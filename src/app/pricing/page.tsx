@@ -17,9 +17,9 @@ const PLAN_COMPARISON_ROWS = [
 ];
 
 export default async function PricingPage() {
-  const db = await readDbAsync();
+  const db = await readDbAsync(true);
   const plans = db.subscriptionPlans.filter((p) => p.isActive);
-  const rawUser = await getSessionUser();
+  const rawUser = await getSessionUser(true);
   const sessionUser = rawUser ? sanitizeUser(rawUser) : null;
   const onboardingDone = rawUser ? isUserOnboardingCompleted(db, rawUser) : false;
   const workspaceHref =

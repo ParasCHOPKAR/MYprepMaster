@@ -105,6 +105,7 @@ import {
 import {
   applyAdminUserMutationInDraft,
   buildAdminOverviewData,
+  deleteUserPermanentlyInDraft,
   purgeDemoAndDummyArtifactsInDraft,
   revokeAdminSessionInDraft,
   sendAdminNotificationInDraft,
@@ -2304,4 +2305,79 @@ test("45. Two-way MongoDB normalization imports Atlas records and purge removes 
   assert.equal(db.payments.length, 1);
   assert.equal(db.payments[0].gateway, "RAZORPAY");
   assert.equal(db.users.length, 1);
+});
+
+test("46. Logged-in user plan updates reflect in overview/subscriptions and permanent deletion purges DB records", () => {
+  const db = createSeedData({ includeDemoData: true });
+  const admin = db.users.find((u) => u.role === "super_admin")!;
+  const target = db.users.find((u) => u.email === "free@mpscmaster.in")!;
+  const targetEmail = target.email;
+
+  // Give target an active login session & OTP entry & study goal
+  db.sessions.push({
+    id: "sess_live_plan_test",
+    userId: target.id,
+    tokenHash: "tok_hash_test",
+    ipAddress: "10.0.0.5",
+    userAgent: "Chrome",
+    lastActiveAt: new Date().toISOString(),
+    expiresAt: new Date(Date.now() + 86400000).toISOString(),
+    createdAt: new Date().toISOString(),
+  });
+  db.otpVerifications.push({
+    id: "otp_del_test",
+    email: targetEmail,
+    channel: "EMAIL",
+    otpHash: "h1",
+    purpose: "login_otp",
+    expiresAt: new Date(Date.now() + 600000).toISOString(),
+    attempts: 0,
+    lastSentAt: new Date().toISOString(),
+  });
+
+  // Update logged-in user's plan FREE -> PRO -> STARTER cleanly
+  const upgraded = applyAdminUserMutationInDraft(db, admin, {
+    userId: target.id,
+    planCode: "PRO",
+  });
+  assert.equal("user" in upgraded, true);
+  assert.equal(target.planCode, "PRO");
+
+  const overviewAfterUpgrade = buildAdminOverviewData(db, { includeDemo: true });
+  const sessionEntry = overviewAfterUpgrade.activeSessions.find((s) => s.userId === target.id);
+  assert.equal(sessionEntry?.planCode, "PRO");
+
+  const downgraded = applyAdminUserMutationInDraft(db, admin, {
+    userId: target.id,
+    planCode: "STARTER",
+  });
+  assert.equal("user" in downgraded, true);
+  if ("user" in downgraded) {
+    assert.equal(downgraded.user.planCode, "STARTER");
+    assert.equal(downgraded.user.activeSubscription?.planCode, "STARTER");
+  }
+  const activeSubsCount = db.subscriptions.filter(
+    (s) => s.userId === target.id && s.status === "ACTIVE"
+  ).length;
+  assert.equal(activeSubsCount, 1);
+
+  // Self-delete must be rejected
+  const selfDel = deleteUserPermanentlyInDraft(db, admin, admin.id);
+  assert.equal("error" in selfDel && selfDel.status === 400, true);
+
+  // Permanent delete removes user and all associated records from DB
+  const deleted = deleteUserPermanentlyInDraft(db, admin, target.id);
+  assert.equal("deleted" in deleted && deleted.deleted, true);
+  assert.equal(db.users.some((u) => u.id === target.id), false);
+  assert.equal(db.sessions.some((s) => s.userId === target.id), false);
+  assert.equal(db.otpVerifications.some((o) => o.email === targetEmail), false);
+  assert.equal(db.subscriptions.some((s) => s.userId === target.id), false);
+  assert.equal(db.payments.some((p) => p.userId === target.id), false);
+  assert.equal(db.userGoals.some((g) => g.userId === target.id), false);
+  assert.equal(db.studyPlans.some((p) => p.userId === target.id), false);
+  assert.equal(db.notifications.some((n) => n.userId === target.id), false);
+  assert.equal(
+    db.auditLogs.some((a) => a.action === "ADMIN_DELETE_USER" && a.entityId === target.id),
+    true
+  );
 });

@@ -6,10 +6,12 @@ import { generateId, hashPassword } from "@/lib/auth/crypto";
 import { requireRole } from "@/lib/auth/session";
 import { normalizePlanCode } from "@/lib/permissions/entitlements";
 import { addDaysIso, todayIsoDate } from "@/lib/utils/format";
+import { hardDeleteUserFromMongo } from "@/lib/db/mongo-collections-sync";
 import {
   applyAdminUserMutationInDraft,
   buildAdminUserSummary,
   buildPendingRegistrationsList,
+  deleteUserPermanentlyInDraft,
 } from "@/lib/admin/service";
 import type { User } from "@/types/domain";
 
@@ -237,11 +239,19 @@ export async function DELETE(req: Request) {
   }
 
   const outcome = await mutateDbAsync((db) =>
-    applyAdminUserMutationInDraft(db, auth.user, { userId, status: "deleted" })
+    deleteUserPermanentlyInDraft(db, auth.user, userId)
   );
 
   if ("error" in outcome) {
     return NextResponse.json({ error: outcome.error }, { status: outcome.status });
   }
-  return NextResponse.json({ deleted: true });
+
+  await hardDeleteUserFromMongo(outcome.deletedUserId, outcome.deletedEmail);
+
+  return NextResponse.json({
+    deleted: true,
+    permanent: true,
+    userId: outcome.deletedUserId,
+    email: outcome.deletedEmail,
+  });
 }

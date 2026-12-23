@@ -98,7 +98,9 @@ export async function GET() {
   }
 
   const subscription =
-    db.subscriptions.find((s) => s.userId === auth.user.id && s.status === "ACTIVE") ?? null;
+    db.subscriptions
+      .filter((s) => s.userId === auth.user.id && s.status === "ACTIVE")
+      .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0] ?? null;
   const payments = db.payments
     .filter((p) => p.userId === auth.user.id)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));

@@ -15,7 +15,7 @@ const LOCAL_DATA_DIR = path.join(process.cwd(), ".data");
 const TMP_DATA_DIR = path.join(os.tmpdir(), "mpsc-master-data");
 const DB_FILENAME = "mpsc-master.json";
 const CURRENT_SCHEMA_VERSION = 6;
-const MONGO_CACHE_TTL_MS = 2500;
+const MONGO_CACHE_TTL_MS = 300;
 
 declare global {
   var _mpscDbCache: DatabaseSchema | undefined;

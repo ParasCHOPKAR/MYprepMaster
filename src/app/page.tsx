@@ -49,10 +49,10 @@ const SUBJECT_LINK_MAP: Record<string, { route: string; tab: string }> = {
 };
 
 export default async function HomePage() {
-  const db = await readDbAsync();
+  const db = await readDbAsync(true);
   const plans = db.subscriptionPlans.filter((p) => p.isActive);
   const subjects = db.subjects.filter((s) => s.status === "PUBLISHED").slice(0, 8);
-  const rawUser = await getSessionUser();
+  const rawUser = await getSessionUser(true);
   const sessionUser = rawUser ? sanitizeUser(rawUser) : null;
   const activeNormPlan = sessionUser ? normalizePlanCode(sessionUser.planCode) : null;
   const isStaff = sessionUser ? sessionUser.role !== "student" : false;

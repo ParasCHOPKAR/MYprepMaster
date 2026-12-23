@@ -1,4 +1,5 @@
 import type mongoose from "mongoose";
+import { connectMongo } from "@/lib/db/mongoose";
 import {
   AiMemoryModel,
   AuditLogModel,
@@ -9,10 +10,17 @@ import {
   PaymentModel,
   PlanAdjustmentLogModel,
   PlanProposalModel,
+  PlanRecommendationModel,
+  PlatformStoreRecordModel,
   PreparationAssessmentModel,
   RevisionScheduleModel,
+  RoutineActivityModel,
+  StudentAvailabilityModel,
+  StudentCommitmentsModel,
   StudentNoteModel,
+  StudentRoutineModel,
   StudyPlanModel,
+  StudyPlanTaskModel,
   StudySessionModel,
   SubscriptionModel,
   SupportTicketModel,
@@ -579,4 +587,56 @@ export async function backfillNormalizedCollectionsIfNeeded(
   } catch {
     // Non-fatal; next write will still populate collections
   }
+}
+
+/**
+ * Permanently purges a deleted user's document and all user-owned normalized records
+ * across MongoDB Atlas collections so the email and user ID are completely removed from DB.
+ */
+export async function hardDeleteUserFromMongo(
+  userId: string,
+  email?: string
+): Promise<void> {
+  if (!process.env.MONGODB_URI || process.env.MONGODB_URI.trim().length === 0) {
+    return;
+  }
+  const conn = await connectMongo();
+  if (!conn) return;
+
+  const emailLower = email?.toLowerCase().trim();
+  const userFilter = emailLower
+    ? { $or: [{ userId }, { email: emailLower }] }
+    : { userId };
+
+  await Promise.all(
+    [
+      UserModel.deleteMany(userFilter),
+      UserSessionModel.deleteMany({ userId }),
+      emailLower ? OtpModel.deleteMany({ email: emailLower }) : Promise.resolve(),
+      SubscriptionModel.deleteMany({ userId }),
+      PaymentModel.deleteMany({ userId }),
+      ExamEnrollmentModel.deleteMany({ userId }),
+      StudyPlanModel.deleteMany({ userId }),
+      StudyPlanTaskModel.deleteMany({ userId }),
+      StudySessionModel.deleteMany({ userId }),
+      StudentRoutineModel.deleteMany({ userId }),
+      RoutineActivityModel.deleteMany({ userId }),
+      StudentAvailabilityModel.deleteMany({ userId }),
+      StudentCommitmentsModel.deleteMany({ userId }),
+      PreparationAssessmentModel.deleteMany({ userId }),
+      PlanRecommendationModel.deleteMany({ userId }),
+      RevisionScheduleModel.deleteMany({ userId }),
+      PlanAdjustmentLogModel.deleteMany({ userId }),
+      PlanProposalModel.deleteMany({ userId }),
+      TopicProgressModel.deleteMany({ userId }),
+      StudentNoteModel.deleteMany({ userId }),
+      TestAttemptModel.deleteMany({ userId }),
+      MistakeLogModel.deleteMany({ userId }),
+      NotificationModel.deleteMany({ userId }),
+      UserConsentModel.deleteMany({ userId }),
+      SupportTicketModel.deleteMany({ userId }),
+      AiMemoryModel.deleteMany({ userId }),
+      PlatformStoreRecordModel.deleteMany({ collectionKey: "users", recordId: userId }),
+    ].map((p) => Promise.resolve(p).catch(() => undefined))
+  );
 }

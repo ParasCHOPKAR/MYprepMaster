@@ -253,11 +253,17 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    async function loadMe() {
+    let lastCheckedAt = 0;
+
+    async function loadMe(force = false) {
+      const now = Date.now();
+      if (!force && now - lastCheckedAt < 2500) return;
+      lastCheckedAt = now;
       const res = await fetch("/api/users/me", { cache: "no-store" });
       if (res.status === 401) {
         setUser(null);
         setActivePlan(null);
+        setUnreadNotifications(0);
         router.replace(pathname ? `/auth?next=${encodeURIComponent(pathname)}` : "/auth");
         return;
       }
@@ -281,9 +287,24 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
       }
       if (active) setAuthChecked(true);
     }
-    loadMe();
+
+    function handleSyncTrigger() {
+      if (document.visibilityState === "hidden") return;
+      void loadMe(false);
+    }
+    function handleForceSync() {
+      void loadMe(true);
+    }
+
+    void loadMe(true);
+    window.addEventListener("focus", handleSyncTrigger);
+    document.addEventListener("visibilitychange", handleSyncTrigger);
+    window.addEventListener("mpsc-user-updated", handleForceSync);
     return () => {
       active = false;
+      window.removeEventListener("focus", handleSyncTrigger);
+      document.removeEventListener("visibilitychange", handleSyncTrigger);
+      window.removeEventListener("mpsc-user-updated", handleForceSync);
     };
   }, [pathname, router, setActivePlan, setLang, setUnreadNotifications, setUser]);
 
