@@ -429,11 +429,11 @@ export default function AdminOverviewPage() {
       <div className="space-y-6">
         {/* Top Executive Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
+          <div className="min-w-0">
             <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#7a0d27]">
               Production Database Console &bull; Zero Simulated Metrics
             </div>
-            <h1 className="text-2xl font-extrabold text-slate-900 mt-0.5">
+            <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 mt-0.5">
               Admin Executive Control Centre
             </h1>
             <p className="text-xs text-slate-600 mt-0.5">
@@ -555,10 +555,10 @@ export default function AdminOverviewPage() {
           </div>
         )}
 
-        {/* Executive KPI Grid (8 Live Database Cards) */}
+        {/* Executive KPI Grid (Live Database Cards) */}
         {m && (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-1">
+          <div className="grid grid-cols-1 min-[420px]:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-1 min-w-0">
               <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
                 <span>Students (MongoDB Live)</span>
                 <Users className="w-4 h-4 text-[#7a0d27]" />
@@ -571,7 +571,7 @@ export default function AdminOverviewPage() {
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-1">
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-1 min-w-0">
               <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
                 <span>Verified Revenue</span>
                 <IndianRupee className="w-4 h-4 text-emerald-700" />
@@ -585,7 +585,7 @@ export default function AdminOverviewPage() {
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-1">
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-1 min-w-0">
               <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
                 <span>Paid Subscriptions</span>
                 <CreditCard className="w-4 h-4 text-amber-600" />
@@ -603,7 +603,7 @@ export default function AdminOverviewPage() {
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-1">
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-1 min-w-0">
               <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
                 <span>Learning Activity &amp; AI</span>
                 <Activity className="w-4 h-4 text-blue-700" />
@@ -625,8 +625,8 @@ export default function AdminOverviewPage() {
 
         {/* 14-Day Real Time-Series Chart + Conversion Funnel */}
         {data && (
-          <div className="grid lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
+            <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4 min-w-0">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
@@ -701,7 +701,7 @@ export default function AdminOverviewPage() {
             </div>
 
             {/* Funnel + Plan Tiers + Exam Targets */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4 min-w-0">
               <div className="flex items-center justify-between">
                 <h2 className="font-bold text-slate-900 text-sm">Conversion &amp; Tier Mix</h2>
                 <Link href="/admin/analytics" className="text-xs font-bold text-[#7a0d27] hover:underline">
@@ -760,10 +760,10 @@ export default function AdminOverviewPage() {
 
         {/* Broadcast Notification Tool + Live Active Sessions Monitor */}
         {data && (
-          <div className="grid lg:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
             <form
               onSubmit={handleBroadcastNotification}
-              className="bg-white rounded-2xl border border-[#eadcdf] p-5 shadow-xs space-y-3 text-xs"
+              className="bg-white rounded-2xl border border-[#eadcdf] p-4 sm:p-5 shadow-xs space-y-3 text-xs min-w-0"
             >
               <div className="flex items-center justify-between">
                 <h2 className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
@@ -845,8 +845,8 @@ export default function AdminOverviewPage() {
             </form>
 
             {/* Live Active Sessions Monitor */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
-              <div className="flex items-center justify-between">
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3 min-w-0">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
                   <Laptop className="w-4 h-4 text-[#7a0d27]" />
                   Live Active Sessions ({data.metrics.activeSessionsCount})
@@ -862,11 +862,11 @@ export default function AdminOverviewPage() {
                   {data.activeSessions.map((sess) => (
                     <div
                       key={sess.id}
-                      className="py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
+                      className="py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
                     >
-                      <div className="min-w-0">
-                        <div className="font-bold text-slate-900 truncate">
-                          {sess.userEmail || sess.userName}{" "}
+                      <div className="min-w-0 flex-1">
+                        <div className="font-bold text-slate-900 flex flex-wrap items-center gap-1.5 break-all">
+                          <span>{sess.userEmail || sess.userName}</span>
                           <Badge tone="slate">{sess.role}</Badge>
                         </div>
                         <div className="text-[11px] text-slate-500 truncate">
@@ -876,7 +876,7 @@ export default function AdminOverviewPage() {
                       <button
                         type="button"
                         onClick={() => handleRevokeSession(sess.id)}
-                        className="px-2.5 py-1 rounded-lg border border-rose-300 text-rose-700 hover:bg-rose-50 text-[11px] font-semibold shrink-0"
+                        className="px-2.5 py-1 rounded-lg border border-rose-300 text-rose-700 hover:bg-rose-50 text-[11px] font-semibold shrink-0 self-start sm:self-auto"
                       >
                         Revoke
                       </button>
@@ -890,8 +890,8 @@ export default function AdminOverviewPage() {
 
         {/* Feature Flags Quick Control */}
         {data && (
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
-            <div className="flex items-center justify-between">
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
                 <Sparkles className="w-4 h-4 text-[#7a0d27]" /> Feature Flags &amp; Module Switches
               </h2>
@@ -899,13 +899,13 @@ export default function AdminOverviewPage() {
                 Global Platform Settings →
               </Link>
             </div>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
               {data.featureFlags.map((flag) => (
                 <div
                   key={flag.key}
-                  className="p-3 rounded-xl border border-slate-200 flex items-center justify-between gap-2 text-xs"
+                  className="p-3 rounded-xl border border-slate-200 flex items-center justify-between gap-2 text-xs min-w-0"
                 >
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <div className="font-bold text-slate-900 truncate">{flag.label}</div>
                     <div className="text-[11px] text-slate-500 truncate">{flag.description}</div>
                   </div>
@@ -928,9 +928,9 @@ export default function AdminOverviewPage() {
 
         {/* Live User Registrations & Direct Controls */}
         {data && (
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3 min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
+              <div className="min-w-0">
                 <h2 className="font-bold text-slate-900 text-sm">
                   Registered Users ({data.metrics.totalUsers} in MongoDB)
                 </h2>
@@ -947,8 +947,74 @@ export default function AdminOverviewPage() {
                 No registered users found in current filter scope.
               </p>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
+              <>
+                {/* Mobile Registered Users Cards (< 768px) */}
+                <div className="md:hidden divide-y divide-slate-100 text-xs">
+                  {data.recentRegistrations.map((u) => (
+                    <div key={u.id} className="py-3 space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="font-bold text-slate-900 flex flex-wrap items-center gap-1.5">
+                            <span className="break-words">{u.fullName}</span>
+                            {u.role !== "student" && <Badge tone="purple">{u.role}</Badge>}
+                          </div>
+                          <div className="text-[11px] text-slate-500 break-all">{u.email}</div>
+                          <div className="text-[11px] text-slate-600 mt-0.5">
+                            Joined {u.createdAt.slice(0, 10)} • Verified:{" "}
+                            {u.emailVerified ? "Yes" : "No"} • Onboarded:{" "}
+                            {u.onboardingCompleted ? "Yes" : "Pending"}
+                          </div>
+                        </div>
+                        <div className="flex flex-col items-end gap-1 shrink-0">
+                          <Badge
+                            tone={
+                              u.status !== "active" ? "red" : u.isLocked ? "amber" : "green"
+                            }
+                          >
+                            {u.isLocked ? "LOCKED" : u.status.toUpperCase()}
+                          </Badge>
+                          <span className="font-bold text-slate-900">₹{u.paidTotalInr}</span>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <select
+                          aria-label={`Mobile plan override for ${u.email}`}
+                          value={u.planCode}
+                          onChange={(e) =>
+                            quickUpdateUser(u.id, { planCode: e.target.value })
+                          }
+                          className="flex-1 min-w-[110px] px-2 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold"
+                        >
+                          <option value="FREE">FREE</option>
+                          <option value="STARTER">STARTER</option>
+                          <option value="AI_COACH">AI_COACH</option>
+                          <option value="PRO">PRO</option>
+                        </select>
+                        <Link
+                          href={`/admin/users?userId=${encodeURIComponent(u.id)}`}
+                          className="px-2.5 py-1.5 rounded-lg bg-[#fdf2f4] border border-[#e7c5ce] text-[#7a0d27] font-bold"
+                        >
+                          Details
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            quickUpdateUser(u.id, {
+                              status: u.status === "active" ? "suspended" : "active",
+                            })
+                          }
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-100 font-semibold"
+                        >
+                          {u.status === "active" ? "Suspend" : "Restore"}
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Desktop Table (>= 768px) */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left text-xs">
                   <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
                     <tr>
                       <th className="py-2.5 px-3">User</th>
@@ -1033,25 +1099,26 @@ export default function AdminOverviewPage() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
-              </div>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         )}
 
         {/* Pending Email OTP Registrations */}
         {data && data.pendingRegistrations.length > 0 && (
-          <div className="bg-white rounded-2xl border border-amber-200 p-5 shadow-xs space-y-3">
+          <div className="bg-white rounded-2xl border border-amber-200 p-4 sm:p-5 shadow-xs space-y-3 min-w-0">
             <h2 className="font-bold text-amber-950 text-sm">
               Pending Email OTP Signups ({data.pendingRegistrations.length})
             </h2>
             <div className="divide-y divide-amber-100 text-xs">
               {data.pendingRegistrations.map((pr) => (
                 <div key={pr.id} className="py-2 flex flex-wrap items-center justify-between gap-2">
-                  <div>
+                  <div className="min-w-0 break-all">
                     <span className="font-bold text-slate-900">{pr.fullName}</span> ({pr.email})
                   </div>
-                  <div className="flex items-center gap-2 text-[11px] text-slate-600">
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-600">
                     <Badge tone="amber">Intended: {pr.intendedPlanCode}</Badge>
                     <span>Attempts: {pr.attempts}/5</span>
                     <span>Expires: {pr.expiresAt.slice(11, 16)} UTC</span>
@@ -1064,9 +1131,9 @@ export default function AdminOverviewPage() {
 
         {/* Recent Payments & Audit Trail */}
         {data && (
-          <div className="grid lg:grid-cols-2 gap-6">
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
-              <div className="flex items-center justify-between">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3 min-w-0">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-bold text-slate-900 text-sm">
                   Recent Payment Transactions ({data.metrics.totalPaymentsCount})
                 </h2>
@@ -1081,12 +1148,12 @@ export default function AdminOverviewPage() {
               ) : (
                 <div className="divide-y divide-slate-100">
                   {data.recentPayments.slice(0, 8).map((pay) => (
-                    <div key={pay.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <div className="min-w-0">
-                        <div className="font-bold text-slate-900 truncate">
+                    <div key={pay.id} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                      <div className="min-w-0 flex-1">
+                        <div className="font-bold text-slate-900 break-all sm:truncate">
                           {pay.userEmail || pay.userId} • {pay.planCode} ({pay.billingCycle}) — ₹{pay.amountInr}
                         </div>
-                        <div className="text-[11px] text-slate-500 truncate">
+                        <div className="text-[11px] text-slate-500 break-all sm:truncate">
                           {pay.invoiceNumber ? `${pay.invoiceNumber} • ` : ""}
                           {pay.orderId} • {pay.gateway || "RAZORPAY"}
                           {pay.paymentDetailsLabel ? ` • ${pay.paymentDetailsLabel}` : ""}
@@ -1120,8 +1187,8 @@ export default function AdminOverviewPage() {
               )}
             </div>
 
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
-              <div className="flex items-center justify-between">
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3 min-w-0">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
                   <ShieldCheck className="w-4 h-4 text-[#7a0d27]" /> Recent Admin &amp; Auth Audit Trail
                 </h2>
@@ -1131,8 +1198,8 @@ export default function AdminOverviewPage() {
               </div>
               <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto">
                 {data.recentAuditLogs.slice(0, 12).map((log) => (
-                  <div key={log.id} className="py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div className="min-w-0">
+                  <div key={log.id} className="py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-xs">
+                    <div className="min-w-0 flex-1 break-words">
                       <span className="font-bold text-slate-900">{log.action}</span>
                       <span className="text-slate-500 ml-1.5 break-all">{log.details}</span>
                     </div>

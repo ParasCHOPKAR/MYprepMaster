@@ -89,7 +89,7 @@ export default function AdminSyllabusPage() {
     <AdminShell>
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
             Examinations, Versioned Syllabus &amp; CMS
           </h1>
           <p className="text-xs text-slate-600 mt-0.5">
@@ -103,7 +103,7 @@ export default function AdminSyllabusPage() {
           </div>
         )}
 
-        <div className="grid lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
           {/* Add Post */}
           <form
             onSubmit={(e) => {
@@ -112,7 +112,7 @@ export default function AdminSyllabusPage() {
               setPostName("");
               setPostCode("");
             }}
-            className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3"
+            className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3 min-w-0"
           >
             <h2 className="font-bold text-sm text-slate-900">Add Examination Post</h2>
             <input
@@ -147,7 +147,7 @@ export default function AdminSyllabusPage() {
               });
               setSvName("");
             }}
-            className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3"
+            className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3 min-w-0"
           >
             <h2 className="font-bold text-sm text-slate-900">Create New Syllabus Version</h2>
             <input
@@ -181,7 +181,7 @@ export default function AdminSyllabusPage() {
               setTopicTitleMr("");
               setTopicSummaryEn("");
             }}
-            className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-2.5"
+            className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-2.5 min-w-0"
           >
             <h2 className="font-bold text-sm text-slate-900">Add Bilingual Topic</h2>
             <select
@@ -234,9 +234,9 @@ export default function AdminSyllabusPage() {
             setResTitle("");
             setResUrl("");
           }}
-          className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-wrap gap-3 items-end"
+          className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm grid grid-cols-1 md:grid-cols-12 gap-3 items-end"
         >
-          <div className="flex-1 min-w-[200px]">
+          <div className="md:col-span-4 min-w-0">
             <label className="block text-xs font-semibold text-slate-600 mb-1">
               Study Material Title
             </label>
@@ -248,7 +248,7 @@ export default function AdminSyllabusPage() {
               className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
             />
           </div>
-          <div className="flex-1 min-w-[200px]">
+          <div className="md:col-span-4 min-w-0">
             <label className="block text-xs font-semibold text-slate-600 mb-1">
               Object Storage URL / Signed Resource Link
             </label>
@@ -263,7 +263,7 @@ export default function AdminSyllabusPage() {
           <select
             value={resSubjectId}
             onChange={(e) => setResSubjectId(e.target.value)}
-            className="px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
+            className="md:col-span-2 w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
           >
             {subjects.map((s) => (
               <option key={s.id} value={s.id}>
@@ -271,14 +271,14 @@ export default function AdminSyllabusPage() {
               </option>
             ))}
           </select>
-          <button className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold">
+          <button className="md:col-span-2 w-full px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold">
             Publish Resource
           </button>
         </form>
 
         {/* Active Syllabus Versions & Topics Lifecycle */}
-        <div className="grid lg:grid-cols-2 gap-6">
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3 min-w-0">
             <h2 className="font-bold text-sm text-slate-900">
               Configured Exams ({exams.length}) &amp; Syllabus Versions ({versions.length})
             </h2>
@@ -286,15 +286,15 @@ export default function AdminSyllabusPage() {
               {versions.map((v) => (
                 <div
                   key={v.id}
-                  className="p-3 rounded-xl border border-slate-200 flex items-center justify-between gap-2 text-xs"
+                  className="p-3 rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
                 >
-                  <div>
-                    <div className="font-bold text-slate-900">{v.name}</div>
+                  <div className="min-w-0">
+                    <div className="font-bold text-slate-900 break-words">{v.name}</div>
                     <div className="text-slate-500">
                       {v.examGroup} • {v.stage} • {v.notificationYear}
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <Badge tone={v.publicationStatus === "PUBLISHED" ? "green" : "amber"}>
                       {v.publicationStatus}
                     </Badge>
@@ -312,18 +312,18 @@ export default function AdminSyllabusPage() {
             </div>
           </div>
 
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3 min-w-0">
             <h2 className="font-bold text-sm text-slate-900">
               Topics ({topics.length}) &amp; Resources ({resources.length}) — 6-State Editorial Lifecycle
             </h2>
             <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
               {topics.map((t) => (
-                <div key={t.id} className="py-2 flex items-center justify-between gap-2 text-xs">
-                  <div className="min-w-0">
-                    <div className="font-semibold text-slate-900 truncate">{t.titleEn}</div>
-                    <div className="text-[11px] text-slate-500 truncate">{t.titleMr}</div>
+                <div key={t.id} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold text-slate-900 break-words sm:truncate">{t.titleEn}</div>
+                    <div className="text-[11px] text-slate-500 break-words sm:truncate">{t.titleMr}</div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <select
                       value={t.status}
                       onChange={(e) => updateLifecycle("TOPIC", t.id, e.target.value)}

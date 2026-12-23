@@ -311,21 +311,21 @@ function AdminUsersInner() {
   return (
     <AdminShell>
       <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-extrabold text-slate-900">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900">
               Users, Registrations &amp; Role Management
             </h1>
             <p className="text-xs text-slate-600 mt-0.5">
               Inspect every student registration, study goal, payment history, active sessions, and staff permissions.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search name, email, exam..."
-              className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs w-56"
+              className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs w-full sm:w-56"
             />
             <button
               type="button"
@@ -344,7 +344,7 @@ function AdminUsersInner() {
             <button
               type="button"
               onClick={() => setCreateOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-bold"
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-bold w-full sm:w-auto"
             >
               <Plus className="w-3.5 h-3.5" /> Create User / Staff
             </button>
@@ -352,15 +352,20 @@ function AdminUsersInner() {
         </div>
 
         {/* KPI Bar */}
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-xs">
+        <div className="grid grid-cols-2 min-[480px]:grid-cols-3 md:grid-cols-5 gap-2.5 sm:gap-3 text-xs">
           {[
             { label: "Total Active Users", val: users.length },
             { label: "Registered Students", val: studentCount },
             { label: "Paid Tier Students", val: paidCount },
             { label: "Pending Email OTP", val: pendingRegs.length },
             { label: "Locked / Suspended", val: lockedCount },
-          ].map((k) => (
-            <div key={k.label} className="bg-white rounded-xl border border-slate-200 p-3.5">
+          ].map((k, idx) => (
+            <div
+              key={k.label}
+              className={`bg-white rounded-xl border border-slate-200 p-3.5 min-w-0 ${
+                idx === 4 ? "col-span-2 min-[480px]:col-span-1" : ""
+              }`}
+            >
               <div className="text-slate-500 font-medium">{k.label}</div>
               <div className="text-xl font-extrabold text-slate-900 mt-0.5">{k.val}</div>
             </div>
@@ -407,46 +412,180 @@ function AdminUsersInner() {
         )}
 
         {tab === "PENDING_OTP" ? (
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-amber-50 border-b border-amber-200 text-amber-950">
-                <tr>
-                  <th className="px-4 py-3">Applicant</th>
-                  <th className="px-4 py-3">Intended Plan</th>
-                  <th className="px-4 py-3">OTP Attempts</th>
-                  <th className="px-4 py-3">Last Sent</th>
-                  <th className="px-4 py-3">Expires</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {pendingRegs.length === 0 ? (
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            {/* Mobile Pending OTP Cards (< 768px) */}
+            <div className="md:hidden divide-y divide-slate-100 text-xs">
+              {pendingRegs.length === 0 ? (
+                <div className="p-5 text-center text-slate-500">
+                  No pending unverified OTP signups right now.
+                </div>
+              ) : (
+                pendingRegs.map((pr) => (
+                  <div key={pr.id} className="p-3.5 space-y-1.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="font-bold text-slate-900 break-words">{pr.fullName}</div>
+                        <div className="text-slate-500 break-all">{pr.email}</div>
+                      </div>
+                      <Badge tone="amber">{pr.intendedPlanCode}</Badge>
+                    </div>
+                    <div className="text-[11px] text-slate-600 flex flex-wrap gap-x-3 gap-y-1">
+                      <span>Attempts: {pr.attempts}/5</span>
+                      <span>Sent: {pr.lastSentAt.slice(0, 16).replace("T", " ")}</span>
+                      <span>Expires: {pr.expiresAt.slice(0, 16).replace("T", " ")}</span>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* Desktop Pending OTP Table (>= 768px) */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-amber-50 border-b border-amber-200 text-amber-950">
                   <tr>
-                    <td colSpan={5} className="px-4 py-6 text-center text-slate-500">
-                      No pending unverified OTP signups right now.
-                    </td>
+                    <th className="px-4 py-3">Applicant</th>
+                    <th className="px-4 py-3">Intended Plan</th>
+                    <th className="px-4 py-3">OTP Attempts</th>
+                    <th className="px-4 py-3">Last Sent</th>
+                    <th className="px-4 py-3">Expires</th>
                   </tr>
-                ) : (
-                  pendingRegs.map((pr) => (
-                    <tr key={pr.id}>
-                      <td className="px-4 py-3">
-                        <div className="font-bold text-slate-900">{pr.fullName}</div>
-                        <div className="text-slate-500">{pr.email}</div>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {pendingRegs.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-6 text-center text-slate-500">
+                        No pending unverified OTP signups right now.
                       </td>
-                      <td className="px-4 py-3">
-                        <Badge tone="amber">{pr.intendedPlanCode}</Badge>
-                      </td>
-                      <td className="px-4 py-3">{pr.attempts} / 5</td>
-                      <td className="px-4 py-3">{pr.lastSentAt.slice(0, 19).replace("T", " ")}</td>
-                      <td className="px-4 py-3">{pr.expiresAt.slice(0, 19).replace("T", " ")}</td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                  ) : (
+                    pendingRegs.map((pr) => (
+                      <tr key={pr.id}>
+                        <td className="px-4 py-3">
+                          <div className="font-bold text-slate-900">{pr.fullName}</div>
+                          <div className="text-slate-500">{pr.email}</div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <Badge tone="amber">{pr.intendedPlanCode}</Badge>
+                        </td>
+                        <td className="px-4 py-3">{pr.attempts} / 5</td>
+                        <td className="px-4 py-3">{pr.lastSentAt.slice(0, 19).replace("T", " ")}</td>
+                        <td className="px-4 py-3">{pr.expiresAt.slice(0, 19).replace("T", " ")}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         ) : (
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-x-auto">
-            <table className="w-full text-left text-xs">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            {/* Mobile User Cards (< 768px) */}
+            <div className="md:hidden divide-y divide-slate-100 text-xs">
+              {filtered.length === 0 ? (
+                <div className="p-5 text-center text-slate-500">No users match the current filter.</div>
+              ) : (
+                filtered.map((u) => {
+                  const normPlan = normalizePlanCode(u.planCode);
+                  return (
+                    <div key={u.id} className="p-3.5 space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="font-bold text-slate-900 flex flex-wrap items-center gap-1.5">
+                            <span className="break-words">{u.fullName}</span>
+                            {u.role !== "student" && <Badge tone="purple">{u.role}</Badge>}
+                          </div>
+                          <div className="text-slate-500 break-all">{u.email}</div>
+                          <div className="text-[11px] text-slate-400">
+                            Joined {u.createdAt.slice(0, 10)} •{" "}
+                            {u.lastLoginAt ? `Login ${u.lastLoginAt.slice(0, 10)}` : "No login yet"}
+                          </div>
+                        </div>
+                        <div className="flex flex-col gap-1 items-end shrink-0">
+                          <Badge tone={u.status === "active" ? "green" : "red"}>{u.status}</Badge>
+                          {u.isLocked && <Badge tone="amber">LOCKED</Badge>}
+                        </div>
+                      </div>
+
+                      <div className="bg-slate-50 rounded-xl p-2.5 text-[11px] text-slate-600 space-y-0.5">
+                        <div className="flex flex-wrap justify-between gap-2">
+                          <span className="font-semibold text-slate-800">
+                            {u.examGroup || "No Goal"} {u.targetPostName ? `• ${u.targetPostName}` : ""}
+                          </span>
+                          <span className="font-bold text-slate-900">
+                            ₹{u.paidTotalInr} ({u.paymentsCount} orders)
+                          </span>
+                        </div>
+                        <div>
+                          Topics: {u.completedTopicsCount}/{u.totalTopicsCount} • {u.studyHoursLogged}h •{" "}
+                          {u.testAttemptsCount} tests
+                        </div>
+                        <div>
+                          Verified: {u.emailVerified ? "Yes" : "No"} • Onboarded:{" "}
+                          {u.onboardingCompleted ? "Yes" : "No"}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Role</label>
+                          <select
+                            aria-label={`Mobile role for ${u.email}`}
+                            value={u.role}
+                            onChange={(e) => patchUser(u.id, { role: e.target.value })}
+                            className="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white font-medium text-[11px]"
+                          >
+                            <option value="student">student</option>
+                            <option value="content_editor">content_editor</option>
+                            <option value="ai_reviewer">ai_reviewer</option>
+                            <option value="super_admin">super_admin</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Plan</label>
+                          <select
+                            aria-label={`Mobile plan for ${u.email}`}
+                            value={normPlan}
+                            onChange={(e) => patchUser(u.id, { planCode: e.target.value })}
+                            className="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold text-[11px]"
+                          >
+                            <option value="FREE">FREE (₹0)</option>
+                            <option value="STARTER">STARTER (₹99)</option>
+                            <option value="AI_COACH">AI_COACH (₹199)</option>
+                            <option value="PRO">PRO (₹299)</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => loadUsers(u.id)}
+                          className="flex-1 py-1.5 px-3 rounded-lg bg-[#fdf2f4] border border-[#e7c5ce] text-[#7a0d27] font-bold hover:bg-[#fae4e8]"
+                        >
+                          Manage
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            patchUser(u.id, {
+                              status: u.status === "active" ? "suspended" : "active",
+                            })
+                          }
+                          className="flex-1 py-1.5 px-3 rounded-lg border border-slate-300 hover:bg-slate-50 font-semibold"
+                        >
+                          {u.status === "active" ? "Suspend" : "Restore"}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Desktop Users Table (>= 768px) */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
                 <tr>
                   <th className="px-4 py-3">User Info</th>
@@ -555,7 +694,8 @@ function AdminUsersInner() {
                   );
                 })}
               </tbody>
-            </table>
+              </table>
+            </div>
           </div>
         )}
       </div>
@@ -665,27 +805,27 @@ function AdminUsersInner() {
 
       {/* User Dossier & Control Drawer/Modal */}
       {detail && (
-        <div className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4">
-          <div className="w-full max-w-3xl bg-white rounded-2xl border border-[#eadcdf] shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
-            <div className="bg-gradient-to-r from-[#3b0512] to-[#7a0d27] text-white px-5 py-4 flex items-center justify-between">
-              <div>
+        <div className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-2.5 sm:p-4">
+          <div className="w-full max-w-3xl bg-white rounded-2xl border border-[#eadcdf] shadow-2xl overflow-hidden max-h-[92dvh] flex flex-col">
+            <div className="bg-gradient-to-r from-[#3b0512] to-[#7a0d27] text-white px-4 sm:px-5 py-3.5 sm:py-4 flex items-start sm:items-center justify-between gap-2">
+              <div className="min-w-0 flex-1">
                 <div className="text-[11px] uppercase tracking-wider font-bold text-[#e5b339]">
                   Full Account Inspector &amp; Control
                 </div>
-                <h2 className="text-base font-extrabold">
+                <h2 className="text-sm sm:text-base font-extrabold break-all">
                   {detail.summary.fullName} ({detail.summary.email})
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={() => setDetail(null)}
-                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20"
+                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-5 overflow-y-auto space-y-5 text-xs">
+            <div className="p-4 sm:p-5 overflow-y-auto space-y-4 sm:space-y-5 text-xs">
               {/* Overview Stats */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
@@ -824,7 +964,7 @@ function AdminUsersInner() {
                     value={newUserPassword}
                     onChange={(e) => setNewUserPassword(e.target.value)}
                     placeholder="New password (min 8 chars)"
-                    className="px-3 py-1.5 rounded-lg border border-slate-300 w-56"
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 w-full sm:w-56"
                   />
                   <button
                     type="button"
@@ -876,8 +1016,8 @@ function AdminUsersInner() {
               </div>
 
               {/* Goal & Learning Info */}
-              <div className="grid sm:grid-cols-2 gap-4">
-                <div className="p-4 rounded-xl border border-slate-200 space-y-1.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="p-4 rounded-xl border border-slate-200 space-y-1.5 min-w-0">
                   <div className="font-bold text-slate-900">Preparation Profile &amp; Goal</div>
                   {detail.goal ? (
                     <>
@@ -891,7 +1031,7 @@ function AdminUsersInner() {
                   )}
                 </div>
 
-                <div className="p-4 rounded-xl border border-slate-200 space-y-1.5">
+                <div className="p-4 rounded-xl border border-slate-200 space-y-1.5 min-w-0">
                   <div className="font-bold text-slate-900">Payments &amp; Subscriptions</div>
                   {detail.payments.length === 0 ? (
                     <div className="text-slate-500">No payment transactions recorded.</div>

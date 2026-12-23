@@ -61,7 +61,7 @@ export default function AdminCurrentAffairsPage() {
     <AdminShell>
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Current Affairs CMS</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Current Affairs CMS</h1>
           <p className="text-xs text-slate-600 mt-0.5">
             Publish bilingual English &amp; Marathi updates with mandatory official source attribution.
           </p>
@@ -75,13 +75,13 @@ export default function AdminCurrentAffairsPage() {
 
         <form
           onSubmit={addCa}
-          className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm grid md:grid-cols-2 gap-3"
+          className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm grid grid-cols-1 md:grid-cols-2 gap-3"
         >
-          <input value={titleEn} onChange={(e) => setTitleEn(e.target.value)} required placeholder="Headline (English)" className="px-3 py-2 rounded-lg border border-slate-300 text-xs" />
-          <input value={titleMr} onChange={(e) => setTitleMr(e.target.value)} placeholder="मथळा (मराठी)" className="px-3 py-2 rounded-lg border border-slate-300 text-xs" />
-          <textarea value={summaryEn} onChange={(e) => setSummaryEn(e.target.value)} required rows={2} placeholder="Summary (English)" className="px-3 py-2 rounded-lg border border-slate-300 text-xs" />
-          <textarea value={summaryMr} onChange={(e) => setSummaryMr(e.target.value)} rows={2} placeholder="सारांश (मराठी)" className="px-3 py-2 rounded-lg border border-slate-300 text-xs" />
-          <select value={category} onChange={(e) => setCategory(e.target.value)} className="px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white">
+          <input value={titleEn} onChange={(e) => setTitleEn(e.target.value)} required placeholder="Headline (English)" className="w-full min-w-0 px-3 py-2 rounded-lg border border-slate-300 text-xs" />
+          <input value={titleMr} onChange={(e) => setTitleMr(e.target.value)} placeholder="मथळा (मराठी)" className="w-full min-w-0 px-3 py-2 rounded-lg border border-slate-300 text-xs" />
+          <textarea value={summaryEn} onChange={(e) => setSummaryEn(e.target.value)} required rows={2} placeholder="Summary (English)" className="w-full min-w-0 px-3 py-2 rounded-lg border border-slate-300 text-xs" />
+          <textarea value={summaryMr} onChange={(e) => setSummaryMr(e.target.value)} rows={2} placeholder="सारांश (मराठी)" className="w-full min-w-0 px-3 py-2 rounded-lg border border-slate-300 text-xs" />
+          <select value={category} onChange={(e) => setCategory(e.target.value)} className="w-full min-w-0 px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white">
             <option value="MAHARASHTRA">MAHARASHTRA</option>
             <option value="NATIONAL">NATIONAL</option>
             <option value="ECONOMY">ECONOMY</option>
@@ -89,28 +89,28 @@ export default function AdminCurrentAffairsPage() {
             <option value="SCHEMES">SCHEMES</option>
             <option value="SCIENCE_TECH">SCIENCE_TECH</option>
           </select>
-          <select value={digestType} onChange={(e) => setDigestType(e.target.value)} className="px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white">
+          <select value={digestType} onChange={(e) => setDigestType(e.target.value)} className="w-full min-w-0 px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white">
             <option value="DAILY">DAILY</option>
             <option value="WEEKLY">WEEKLY</option>
             <option value="MONTHLY">MONTHLY</option>
           </select>
-          <input value={sourceName} onChange={(e) => setSourceName(e.target.value)} required placeholder="Source Name" className="px-3 py-2 rounded-lg border border-slate-300 text-xs" />
-          <input value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} required placeholder="Source URL" className="px-3 py-2 rounded-lg border border-slate-300 text-xs" />
+          <input value={sourceName} onChange={(e) => setSourceName(e.target.value)} required placeholder="Source Name" className="w-full min-w-0 px-3 py-2 rounded-lg border border-slate-300 text-xs" />
+          <input value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} required placeholder="Source URL" className="w-full min-w-0 px-3 py-2 rounded-lg border border-slate-300 text-xs" />
           <button className="md:col-span-2 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-semibold">
             Publish Current Affairs Entry
           </button>
         </form>
 
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm divide-y divide-slate-100">
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm divide-y divide-slate-100">
           {items.map((ca) => (
-            <div key={ca.id} className="py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div>
-                <div className="font-bold text-slate-900">{ca.titleEn}</div>
-                <div className="text-slate-500">
+            <div key={ca.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+              <div className="min-w-0 flex-1">
+                <div className="font-bold text-slate-900 break-words">{ca.titleEn}</div>
+                <div className="text-slate-500 break-words">
                   {ca.publishedDate} • {ca.sourceName}
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <Badge tone="blue">{ca.category}</Badge>
                 <Badge tone="green">{ca.publicationStatus}</Badge>
               </div>

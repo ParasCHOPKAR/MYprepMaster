@@ -154,7 +154,7 @@ export default function AdminQuestionsPage() {
     <AdminShell>
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
             Question Bank, Bulk Import &amp; Mock Test Builder
           </h1>
           <p className="text-xs text-slate-600 mt-0.5">
@@ -168,10 +168,10 @@ export default function AdminQuestionsPage() {
           </div>
         )}
 
-        <div className="grid lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
           <form
             onSubmit={addQuestion}
-            className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3"
+            className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3 min-w-0"
           >
             <h2 className="font-bold text-sm text-slate-900">Add Question to Bank</h2>
             <textarea
@@ -189,11 +189,11 @@ export default function AdminQuestionsPage() {
               placeholder="प्रश्न (मराठी)..."
               className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
             />
-            <div className="grid grid-cols-2 gap-2">
-              <input value={optA} onChange={(e) => setOptA(e.target.value)} required placeholder="Option A" className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs" />
-              <input value={optB} onChange={(e) => setOptB(e.target.value)} required placeholder="Option B" className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs" />
-              <input value={optC} onChange={(e) => setOptC(e.target.value)} required placeholder="Option C" className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs" />
-              <input value={optD} onChange={(e) => setOptD(e.target.value)} required placeholder="Option D" className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs" />
+            <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-2">
+              <input value={optA} onChange={(e) => setOptA(e.target.value)} required placeholder="Option A" className="w-full min-w-0 px-3 py-1.5 rounded-lg border border-slate-300 text-xs" />
+              <input value={optB} onChange={(e) => setOptB(e.target.value)} required placeholder="Option B" className="w-full min-w-0 px-3 py-1.5 rounded-lg border border-slate-300 text-xs" />
+              <input value={optC} onChange={(e) => setOptC(e.target.value)} required placeholder="Option C" className="w-full min-w-0 px-3 py-1.5 rounded-lg border border-slate-300 text-xs" />
+              <input value={optD} onChange={(e) => setOptD(e.target.value)} required placeholder="Option D" className="w-full min-w-0 px-3 py-1.5 rounded-lg border border-slate-300 text-xs" />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <select value={correct} onChange={(e) => setCorrect(e.target.value)} className="px-2 py-1.5 rounded-lg border border-slate-300 text-xs bg-white">
@@ -225,10 +225,10 @@ export default function AdminQuestionsPage() {
             </button>
           </form>
 
-          <div className="space-y-6">
+          <div className="space-y-4 sm:space-y-6 min-w-0">
             <form
               onSubmit={createTest}
-              className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3"
+              className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3"
             >
               <h2 className="font-bold text-sm text-slate-900">Configure New Mock Test</h2>
               <input
@@ -249,7 +249,7 @@ export default function AdminQuestionsPage() {
               </button>
             </form>
 
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3">
               <h2 className="font-bold text-sm text-slate-900">Bulk JSON Question Importer</h2>
               <textarea
                 value={bulkJson}
@@ -260,12 +260,12 @@ export default function AdminQuestionsPage() {
               />
               <button
                 onClick={bulkImport}
-                className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold"
+                className="w-full sm:w-auto px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold"
               >
                 Validate &amp; Import to Review Queue
               </button>
               {rowErrors.length > 0 && (
-                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 space-y-1">
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 space-y-1 break-words">
                   <div className="font-bold">Row-level validation errors:</div>
                   {rowErrors.map((re) => (
                     <div key={re.row}>
@@ -278,15 +278,17 @@ export default function AdminQuestionsPage() {
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-2">
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-2 min-w-0">
           <h2 className="font-bold text-sm text-slate-900">
             Configured Tests ({tests.length}) &amp; Questions ({questions.length})
           </h2>
-          <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
+          <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto">
             {questions.slice(0, 20).map((q) => (
-              <div key={q.id} className="py-2.5 flex items-center justify-between gap-2 text-xs">
-                <span className="truncate font-medium text-slate-800">{q.textEn}</span>
-                <div className="flex items-center gap-2 shrink-0">
+              <div key={q.id} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                <span className="min-w-0 flex-1 break-words sm:truncate font-medium text-slate-800">
+                  {q.textEn}
+                </span>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <Badge tone={q.sourceType === "OFFICIAL_PYQ" ? "navy" : "blue"}>
                     {q.sourceType}
                   </Badge>

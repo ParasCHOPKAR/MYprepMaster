@@ -49,7 +49,7 @@ export default function AdminAiReviewPage() {
     <AdminShell>
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">AI Content Review Queue</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900">AI Content Review Queue</h1>
           <p className="text-xs text-slate-600 mt-0.5">
             Verify AI-generated questions, summaries, flashcards, and translations before publishing as verified content.
           </p>
@@ -70,11 +70,11 @@ export default function AdminAiReviewPage() {
           reviews.map((item) => (
             <div
               key={item.id}
-              className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3"
+              className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3 min-w-0"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <div className="text-sm font-bold text-slate-900">{item.title}</div>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-bold text-slate-900 break-words">{item.title}</div>
                   <div className="text-[11px] text-slate-500">
                     Kind: {item.kind} • Created {item.createdAt.slice(0, 10)}
                   </div>
@@ -92,7 +92,7 @@ export default function AdminAiReviewPage() {
                 </Badge>
               </div>
 
-              <pre className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 overflow-x-auto whitespace-pre-wrap">
+              <pre className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 overflow-x-auto whitespace-pre-wrap break-words max-w-full">
                 {item.payloadJson}
               </pre>
 

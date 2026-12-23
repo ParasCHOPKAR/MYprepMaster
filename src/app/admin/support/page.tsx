@@ -50,7 +50,7 @@ export default function AdminSupportPage() {
     <AdminShell>
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Support &amp; Content Error Queue</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Support &amp; Content Error Queue</h1>
           <p className="text-xs text-slate-600 mt-0.5">
             Triage student-reported syllabus corrections, answer-key flags, billing issues, and feedback.
           </p>
@@ -71,17 +71,17 @@ export default function AdminSupportPage() {
             tickets.map((t) => (
               <div
                 key={t.id}
-                className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3"
+                className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3 min-w-0"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <div className="text-sm font-bold text-slate-900">{t.subject}</div>
-                    <div className="text-[11px] text-slate-500">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-bold text-slate-900 break-words">{t.subject}</div>
+                    <div className="text-[11px] text-slate-500 break-words">
                       From: {t.userEmail} • {t.category} • Priority: {t.priority}
                       {t.relatedEntityId ? ` • Ref: ${t.relatedEntityType}(${t.relatedEntityId})` : ""}
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <select
                       value={t.status}
                       onChange={(e) =>
@@ -108,26 +108,26 @@ export default function AdminSupportPage() {
                   </div>
                 </div>
 
-                <p className="text-xs text-slate-700">{t.description}</p>
+                <p className="text-xs text-slate-700 break-words">{t.description}</p>
 
                 {t.responses.length > 0 && (
                   <div className="space-y-1.5 pt-2 border-t border-slate-100">
                     {t.responses.map((r) => (
-                      <div key={r.id} className="p-2.5 rounded-lg bg-slate-50 text-xs">
+                      <div key={r.id} className="p-2.5 rounded-lg bg-slate-50 text-xs break-words">
                         <span className="font-bold">{r.authorEmail}:</span> {r.message}
                       </div>
                     ))}
                   </div>
                 )}
 
-                <div className="flex gap-2 pt-1">
+                <div className="flex flex-col sm:flex-row gap-2 pt-1">
                   <input
                     value={replyMap[t.id] || ""}
                     onChange={(e) =>
                       setReplyMap((p) => ({ ...p, [t.id]: e.target.value }))
                     }
                     placeholder="Write official response to student..."
-                    className="flex-1 px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
+                    className="w-full sm:flex-1 min-w-0 px-3 py-2 sm:py-1.5 rounded-lg border border-slate-300 text-xs"
                   />
                   <button
                     onClick={() =>
@@ -136,7 +136,7 @@ export default function AdminSupportPage() {
                         status: "RESOLVED",
                       })
                     }
-                    className="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold"
+                    className="w-full sm:w-auto px-3.5 py-2 sm:py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold shrink-0"
                   >
                     Reply &amp; Resolve
                   </button>

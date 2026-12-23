@@ -104,15 +104,15 @@ export default function AdminAnalyticsPage() {
     <AdminShell>
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-extrabold text-slate-900">
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900">
               Live Product, Cohort, AI Cost &amp; Revenue Analytics
             </h1>
             <p className="text-xs text-slate-600 mt-0.5">
               100% live MongoDB metrics tracking student onboarding, WMPD retention, AI usage costs, exam cohorts, and Razorpay conversion.
             </p>
           </div>
-          <div className="flex items-center gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
             {data?.syncedAt && (
               <span className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-600 font-medium">
                 MongoDB Synced {new Date(data.syncedAt).toLocaleTimeString()}
@@ -134,8 +134,8 @@ export default function AdminAnalyticsPage() {
           <div className="p-6 text-xs text-slate-500">Loading live MongoDB analytics...</div>
         ) : (
           <>
-            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
-              <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-2">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-2 min-w-0">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold uppercase text-slate-500">Student Funnel</span>
                   <Badge tone="blue">MongoDB Live</Badge>
@@ -155,7 +155,7 @@ export default function AdminAnalyticsPage() {
                 </div>
               </div>
 
-              <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-2">
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-2 min-w-0">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold uppercase text-slate-500">Revenue &amp; Conversion</span>
                   <Badge tone="green">Unit Econ</Badge>
@@ -175,7 +175,7 @@ export default function AdminAnalyticsPage() {
                 </div>
               </div>
 
-              <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-2">
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-2 min-w-0">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold uppercase text-slate-500">AI Usage &amp; Cost</span>
                   <Badge tone="purple">Telemetry</Badge>
@@ -195,7 +195,7 @@ export default function AdminAnalyticsPage() {
                 </div>
               </div>
 
-              <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-2">
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-2 min-w-0">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold uppercase text-slate-500">Exam Cohorts</span>
                   <Badge tone="maroon">Active Goals</Badge>
@@ -208,7 +208,7 @@ export default function AdminAnalyticsPage() {
                 </div>
               </div>
 
-              <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-2">
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-2 min-w-0">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold uppercase text-slate-500">Curriculum CMS</span>
                   <Badge tone={data.productAnalytics.content.reviewBacklog > 0 ? "amber" : "green"}>
@@ -224,7 +224,7 @@ export default function AdminAnalyticsPage() {
                 </div>
               </div>
 
-              <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-2">
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-2 min-w-0">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold uppercase text-slate-500">Operations &amp; AI Breakdown</span>
                   <Badge tone={data.metrics.openSupportTickets > 0 ? "amber" : "green"}>
@@ -251,12 +251,32 @@ export default function AdminAnalyticsPage() {
               </div>
             </div>
 
-            {/* 14-Day Daily Table */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
+            {/* 14-Day Daily Breakdown */}
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3 min-w-0">
               <h2 className="font-bold text-sm text-slate-900">
                 Daily Activity Breakdown (Last 14 Days)
               </h2>
-              <div className="overflow-x-auto">
+
+              {/* Mobile Cards (< 768px) */}
+              <div className="md:hidden divide-y divide-slate-100 text-xs">
+                {[...data.dailySeries].reverse().map((row) => (
+                  <div key={row.date} className="py-2.5 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono font-bold text-slate-800">{row.date}</span>
+                      <span className="font-extrabold text-emerald-700">₹{row.revenueInr}</span>
+                    </div>
+                    <div className="grid grid-cols-2 min-[400px]:grid-cols-4 gap-1.5 text-[11px] text-slate-600">
+                      <div>Signups: <strong className="text-slate-900">{row.registrations}</strong></div>
+                      <div>Orders: <strong className="text-slate-900">{row.paidOrders}</strong></div>
+                      <div>Study: <strong className="text-slate-900">{row.studyHours}h</strong></div>
+                      <div>Tests: <strong className="text-slate-900">{row.testAttempts}</strong></div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Table (>= 768px) */}
+              <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
                     <tr>

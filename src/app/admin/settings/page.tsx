@@ -61,7 +61,7 @@ export default function AdminSettingsPage() {
     <AdminShell>
       <div className="space-y-6 max-w-2xl">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
             Global Platform Settings &amp; Feature Flags
           </h1>
           <p className="text-xs text-slate-600 mt-0.5">
@@ -77,7 +77,7 @@ export default function AdminSettingsPage() {
 
         <form
           onSubmit={save}
-          className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4 text-xs"
+          className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-sm space-y-4 text-xs"
         >
           <div>
             <label className="block font-semibold text-slate-700 mb-1">Brand Name</label>
@@ -95,7 +95,7 @@ export default function AdminSettingsPage() {
               className="w-full px-3 py-2 rounded-lg border border-slate-300"
             />
           </div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block font-semibold text-slate-700 mb-1">Max Upload Size (MB)</label>
               <input
@@ -133,27 +133,27 @@ export default function AdminSettingsPage() {
           </label>
           <button
             type="submit"
-            className="px-5 py-2.5 rounded-xl bg-slate-900 text-white font-semibold"
+            className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-slate-900 text-white font-semibold"
           >
             Save Global Settings
           </button>
         </form>
 
-        <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-3">
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-sm space-y-3">
           <h2 className="font-bold text-sm text-slate-900">Feature Flags</h2>
           {flags.map((flag) => (
             <div
               key={flag.key}
-              className="p-3 rounded-xl border border-slate-200 flex items-center justify-between gap-3 text-xs"
+              className="p-3 rounded-xl border border-slate-200 flex flex-col min-[420px]:flex-row min-[420px]:items-center justify-between gap-2.5 text-xs"
             >
-              <div>
-                <div className="font-bold text-slate-900">{flag.label}</div>
-                <div className="text-slate-500">{flag.description}</div>
+              <div className="min-w-0 flex-1">
+                <div className="font-bold text-slate-900 break-words">{flag.label}</div>
+                <div className="text-slate-500 break-words">{flag.description}</div>
               </div>
               <button
                 type="button"
                 onClick={() => toggleFlag(flag)}
-                className={`px-3 py-1.5 rounded-lg font-semibold ${
+                className={`px-3 py-1.5 rounded-lg font-semibold shrink-0 self-start min-[420px]:self-auto ${
                   flag.enabled
                     ? "bg-emerald-600 text-white"
                     : "bg-slate-200 text-slate-700"
