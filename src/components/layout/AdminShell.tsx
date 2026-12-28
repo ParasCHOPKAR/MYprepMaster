@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils/format";
 import { BrandLogo } from "@/components/ui/BrandLogo";
-import type { ClientUser } from "@/stores/app-store";
+import { useAppStore } from "@/stores/app-store";
 
 const ADMIN_SECTIONS = [
   {
@@ -63,25 +63,37 @@ const FLAT_ADMIN_ITEMS = ADMIN_SECTIONS.flatMap((s) => s.items);
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [user, setUser] = useState<ClientUser | null>(null);
-  const [ready, setReady] = useState(false);
+  const { user: storeUser, setUser: setStoreUser } = useAppStore();
+  const user = storeUser && storeUser.role !== "student" ? storeUser : null;
+  const [ready, setReady] = useState(() => Boolean(storeUser && storeUser.role !== "student"));
   const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
+    const storeState = useAppStore.getState();
+    if (
+      storeState.user &&
+      storeState.user.role !== "student" &&
+      Date.now() - storeState.lastMeSyncedAt < 15_000
+    ) {
+      return;
+    }
     fetch("/api/users/me", { cache: "no-store" })
       .then(async (res) => {
         if (!res.ok) {
+          setStoreUser(null);
           router.replace(pathname ? `/auth?next=${encodeURIComponent(pathname)}` : "/auth");
           return;
         }
         const data = await res.json();
         if (data.user?.role === "student") {
+          setStoreUser(data.user);
           router.replace("/dashboard");
           return;
         }
         if (active) {
-          setUser(data.user);
+          setStoreUser(data.user);
+          useAppStore.getState().markMeSynced();
           setReady(true);
         }
       })
@@ -89,10 +101,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, [pathname, router]);
+  }, [pathname, router, setStoreUser]);
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
+    setStoreUser(null);
     router.push("/auth");
   }
 

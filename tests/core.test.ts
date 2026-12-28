@@ -82,6 +82,7 @@ import {
   NotificationModel,
   OtpModel,
   PaymentModel,
+  PlatformSettingsStateModel,
   PlatformStoreRecordModel,
   StudentNoteModel,
   SubscriptionModel,
@@ -2491,4 +2492,27 @@ test("47. Login-first redirection gate & post-login plan selection flow", () => 
     }),
     "/admin"
   );
+});
+
+test("48. Performance readiness: optimized WebP assets exist and PlatformSettingsState supports syncRevision", async () => {
+  const settingsDoc = new PlatformSettingsStateModel({
+    singletonKey: "primary",
+    schemaVersion: 6,
+    syncRevision: 42,
+    payloadJson: "{}",
+  });
+  await settingsDoc.validate();
+  assert.equal(settingsDoc.get("syncRevision"), 42);
+
+  for (const [webpPath, maxBytes] of [
+    ["public/images/hero_image.webp", 250 * 1024],
+    ["public/images/hero_image_mobile_view.webp", 250 * 1024],
+    ["public/images/chatbot-mascot.webp", 50 * 1024],
+    ["public/images/myprepmaster-logo.webp", 80 * 1024],
+  ] as const) {
+    const abs = path.join(process.cwd(), webpPath);
+    assert.equal(fs.existsSync(abs), true, `${webpPath} must exist`);
+    const size = fs.statSync(abs).size;
+    assert.ok(size > 1024 && size <= maxBytes, `${webpPath} size ${size} must be <= ${maxBytes}`);
+  }
 });

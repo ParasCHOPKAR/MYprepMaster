@@ -7,7 +7,7 @@ import { appendAuditLog } from "@/lib/auth/audit";
 import { normalizePlanCode } from "@/lib/permissions/entitlements";
 import {
   clearSessionCookie,
-  getSessionUser,
+  getSessionUserFromDb,
   isUserOnboardingCompleted,
   requireAuth,
   sanitizeUser,
@@ -15,18 +15,16 @@ import {
 } from "@/lib/auth/session";
 
 export async function GET(req: Request) {
-  const freshSessionUser = await getSessionUser(true);
-  if (!freshSessionUser) {
+  const cookieStore = await cookies();
+  const rawCookie = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  if (!rawCookie || !verifySessionCookie(rawCookie)) {
     const res = NextResponse.json({ error: "Authentication required" }, { status: 401 });
     clearSessionCookie(res, req);
     return res;
   }
 
   const db = await readDbAsync(true);
-  const currentUser =
-    db.users.find(
-      (u) => u.id === freshSessionUser.id && u.status === "active" && u.emailVerified
-    ) ?? null;
+  const currentUser = await getSessionUserFromDb(db);
 
   if (!currentUser) {
     const res = NextResponse.json({ error: "Authentication required" }, { status: 401 });

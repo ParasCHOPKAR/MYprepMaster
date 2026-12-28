@@ -26,6 +26,11 @@ export async function connectMongo(): Promise<typeof mongoose | null> {
   if (!global._mongooseConn.promise) {
     global._mongooseConn.promise = mongoose.connect(uri, {
       bufferCommands: false,
+      maxPoolSize: 10,
+      minPoolSize: 1,
+      serverSelectionTimeoutMS: 5000,
+      socketTimeoutMS: 15000,
+      maxIdleTimeMS: 30000,
     });
   }
 

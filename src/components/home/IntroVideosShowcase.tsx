@@ -80,6 +80,7 @@ export function IntroVideosShowcase() {
   const [muted, setMuted] = useState(false);
   const [watchedIndices, setWatchedIndices] = useState<number[]>([]);
   const [seriesComplete, setSeriesComplete] = useState(false);
+  const [videoActivated, setVideoActivated] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const autoStartNextRef = useRef(false);
@@ -102,6 +103,7 @@ export function IntroVideosShowcase() {
   }
 
   function selectVideo(index: number, startPlaying = true) {
+    setVideoActivated(true);
     setSeriesComplete(false);
     if (index === activeIdx) {
       const vid = videoRef.current;
@@ -121,6 +123,7 @@ export function IntroVideosShowcase() {
   }
 
   function playAllFromStart() {
+    setVideoActivated(true);
     setSeriesComplete(false);
     setAutoAdvance(true);
     if (activeIdx === 0) {
@@ -273,7 +276,7 @@ export function IntroVideosShowcase() {
               controls
               playsInline
               muted={muted}
-              preload="metadata"
+              preload={videoActivated ? "metadata" : "none"}
               onEnded={handleVideoEnded}
               onPlay={() => {
                 setSeriesComplete(false);

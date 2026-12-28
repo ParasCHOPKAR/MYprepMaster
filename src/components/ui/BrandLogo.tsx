@@ -13,7 +13,7 @@ export function BrandLogo({ variant = "full", className = "" }: BrandLogoProps) 
         className={`inline-flex items-center justify-center rounded-xl bg-white px-2.5 py-1 shadow-sm ${className}`}
       >
         <Image
-          src="/images/myprepmaster-logo.png"
+          src="/images/myprepmaster-logo.webp"
           alt="MyPrepMaster — Learn • Practice • Achieve"
           width={420}
           height={140}
@@ -27,7 +27,7 @@ export function BrandLogo({ variant = "full", className = "" }: BrandLogoProps) 
   if (variant === "compact") {
     return (
       <Image
-        src="/images/myprepmaster-logo.png"
+        src="/images/myprepmaster-logo.webp"
         alt="MyPrepMaster — Learn • Practice • Achieve"
         width={420}
         height={140}
@@ -39,7 +39,7 @@ export function BrandLogo({ variant = "full", className = "" }: BrandLogoProps) 
 
   return (
     <Image
-      src="/images/myprepmaster-logo.png"
+      src="/images/myprepmaster-logo.webp"
       alt="MyPrepMaster — Learn • Practice • Achieve"
       width={480}
       height={160}

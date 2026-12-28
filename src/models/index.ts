@@ -594,6 +594,7 @@ const PlatformSettingsStateSchema = new Schema(
   {
     singletonKey: { type: String, required: true, unique: true, default: "primary" },
     schemaVersion: { type: Number, default: 6 },
+    syncRevision: { type: Number, default: 1 },
     payloadJson: { type: String, required: true },
   },
   { timestamps: true }

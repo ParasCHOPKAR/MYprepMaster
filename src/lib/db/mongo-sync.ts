@@ -383,6 +383,70 @@ export function isMongoDbConfigured(): boolean {
   return Boolean(process.env.MONGODB_URI && process.env.MONGODB_URI.trim().length > 0);
 }
 
+/**
+ * Lightweight (~200 byte) fingerprint check across PlatformSettingsState and indexed
+ * normalized collections so unchanged reads skip downloading full store snapshots.
+ */
+export async function computeMongoWatermark(): Promise<string | null> {
+  if (!isMongoDbConfigured()) return null;
+  const conn = await connectMongo();
+  if (!conn) return null;
+
+  const [settingsDoc, latestUser, userCount, activeSubs, activeSessions, latestPayment] =
+    await Promise.all([
+      PlatformSettingsStateModel.findOne({ singletonKey: "primary" })
+        .select({ syncRevision: 1, updatedAt: 1 })
+        .lean<{ syncRevision?: number; updatedAt?: Date } | null>(),
+      UserModel.findOne({})
+        .sort({ updatedAt: -1 })
+        .select({ updatedAt: 1 })
+        .lean<{ updatedAt?: Date } | null>(),
+      UserModel.countDocuments({}),
+      SubscriptionModel.countDocuments({ status: "ACTIVE" }),
+      UserSessionModel.countDocuments({ revokedAt: { $exists: false } }),
+      PaymentModel.findOne({})
+        .sort({ updatedAt: -1 })
+        .select({ updatedAt: 1 })
+        .lean<{ updatedAt?: Date } | null>(),
+    ]);
+
+  const rev = settingsDoc?.syncRevision ?? 0;
+  const sAt = settingsDoc?.updatedAt ? new Date(settingsDoc.updatedAt).getTime() : 0;
+  const uAt = latestUser?.updatedAt ? new Date(latestUser.updatedAt).getTime() : 0;
+  const pAt = latestPayment?.updatedAt ? new Date(latestPayment.updatedAt).getTime() : 0;
+  return `${rev}:${sAt}:${userCount}:${uAt}:${activeSubs}:${activeSessions}:${pAt}`;
+}
+
+export async function bumpMongoSyncRevision(platformSettingsJson?: string): Promise<void> {
+  if (!isMongoDbConfigured()) return;
+  const conn = await connectMongo();
+  if (!conn) return;
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const update: Record<string, any> = {
+    $inc: { syncRevision: 1 },
+  };
+  if (platformSettingsJson) {
+    update.$set = {
+      singletonKey: "primary",
+      schemaVersion: 6,
+      payloadJson: platformSettingsJson,
+    };
+  } else {
+    update.$setOnInsert = {
+      singletonKey: "primary",
+      schemaVersion: 6,
+      payloadJson: "{}",
+    };
+  }
+
+  await PlatformSettingsStateModel.findOneAndUpdate(
+    { singletonKey: "primary" },
+    update,
+    { upsert: true }
+  ).catch(() => {});
+}
+
 function getRecordId(item: unknown): string {
   if (!item || typeof item !== "object") return String(item);
   const rec = item as Record<string, unknown>;
@@ -648,17 +712,8 @@ export async function commitDbDiffToMongo(
 
   await syncNormalizedCollectionsDiff(before, after, afterDb, seedBaselineIds);
 
-  if (before.platformSettingsJson !== after.platformSettingsJson) {
-    await PlatformSettingsStateModel.findOneAndUpdate(
-      { singletonKey: "primary" },
-      {
-        $set: {
-          singletonKey: "primary",
-          schemaVersion: 6,
-          payloadJson: after.platformSettingsJson,
-        },
-      },
-      { upsert: true }
-    );
+  const settingsChanged = before.platformSettingsJson !== after.platformSettingsJson;
+  if (bulkOps.length > 0 || settingsChanged) {
+    await bumpMongoSyncRevision(settingsChanged ? after.platformSettingsJson : undefined);
   }
 }

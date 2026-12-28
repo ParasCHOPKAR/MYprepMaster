@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ShieldCheck } from "lucide-react";
 import { readDbAsync } from "@/lib/db/store";
-import { getSessionUser, isUserOnboardingCompleted, sanitizeUser } from "@/lib/auth/session";
+import { getSessionUserFromDb, isUserOnboardingCompleted, sanitizeUser } from "@/lib/auth/session";
 import { PublicFooter, PublicHeader } from "@/components/layout/PublicHeaderFooter";
 import { PricingGrid } from "@/components/payments/PricingGrid";
 
@@ -19,7 +19,7 @@ const PLAN_COMPARISON_ROWS = [
 export default async function PricingPage() {
   const db = await readDbAsync(true);
   const plans = db.subscriptionPlans.filter((p) => p.isActive);
-  const rawUser = await getSessionUser(true);
+  const rawUser = await getSessionUserFromDb(db);
   const sessionUser = rawUser ? sanitizeUser(rawUser) : null;
   const onboardingDone = rawUser ? isUserOnboardingCompleted(db, rawUser) : false;
   const workspaceHref =

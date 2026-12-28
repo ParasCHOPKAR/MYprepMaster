@@ -4,6 +4,7 @@ import path from "path";
 import { createSeedData } from "./seed";
 import {
   commitDbDiffToMongo,
+  computeMongoWatermark,
   hydrateDbFromMongo,
   isMongoDbConfigured,
   takeDbSnapshot,
@@ -15,7 +16,8 @@ const LOCAL_DATA_DIR = path.join(process.cwd(), ".data");
 const TMP_DATA_DIR = path.join(os.tmpdir(), "mpsc-master-data");
 const DB_FILENAME = "mpsc-master.json";
 const CURRENT_SCHEMA_VERSION = 6;
-const MONGO_CACHE_TTL_MS = 300;
+const MONGO_CACHE_TTL_MS = 10_000;
+const MONGO_FORCE_COALESCE_MS = 600;
 
 declare global {
   var _mpscDbCache: DatabaseSchema | undefined;
@@ -23,9 +25,24 @@ declare global {
   var _mpscDbDemoMode: boolean | undefined;
   var _mpscResolvedDir: string | null | undefined;
   var _mpscMongoSyncedAt: number | undefined;
+  var _mpscMongoWatermark: string | undefined;
   var _mpscMongoSyncPromise: Promise<DatabaseSchema> | undefined;
   var _mpscSeedBaselineIds: Record<string, Set<string>> | undefined;
   var _mpscSeedBaselineDemoMode: boolean | undefined;
+  var _mpscBaseSeedTemplate: Record<string, DatabaseSchema | undefined> | undefined;
+}
+
+function getOrCloneSeedData(includeDemoData: boolean): DatabaseSchema {
+  if (!global._mpscBaseSeedTemplate) {
+    global._mpscBaseSeedTemplate = {};
+  }
+  const key = includeDemoData ? "demo" : "prod";
+  let tpl = global._mpscBaseSeedTemplate[key];
+  if (!tpl) {
+    tpl = createSeedData({ includeDemoData });
+    global._mpscBaseSeedTemplate[key] = tpl;
+  }
+  return structuredClone(tpl);
 }
 
 export function isProductionRealDbMode(): boolean {
@@ -101,7 +118,7 @@ function persistToDisk(db: DatabaseSchema): void {
   const dbFile = path.join(dir, DB_FILENAME);
   const tmpFile = path.join(dir, `${DB_FILENAME}.${process.pid}.${Date.now()}.tmp`);
   try {
-    fs.writeFileSync(tmpFile, JSON.stringify(db, null, 2), "utf-8");
+    fs.writeFileSync(tmpFile, JSON.stringify(db), "utf-8");
     fs.renameSync(tmpFile, dbFile);
   } catch {
     try {
@@ -159,9 +176,10 @@ function pruneExpiredOtpRecords(db: DatabaseSchema): boolean {
  */
 function hydrateSchemaDefaults(
   db: DatabaseSchema,
-  includeDemoData: boolean
+  includeDemoData: boolean,
+  precomputedDefaults?: DatabaseSchema
 ): { db: DatabaseSchema; changed: boolean } {
-  const defaults = createSeedData({ includeDemoData });
+  const defaults = precomputedDefaults ?? getOrCloneSeedData(includeDemoData);
   let changed = false;
 
   if (!Array.isArray(db.consents)) {
@@ -414,36 +432,55 @@ export function mutateDb<T>(fn: (db: DatabaseSchema) => T): T {
  * Ensures the in-memory DB reflects the latest MongoDB Atlas state when `MONGODB_URI` is configured.
  * Falls back cleanly to synchronous local/temp file storage when MongoDB is not configured.
  */
-export async function readDbAsync(forceRefresh = false): Promise<DatabaseSchema> {
+export async function readDbAsync(
+  forceRefresh = false,
+  opts?: { bypassCoalesce?: boolean }
+): Promise<DatabaseSchema> {
   if (!isMongoDbConfigured()) {
     return readDb();
   }
 
   const now = Date.now();
   const includeDemoData = isDemoModeEnabled();
-  if (
-    !forceRefresh &&
+  const cacheValid = Boolean(
     global._mpscDbCache &&
-    global._mpscDbVersion === CURRENT_SCHEMA_VERSION &&
-    global._mpscDbDemoMode === includeDemoData &&
-    now - (global._mpscMongoSyncedAt ?? 0) < MONGO_CACHE_TTL_MS
+      global._mpscDbVersion === CURRENT_SCHEMA_VERSION &&
+      global._mpscDbDemoMode === includeDemoData
+  );
+  const ageMs = now - (global._mpscMongoSyncedAt ?? 0);
+
+  if (
+    !opts?.bypassCoalesce &&
+    cacheValid &&
+    ((!forceRefresh && ageMs < MONGO_CACHE_TTL_MS) || ageMs < MONGO_FORCE_COALESCE_MS)
   ) {
-    return global._mpscDbCache;
+    return global._mpscDbCache!;
   }
 
-  if (global._mpscMongoSyncPromise && !forceRefresh) {
+  if (!opts?.bypassCoalesce && global._mpscMongoSyncPromise) {
     return global._mpscMongoSyncPromise;
   }
 
   const syncTask = (async () => {
-    const base = createSeedData({ includeDemoData });
+    const remoteWatermark = await computeMongoWatermark().catch(() => null);
+    if (
+      cacheValid &&
+      remoteWatermark &&
+      remoteWatermark === global._mpscMongoWatermark &&
+      global._mpscDbCache
+    ) {
+      global._mpscMongoSyncedAt = Date.now();
+      return global._mpscDbCache;
+    }
+
+    const base = getOrCloneSeedData(includeDemoData);
     const hydrated = await hydrateDbFromMongo(base);
-    const { db } = hydrateSchemaDefaults(hydrated, includeDemoData);
+    const { db } = hydrateSchemaDefaults(hydrated, includeDemoData, base);
     global._mpscDbCache = db;
     global._mpscDbVersion = CURRENT_SCHEMA_VERSION;
     global._mpscDbDemoMode = includeDemoData;
     global._mpscMongoSyncedAt = Date.now();
-    persistToDisk(db);
+    global._mpscMongoWatermark = remoteWatermark ?? undefined;
     return db;
   })().finally(() => {
     global._mpscMongoSyncPromise = undefined;
@@ -462,7 +499,7 @@ export async function mutateDbAsync<T>(fn: (db: DatabaseSchema) => T): Promise<T
     return mutateDb(fn);
   }
 
-  const db = await readDbAsync(true);
+  const db = await readDbAsync(true, { bypassCoalesce: true });
   const before = takeDbSnapshot(db);
   pruneExpiredOtpRecords(db);
   const result = fn(db);
@@ -471,6 +508,6 @@ export async function mutateDbAsync<T>(fn: (db: DatabaseSchema) => T): Promise<T
   global._mpscDbVersion = CURRENT_SCHEMA_VERSION;
   global._mpscDbDemoMode = isDemoModeEnabled();
   global._mpscMongoSyncedAt = Date.now();
-  persistToDisk(db);
+  global._mpscMongoWatermark = await computeMongoWatermark().catch(() => undefined) ?? undefined;
   return result;
 }

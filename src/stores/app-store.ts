@@ -22,11 +22,13 @@ interface AppState {
   lang: LanguagePref;
   translatorOpen: boolean;
   unreadNotifications: number;
+  lastMeSyncedAt: number;
   setUser: (user: ClientUser | null) => void;
   setActivePlan: (plan: SubscriptionPlan | null) => void;
   setLang: (lang: LanguagePref, opts?: { persistUser?: boolean }) => void;
   setTranslatorOpen: (open: boolean) => void;
   setUnreadNotifications: (count: number) => void;
+  markMeSynced: () => void;
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
@@ -35,10 +37,11 @@ export const useAppStore = create<AppState>((set, get) => ({
   lang: "BOTH",
   translatorOpen: false,
   unreadNotifications: 0,
+  lastMeSyncedAt: 0,
   setUser: (user) =>
     set((prev) => {
       if (!user) {
-        return { user: null };
+        return { user: null, lastMeSyncedAt: 0 };
       }
       let storedLang: LanguagePref | null = null;
       if (typeof window !== "undefined") {
@@ -81,4 +84,5 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
   setTranslatorOpen: (translatorOpen) => set({ translatorOpen }),
   setUnreadNotifications: (unreadNotifications) => set({ unreadNotifications }),
+  markMeSynced: () => set({ lastMeSyncedAt: Date.now() }),
 }));

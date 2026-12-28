@@ -310,7 +310,7 @@ export function FreeChatbotWidget({
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-10 h-10 rounded-full bg-white border-2 border-[#e5b339] flex items-center justify-center shrink-0 overflow-hidden shadow-sm">
                 <Image
-                  src="/images/chatbot-mascot.png"
+                  src="/images/chatbot-mascot.webp"
                   alt="MyPrepMaster AI Mascot"
                   width={36}
                   height={36}
@@ -400,7 +400,7 @@ export function FreeChatbotWidget({
                     <div className="flex items-center justify-between gap-2 pb-1.5 mb-1.5 border-b border-[#f5ebee]">
                       <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#7a0d27]">
                         <Image
-                          src="/images/chatbot-mascot.png"
+                          src="/images/chatbot-mascot.webp"
                           alt=""
                           width={18}
                           height={18}
@@ -506,7 +506,7 @@ export function FreeChatbotWidget({
         className="group relative flex items-center justify-center w-14 h-14 sm:w-[74px] sm:h-[74px] rounded-full bg-white/95 border-2 border-[#e5b339] shadow-[0_12px_28px_rgba(122,13,39,0.35)] hover:shadow-[0_18px_36px_rgba(122,13,39,0.5)] -translate-y-0.5 hover:-translate-y-2 hover:scale-110 active:scale-95 transition-all duration-300 cursor-pointer"
       >
         <Image
-          src="/images/chatbot-mascot.png"
+          src="/images/chatbot-mascot.webp"
           alt="MyPrepMaster AI Mascot"
           width={76}
           height={76}
@@ -558,7 +558,7 @@ export function DashboardFreeChatbotCard({
         <div className="flex items-center gap-3">
           <div className="w-11 h-11 rounded-2xl bg-white border-2 border-[#e5b339] flex items-center justify-center shrink-0 overflow-hidden shadow-sm">
             <Image
-              src="/images/chatbot-mascot.png"
+              src="/images/chatbot-mascot.webp"
               alt="MyPrepMaster AI Mascot"
               width={40}
               height={40}
@@ -637,7 +637,7 @@ export function DashboardFreeChatbotCard({
                   <div className="flex items-center justify-between gap-2 pb-1.5 mb-1.5 border-b border-[#f5ebee]">
                     <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#7a0d27]">
                       <Image
-                        src="/images/chatbot-mascot.png"
+                        src="/images/chatbot-mascot.webp"
                         alt=""
                         width={18}
                         height={18}

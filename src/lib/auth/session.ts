@@ -10,7 +10,7 @@ import {
 } from "./crypto";
 import { appendAuditLog } from "./audit";
 import { isUserOnboardingCompleted, sanitizeUser } from "./onboarding";
-import type { User, UserRole } from "@/types/domain";
+import type { DatabaseSchema, User, UserRole } from "@/types/domain";
 
 export const SESSION_COOKIE_NAME = "mpsc_session";
 export { isUserOnboardingCompleted, sanitizeUser };
@@ -42,6 +42,25 @@ export async function createSessionForUser(
     cookieValue: signSessionCookie(sessionId),
     expiresAt,
   };
+}
+
+export async function getSessionUserFromDb(db: DatabaseSchema): Promise<User | null> {
+  const cookieStore = await cookies();
+  const raw = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  if (!raw) return null;
+
+  const sessionId = verifySessionCookie(raw);
+  if (!sessionId) return null;
+
+  const sess = db.sessions.find(
+    (s) => s.id === sessionId && !s.revokedAt && new Date(s.expiresAt).getTime() > Date.now()
+  );
+  if (!sess) return null;
+
+  const user = db.users.find(
+    (u) => u.id === sess.userId && u.status === "active" && u.emailVerified
+  );
+  return user ?? null;
 }
 
 export async function getSessionUser(forceRefresh = false): Promise<User | null> {

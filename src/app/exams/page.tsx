@@ -2,7 +2,7 @@ import Link from "next/link";
 import { PublicFooter, PublicHeader } from "@/components/layout/PublicHeaderFooter";
 import { MpscCompleteGuideClient } from "@/components/exams/MpscCompleteGuideClient";
 import { FreeChatbotWidget } from "@/components/chat/FreeChatbotWidget";
-import { getSessionUser, sanitizeUser } from "@/lib/auth/session";
+import { getSessionUserFromDb, sanitizeUser } from "@/lib/auth/session";
 import { readDbAsync } from "@/lib/db/store";
 
 export const dynamic = "force-dynamic";
@@ -32,7 +32,7 @@ export default async function ExamsOverviewPage({
     groupFilter === "ALL"
       ? allExams
       : allExams.filter((e) => e.examGroup === groupFilter);
-  const rawUser = await getSessionUser();
+  const rawUser = await getSessionUserFromDb(db);
   const sessionUser = rawUser ? sanitizeUser(rawUser) : null;
 
   return (

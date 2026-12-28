@@ -43,11 +43,24 @@ export function PublicHeaderAccount({
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (initialUser && !useAppStore.getState().user) {
+      setUser(initialUser);
+      useAppStore.getState().markMeSynced();
+    }
+  }, [initialUser, setUser]);
+
+  useEffect(() => {
     let active = true;
     let lastCheckedAt = 0;
 
     async function refreshMe(force = false) {
       const now = Date.now();
+      const storeState = useAppStore.getState();
+      if (!force && storeState.user && now - storeState.lastMeSyncedAt < 15_000) {
+        await Promise.resolve();
+        if (active) setAuthResolved(true);
+        return;
+      }
       if (!force && now - lastCheckedAt < 2500) return;
       lastCheckedAt = now;
       try {
@@ -63,6 +76,7 @@ export function PublicHeaderAccount({
         const data = await res.json();
         if (!active) return;
         setUser(data.user ?? null);
+        useAppStore.getState().markMeSynced();
         if (data.user?.preferredLanguage) {
           setLang(data.user.preferredLanguage, { persistUser: false });
         }
@@ -76,13 +90,14 @@ export function PublicHeaderAccount({
 
     function handleSync() {
       if (document.visibilityState === "hidden") return;
-      void refreshMe(false);
+      if (Date.now() - lastCheckedAt < 5000) return;
+      void refreshMe(true);
     }
     function handleForceSync() {
       void refreshMe(true);
     }
 
-    void refreshMe(true);
+    void refreshMe(false);
     window.addEventListener("focus", handleSync);
     document.addEventListener("visibilitychange", handleSync);
     window.addEventListener("mpsc-user-updated", handleForceSync);

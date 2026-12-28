@@ -178,7 +178,7 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
   const [notifOpen, setNotifOpen] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [authChecked, setAuthChecked] = useState(false);
+  const [authChecked, setAuthChecked] = useState(() => Boolean(user));
   const [isOnline, setIsOnline] = useState(true);
   const [pendingSyncCount, setPendingSyncCount] = useState(0);
   const [timerBadge, setTimerBadge] = useState<{ running: boolean; seconds: number; title: string } | null>(null);
@@ -253,10 +253,15 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    let lastCheckedAt = 0;
+    let lastCheckedAt = useAppStore.getState().lastMeSyncedAt;
 
     async function loadMe(force = false) {
       const now = Date.now();
+      const storeState = useAppStore.getState();
+      if (!force && storeState.user && now - storeState.lastMeSyncedAt < 15_000) {
+        if (active) setAuthChecked(true);
+        return;
+      }
       if (!force && now - lastCheckedAt < 2500) return;
       lastCheckedAt = now;
       const res = await fetch("/api/users/me", { cache: "no-store" });
@@ -271,6 +276,7 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
         const data = await res.json();
         if (!active) return;
         setUser(data.user);
+        useAppStore.getState().markMeSynced();
         if (data.user?.preferredLanguage) {
           setLang(data.user.preferredLanguage, { persistUser: false });
         }
@@ -290,13 +296,15 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
 
     function handleSyncTrigger() {
       if (document.visibilityState === "hidden") return;
-      void loadMe(false);
+      if (Date.now() - lastCheckedAt < 5000) return;
+      void loadMe(true);
     }
     function handleForceSync() {
       void loadMe(true);
     }
 
-    void loadMe(true);
+    // Use cached store session immediately across navigations; refresh quietly when stale
+    void loadMe(false);
     window.addEventListener("focus", handleSyncTrigger);
     document.addEventListener("visibilitychange", handleSyncTrigger);
     window.addEventListener("mpsc-user-updated", handleForceSync);

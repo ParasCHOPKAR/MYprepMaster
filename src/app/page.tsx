@@ -23,7 +23,7 @@ import {
   Users,
 } from "lucide-react";
 import { readDbAsync } from "@/lib/db/store";
-import { getSessionUser, isUserOnboardingCompleted, sanitizeUser } from "@/lib/auth/session";
+import { getSessionUserFromDb, isUserOnboardingCompleted, sanitizeUser } from "@/lib/auth/session";
 import { toAuthGateHref } from "@/lib/auth/redirect-gate";
 import { normalizePlanCode } from "@/lib/permissions/entitlements";
 import { PublicFooter, PublicHeader } from "@/components/layout/PublicHeaderFooter";
@@ -53,7 +53,7 @@ export default async function HomePage() {
   const db = await readDbAsync(true);
   const plans = db.subscriptionPlans.filter((p) => p.isActive);
   const subjects = db.subjects.filter((s) => s.status === "PUBLISHED").slice(0, 8);
-  const rawUser = await getSessionUser(true);
+  const rawUser = await getSessionUserFromDb(db);
   const sessionUser = rawUser ? sanitizeUser(rawUser) : null;
   const activeNormPlan = sessionUser ? normalizePlanCode(sessionUser.planCode) : null;
   const isStaff = sessionUser ? sessionUser.role !== "student" : false;
@@ -212,10 +212,10 @@ export default async function HomePage() {
 
             <div className="relative w-full aspect-[3/4] -mt-[54%] min-[375px]:-mt-[59%] sm:-mt-[50%] pointer-events-none select-none">
               <Image
-                src="/images/hero_image_mobile_view.png"
+                src="/images/hero_image_mobile_view.webp"
                 alt="MyPrepMaster bilingual MPSC books, laptop dashboard, mobile app, sunrise, and Maharashtra fort"
                 fill
-                priority
+                loading="eager"
                 sizes="(max-width: 767px) 100vw, 1px"
                 className="object-cover object-bottom"
               />
@@ -301,7 +301,7 @@ export default async function HomePage() {
           <div className="relative overflow-hidden bg-[#fdf9f4] flex items-center md:aspect-[11/5] lg:aspect-[3/1]">
             <div className="absolute inset-0 pointer-events-none select-none" aria-hidden="true">
               <Image
-                src="/images/hero_image.png"
+                src="/images/hero_image.webp"
                 alt="MyPrepMaster bilingual MPSC books, laptop, mobile app, sunrise, and Maharashtra fort"
                 fill
                 priority

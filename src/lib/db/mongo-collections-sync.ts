@@ -55,6 +55,7 @@ import type {
   UserGoal,
 } from "@/types/domain";
 import type { DbSnapshot } from "./mongo-sync";
+import { bumpMongoSyncRevision } from "./mongo-sync";
 
 interface CollectionSyncAdapter<T = unknown> {
   collectionKey: keyof DatabaseSchema;
@@ -639,4 +640,5 @@ export async function hardDeleteUserFromMongo(
       PlatformStoreRecordModel.deleteMany({ collectionKey: "users", recordId: userId }),
     ].map((p) => Promise.resolve(p).catch(() => undefined))
   );
+  await bumpMongoSyncRevision();
 }
