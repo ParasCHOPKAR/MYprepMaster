@@ -9,9 +9,8 @@ import {
   ArrowRight,
   CalendarDays,
   CheckCircle2,
-  ClipboardCheck,
   Clock,
-  Layers,
+  Loader2,
   ShieldCheck,
 } from "lucide-react";
 import { OnboardingHeaderNav } from "@/components/planner/OnboardingHeaderNav";
@@ -27,7 +26,6 @@ import type {
   LanguagePref,
   Post,
   PrepLevel,
-  PreparationAssessment,
   RecommendedPlanOption,
   RoutineMode,
   StudyPlan,
@@ -38,7 +36,7 @@ import type {
 } from "@/types/domain";
 import type { RoutineBuilderState } from "@/components/planner/Routine24HourBuilder";
 
-const STEP_TITLES = [
+const BASE_STEP_TITLES = [
   { step: 1, title: "Your Profile", sub: "Name, city, language & study mode" },
   { step: 2, title: "Target Exam", sub: "Posts, target year, stages & goal" },
   { step: 3, title: "Past Prep", sub: "Study history & main hurdles" },
@@ -46,7 +44,6 @@ const STEP_TITLES = [
   { step: 5, title: "Subject Comfort", sub: "Quick rating across your subjects" },
   { step: 6, title: "Study Material", sub: "Books, notes, PYQs & videos you use" },
   { step: 7, title: "Study Targets", sub: "Daily MCQs, breaks & reminders" },
-  { step: 8, title: "5-Plan Blueprint", sub: "Quick check & choose your best plan" },
 ] as const;
 
 const DEFAULT_AVAILABILITY: WeeklyAvailability = {
@@ -76,19 +73,9 @@ const PROBLEM_OPTIONS = [
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-interface DiagQuestion {
-  id: string;
-  textEn: string;
-  textMr: string;
-  options: Array<{ id: string; textEn: string; textMr: string }>;
-  subjectId: string;
-  subjectName: string;
-  difficulty: string;
-}
-
 export function OnboardingArchitectWizard() {
   const router = useRouter();
-  const { lang: appLang, setLang: setAppLang, setUser } = useAppStore();
+  const { setLang: setAppLang, setUser } = useAppStore();
   const [step, setStep] = useState<number>(1);
   const [posts, setPosts] = useState<Post[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -207,11 +194,7 @@ export function OnboardingArchitectWizard() {
   const [goalFilter, setGoalFilter] = useState<GoalFilterType>("BALANCED_EXAM_READY");
   const [targetAccuracyPct, setTargetAccuracyPct] = useState<number>(75);
 
-  // Step 8 – Baseline Diagnostic + 5-Plan Preview
-  const [diagQuestions, setDiagQuestions] = useState<DiagQuestion[]>([]);
-  const [diagAnswers, setDiagAnswers] = useState<Record<string, string>>({});
-  const [diagStartTime, setDiagStartTime] = useState<number>(0);
-  const [assessmentResult, setAssessmentResult] = useState<PreparationAssessment | null>(null);
+  // Step 8 – Generated Study Plan Preview (5 Ready-Made Options shown ONLY for Option B / QUICK_CURATED)
   const [draftPlan, setDraftPlan] = useState<StudyPlan | null>(null);
   const [goalAnalysis, setGoalAnalysis] = useState<GoalAnalysisSummary | null>(null);
   const [planOptions, setPlanOptions] = useState<RecommendedPlanOption[]>([]);
@@ -220,6 +203,14 @@ export function OnboardingArchitectWizard() {
   const [sessionsCount, setSessionsCount] = useState(0);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+
+  const isCuratedTemplateFlow = routineMode === "QUICK_CURATED";
+  const stepTitles = [
+    ...BASE_STEP_TITLES,
+    isCuratedTemplateFlow
+      ? { step: 8 as const, title: "5-Plan Blueprint", sub: "Compare & pick from your 5 ready-made plans" }
+      : { step: 8 as const, title: "Your Study Plan", sub: "Generated directly from your routine & details" },
+  ];
 
   useEffect(() => {
     fetch("/api/exams")
@@ -331,16 +322,6 @@ export function OnboardingArchitectWizard() {
       .catch(() => undefined);
   }, []);
 
-  async function loadDiagnosticQuestions() {
-    const res = await fetch(`/api/onboarding/diagnostic?examGroup=${examGroup}&limit=12`);
-    if (res.ok) {
-      const d = await res.json();
-      setDiagQuestions(d.questions || []);
-      setDiagStartTime(Date.now());
-      if (d.latestAssessment) setAssessmentResult(d.latestAssessment);
-    }
-  }
-
   const visiblePosts = posts.filter((p) => examGroup === "BOTH" || p.examGroup === examGroup);
   const weeklyTotalHours = Object.values(weeklyAvailability).reduce((a, b) => a + Number(b || 0), 0);
   const avgDailyHours = Math.max(1, Number((weeklyTotalHours / 7).toFixed(1)));
@@ -363,18 +344,18 @@ export function OnboardingArchitectWizard() {
       preferredSessionMinutes: Number(preferredSessionMinutes),
       subjectConfidence,
       subjectRatings,
-      latestAssessmentId: assessmentResult?.id,
       preferredLanguage,
       workSituation,
       targetExamDate: targetExamDate || undefined,
       isConfirmedOfficialDate,
       goalFilter,
-      selectedPlanOptionKey,
+      selectedPlanOptionKey: isCuratedTemplateFlow ? selectedPlanOptionKey : undefined,
       routineMode,
       unavailableDates: routineState.unavailableDates,
       targetAccuracyPct: Number(targetAccuracyPct),
-      recommendOptions: previewOnly,
-      useSystemRecommendedHours: !previewOnly,
+      recommendOptions: isCuratedTemplateFlow && previewOnly,
+      useSystemRecommendedHours: isCuratedTemplateFlow && !previewOnly,
+      respectUserInputs: !isCuratedTemplateFlow,
       previewOnly,
       architectProfile: {
         fullName,
@@ -433,34 +414,14 @@ export function OnboardingArchitectWizard() {
     };
   }
 
-  async function submitDiagnosticAndPreview() {
+  async function generatePlanPreview() {
     setError("");
     if (targetPostIds.length === 0) {
       setError("Please select at least one exam post in Step 2.");
       return;
     }
     setSaving(true);
-
-    if (diagQuestions.length > 0) {
-      const elapsedSec = diagStartTime ? Math.max(10, Math.round((Date.now() - diagStartTime) / 1000)) : 60;
-      const diagRes = await fetch("/api/onboarding/diagnostic", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          examGroup,
-          targetPostIds,
-          questionIds: diagQuestions.map((q) => q.id),
-          answers: diagAnswers,
-          timeSpentSeconds: elapsedSec,
-          subjectConfidence,
-        }),
-      });
-      if (diagRes.ok) {
-        const dd = await diagRes.json();
-        setAssessmentResult(dd.assessment);
-      }
-    }
-
+    setDraftPlan(null);
     const planRes = await fetch("/api/goals", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -473,54 +434,28 @@ export function OnboardingArchitectWizard() {
         router.push("/auth?next=%2Fonboarding%2Fexam-setup");
         return;
       }
-      setError(planData.error || "Could not prepare your study plan choices.");
+      setError(planData.error || "Could not generate your study plan preview.");
       return;
     }
-    setGoalAnalysis(planData.analysis || null);
-    const options: RecommendedPlanOption[] = Array.isArray(planData.planOptions) ? planData.planOptions : [];
-    setPlanOptions(options);
-    if (options.length > 0) {
-      const current = options.find((o) => o.optionKey === selectedPlanOptionKey) || options[0];
-      setSelectedPlanOptionKey(current.optionKey);
-      setDraftPlan(current.plan);
-      setSessionsCount(current.sessionsCount || 0);
+
+    if (isCuratedTemplateFlow) {
+      setGoalAnalysis(planData.analysis || null);
+      const options: RecommendedPlanOption[] = Array.isArray(planData.planOptions) ? planData.planOptions : [];
+      setPlanOptions(options);
+      if (options.length > 0) {
+        const current = options.find((o) => o.optionKey === selectedPlanOptionKey) || options[0];
+        setSelectedPlanOptionKey(current.optionKey);
+        setDraftPlan(current.plan);
+        setSessionsCount(current.sessionsCount || 0);
+      } else {
+        setDraftPlan(planData.plan);
+        setSessionsCount(planData.sessionsCount || 0);
+      }
     } else {
+      setGoalAnalysis(null);
+      setPlanOptions([]);
       setDraftPlan(planData.plan);
       setSessionsCount(planData.sessionsCount || 0);
-    }
-  }
-
-  async function previewCuratedPlansWithoutDiagnostic() {
-    setError("");
-    if (targetPostIds.length === 0) {
-      setError("Please select at least one exam post in Step 2.");
-      return;
-    }
-    setSaving(true);
-    const planRes = await fetch("/api/goals", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(buildPayload(true)),
-    });
-    const planData = await planRes.json();
-    setSaving(false);
-    if (!planRes.ok) {
-      if (planRes.status === 401) {
-        router.push("/auth?next=%2Fonboarding%2Fexam-setup");
-        return;
-      }
-      setError(planData.error || "Could not preview 5 plans.");
-      return;
-    }
-    setStep(8);
-    setGoalAnalysis(planData.analysis || null);
-    const options: RecommendedPlanOption[] = Array.isArray(planData.planOptions) ? planData.planOptions : [];
-    setPlanOptions(options);
-    if (options.length > 0) {
-      const current = options.find((o) => o.optionKey === selectedPlanOptionKey) || options[0];
-      setSelectedPlanOptionKey(current.optionKey);
-      setDraftPlan(current.plan);
-      setSessionsCount(current.sessionsCount || 0);
     }
   }
 
@@ -555,7 +490,8 @@ export function OnboardingArchitectWizard() {
       <div className="max-w-4xl mx-auto space-y-5">
         <OnboardingHeaderNav
           activeStep="EXAM_PLAN"
-          title={`${STEP_TITLES[step - 1].title} — ${STEP_TITLES[step - 1].sub}`}
+          optionLabel={isCuratedTemplateFlow ? "Option B" : "Option A"}
+          title={`${stepTitles[step - 1].title} — ${stepTitles[step - 1].sub}`}
           subtitle={`Step ${step} of 8 (${progressPct}% complete) • Answer clearly so we match your real exam target and schedule.`}
           backHref="/onboarding"
           backLabel="Routine Setup"
@@ -569,13 +505,15 @@ export function OnboardingArchitectWizard() {
             <div className="h-full bg-[#7a0d27] transition-all" style={{ width: `${progressPct}%` }} />
           </div>
           <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5 text-[11px]">
-            {STEP_TITLES.map((s) => (
+            {stepTitles.map((s) => (
               <button
                 key={s.step}
                 type="button"
                 onClick={() => {
                   setStep(s.step);
-                  if (s.step === 8 && diagQuestions.length === 0) loadDiagnosticQuestions();
+                  if (s.step === 8) {
+                    generatePlanPreview();
+                  }
                 }}
                 className={`px-2 py-1.5 rounded-lg font-bold text-center transition truncate ${
                   step === s.step
@@ -1547,189 +1485,162 @@ export function OnboardingArchitectWizard() {
             </div>
           )}
 
-          {/* STEP 8: DIAGNOSTIC & 5-PLAN BLUEPRINT */}
+          {/* STEP 8: CUSTOM PERSONAL PLAN (OR 5 READY-MADE PLANS WHEN OPTION B WAS SELECTED PREVIOUSLY) */}
           {step === 8 && (
             <div className="space-y-5 text-xs">
               {!draftPlan ? (
-                <>
-                  <div className="p-4 rounded-xl bg-[#faf6f2] border border-[#eadcdf] space-y-1">
-                    <div className="font-extrabold text-[#7a0d27] flex items-center gap-1.5 text-sm">
-                      <ClipboardCheck className="w-4 h-4" />
-                      Quick 12-Question Baseline Check (Optional)
-                    </div>
-                    <p className="text-[#4a373c]">
-                      Answer a few quick questions so we can spot weak topics accurately, or skip straight to compare your 5 personalized study plans.
-                    </p>
-                  </div>
-
-                  {diagQuestions.length === 0 ? (
-                    <button
-                      type="button"
-                      onClick={loadDiagnosticQuestions}
-                      className="px-4 py-2 rounded-xl bg-[#7a0d27] text-white font-bold"
-                    >
-                      Load Quick Questions
-                    </button>
+                <div className="p-8 rounded-2xl bg-[#faf6f2] border border-[#eadcdf] text-center space-y-3">
+                  {saving ? (
+                    <>
+                      <Loader2 className="w-7 h-7 animate-spin text-[#7a0d27] mx-auto" />
+                      <div className="font-extrabold text-[#1f1216] text-sm">
+                        Generating your personalized study plan from your exact routine &amp; details...
+                      </div>
+                      <p className="text-[#5d4249]">
+                        Fitting your {weeklyTotalHours.toFixed(1)}h/week availability, target exam syllabus, and daily MCQ targets.
+                      </p>
+                    </>
                   ) : (
-                    <div className="space-y-3 max-h-[380px] overflow-y-auto pr-1">
-                      {diagQuestions.map((dq, idx) => (
-                        <div key={dq.id} className="p-4 rounded-xl border border-[#eadcdf] bg-white space-y-2">
-                          <div className="flex items-center justify-between text-[11px] font-bold text-[#7a0d27]">
-                            <span>{dq.subjectName}</span>
-                            <span>{dq.difficulty}</span>
-                          </div>
-                          <div className="font-bold text-[#1f1216]">
-                            Q{idx + 1}. {preferredLanguage === "MR" || appLang === "MR" ? dq.textMr : dq.textEn}
-                          </div>
-                          <div className="grid sm:grid-cols-2 gap-1.5">
-                            {dq.options.map((opt) => (
-                              <button
-                                key={opt.id}
-                                type="button"
-                                onClick={() => setDiagAnswers((prev) => ({ ...prev, [dq.id]: opt.id }))}
-                                className={`text-left px-3 py-2 rounded-lg border transition ${
-                                  diagAnswers[dq.id] === opt.id
-                                    ? "bg-[#7a0d27] text-white border-[#7a0d27] font-bold"
-                                    : "bg-[#faf6f2] border-[#e3cfd4] text-[#3f2a30]"
-                                }`}
-                              >
-                                {preferredLanguage === "MR" || appLang === "MR" ? opt.textMr : opt.textEn}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
+                    <>
+                      <div className="font-extrabold text-[#1f1216] text-sm">
+                        Ready to generate your personalized study plan
+                      </div>
+                      <button
+                        type="button"
+                        onClick={generatePlanPreview}
+                        className="px-5 py-2.5 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white font-extrabold inline-flex items-center gap-2"
+                      >
+                        Generate My Study Plan <ArrowRight className="w-4 h-4" />
+                      </button>
+                    </>
                   )}
-
-                  <div className="flex flex-wrap justify-between gap-2">
-                    <button
-                      type="button"
-                      disabled={saving}
-                      onClick={previewCuratedPlansWithoutDiagnostic}
-                      className="px-4 py-2.5 rounded-xl border border-[#e3cfd4] bg-[#faf6f2] hover:bg-white text-[#7a0d27] font-bold"
-                    >
-                      Skip Check &amp; Show 5 Plans →
-                    </button>
-                    <button
-                      type="button"
-                      disabled={saving}
-                      onClick={submitDiagnosticAndPreview}
-                      className="px-5 py-2.5 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white font-extrabold flex items-center gap-2"
-                    >
-                      <Layers className="w-4 h-4" />
-                      {saving ? "Calculating Your Best Plans..." : "Check Score & Preview 5 Plans"}
-                    </button>
-                  </div>
-                </>
+                </div>
               ) : (
                 <div className="space-y-4">
-                  {assessmentResult && (
-                    <div className="p-4 rounded-xl bg-[#faf6f2] border border-[#eadcdf] space-y-2">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="font-extrabold text-[#7a0d27] text-sm">
-                          Baseline Check Score: {assessmentResult.accuracyPct}% ({assessmentResult.correctAnswers}/
-                          {assessmentResult.totalQuestions} Correct)
+                  {/* Show the 5-Plan Comparison ONLY when user chose Option B (5 Ready-Made Plans) in the previous step */}
+                  {isCuratedTemplateFlow && planOptions.length > 0 ? (
+                    <>
+                      {goalAnalysis && (
+                        <div className="p-4 rounded-xl bg-gradient-to-br from-[#7a0d27] to-[#4c0717] text-white space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#f8d77d]">
+                                Ready-Made Plan Recommendation
+                              </div>
+                              <div className="text-sm font-extrabold mt-0.5">{goalAnalysis.analysisHeadline}</div>
+                            </div>
+                            <span className="px-3 py-1 rounded-lg bg-[#e5b339] text-[#2b1016] font-extrabold">
+                              Suggested: {goalAnalysis.systemRecommendedDailyHours}h/day ({goalAnalysis.recommendedDurationMonths} mo)
+                            </span>
+                          </div>
+                          <ul className="space-y-1 text-[11px] text-[#f7e7eb] list-disc pl-4">
+                            {goalAnalysis.analysisReasons.map((reason) => (
+                              <li key={reason}>{reason}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                      <div className="space-y-2.5">
+                        <div className="font-extrabold text-[#1f1216] text-sm">
+                          Pick the Plan That Fits You Best ({planOptions.length} Ready-Made Options)
+                        </div>
+                        <div className="grid md:grid-cols-2 gap-3">
+                          {planOptions.map((opt) => {
+                            const isSelected = selectedPlanOptionKey === opt.optionKey;
+                            return (
+                              <button
+                                key={opt.optionKey}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedPlanOptionKey(opt.optionKey);
+                                  setDraftPlan(opt.plan);
+                                  setSessionsCount(opt.sessionsCount);
+                                }}
+                                className={`p-4 rounded-xl border-2 text-left transition space-y-2 ${
+                                  isSelected
+                                    ? "border-[#7a0d27] bg-[#fdf4f6] shadow-sm"
+                                    : "border-[#eadcdf] bg-white hover:border-[#cda3ae]"
+                                }`}
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <div>
+                                    <span
+                                      className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                                        isSelected ? "bg-[#7a0d27] text-white" : "bg-[#f3e6e9] text-[#7a0d27]"
+                                      }`}
+                                    >
+                                      {opt.badge}
+                                    </span>
+                                    <div className="font-extrabold text-[#1f1216] text-sm mt-1">
+                                      {opt.title}
+                                    </div>
+                                  </div>
+                                  {isSelected && <CheckCircle2 className="w-5 h-5 text-[#7a0d27] shrink-0" />}
+                                </div>
+                                <p className="text-[11px] text-[#4a373c] leading-relaxed">{opt.tagline}</p>
+                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[10px] pt-1">
+                                  <div className="p-1.5 rounded-lg bg-white border border-[#eadcdf]">
+                                    <div className="text-[#6e5a60]">Daily</div>
+                                    <div className="font-extrabold text-[#7a0d27]">
+                                      {opt.recommendedDailyHours}h ({opt.weeklyHours}h/wk)
+                                    </div>
+                                  </div>
+                                  <div className="p-1.5 rounded-lg bg-white border border-[#eadcdf]">
+                                    <div className="text-[#6e5a60]">Finishes</div>
+                                    <div className="font-extrabold text-[#1f1216]">
+                                      {opt.estimatedCompletionDate ?? `${opt.recommendedDurationMonths} mo`}
+                                    </div>
+                                  </div>
+                                  <div className="p-1.5 rounded-lg bg-white border border-[#eadcdf]">
+                                    <div className="text-[#6e5a60]">MCQs/day</div>
+                                    <div className="font-extrabold text-[#1f1216]">{opt.dailyMcqTarget}</div>
+                                  </div>
+                                  <div className="p-1.5 rounded-lg bg-white border border-[#eadcdf]">
+                                    <div className="text-[#6e5a60]">Mocks/wk</div>
+                                    <div className="font-extrabold text-[#1f1216]">{opt.weeklyMockCount}</div>
+                                  </div>
+                                </div>
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
-                      <div className="grid sm:grid-cols-2 gap-2">
-                        {assessmentResult.subjectBreakdown.map((sb) => (
-                          <div key={sb.subjectId} className="p-2.5 rounded-lg bg-white border border-[#eadcdf]">
-                            <div className="font-bold text-[#1f1216]">
-                              {sb.subjectName}: {sb.accuracyPct}% ({sb.correct}/{sb.total})
-                            </div>
-                            <div className="text-[11px] text-[#7a0d27]">{sb.confidenceGapNote}</div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {goalAnalysis && (
-                    <div className="p-4 rounded-xl bg-gradient-to-br from-[#7a0d27] to-[#4c0717] text-white space-y-2.5">
+                    </>
+                  ) : (
+                    /* Option A / Custom User Details Path: Single Plan Generated Strictly From User Inputs */
+                    <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-[#7a0d27] to-[#4c0717] text-white space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#f8d77d]">
-                            Our Study Time Recommendation
+                            Custom Study Plan Built Strictly From Your Input Details
                           </div>
-                          <div className="text-sm font-extrabold mt-0.5">{goalAnalysis.analysisHeadline}</div>
+                          <div className="text-base font-extrabold mt-0.5">
+                            {examGroup === "BOTH" ? "MPSC Group B & Group C" : examGroup.replace("_", " ")} &bull;{" "}
+                            {weeklyTotalHours.toFixed(1)} hrs/week (~{avgDailyHours}h/day avg)
+                          </div>
                         </div>
                         <span className="px-3 py-1 rounded-lg bg-[#e5b339] text-[#2b1016] font-extrabold">
-                          Recommended: {goalAnalysis.systemRecommendedDailyHours}h/day ({goalAnalysis.recommendedDurationMonths} mo)
+                          {targetExamDate ? `Target: ${targetExamDate}` : `${durationMonths} Months Horizon`}
                         </span>
                       </div>
-                      <ul className="space-y-1 text-[11px] text-[#f7e7eb] list-disc pl-4">
-                        {goalAnalysis.analysisReasons.map((reason) => (
-                          <li key={reason}>{reason}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-                  {planOptions.length > 0 && (
-                    <div className="space-y-2.5">
-                      <div className="font-extrabold text-[#1f1216] text-sm">
-                        Pick the Plan That Fits You Best ({planOptions.length} Options)
-                      </div>
-                      <div className="grid md:grid-cols-2 gap-3">
-                        {planOptions.map((opt) => {
-                          const isSelected = selectedPlanOptionKey === opt.optionKey;
-                          return (
-                            <button
-                              key={opt.optionKey}
-                              type="button"
-                              onClick={() => {
-                                setSelectedPlanOptionKey(opt.optionKey);
-                                setDraftPlan(opt.plan);
-                                setSessionsCount(opt.sessionsCount);
-                              }}
-                              className={`p-4 rounded-xl border-2 text-left transition space-y-2 ${
-                                isSelected
-                                  ? "border-[#7a0d27] bg-[#fdf4f6] shadow-sm"
-                                  : "border-[#eadcdf] bg-white hover:border-[#cda3ae]"
-                              }`}
-                            >
-                              <div className="flex items-start justify-between gap-2">
-                                <div>
-                                  <span
-                                    className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                                      isSelected ? "bg-[#7a0d27] text-white" : "bg-[#f3e6e9] text-[#7a0d27]"
-                                    }`}
-                                  >
-                                    {opt.badge}
-                                  </span>
-                                  <div className="font-extrabold text-[#1f1216] text-sm mt-1">
-                                    {opt.title}
-                                  </div>
-                                </div>
-                                {isSelected && <CheckCircle2 className="w-5 h-5 text-[#7a0d27] shrink-0" />}
-                              </div>
-                              <p className="text-[11px] text-[#4a373c] leading-relaxed">{opt.tagline}</p>
-                              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[10px] pt-1">
-                                <div className="p-1.5 rounded-lg bg-white border border-[#eadcdf]">
-                                  <div className="text-[#6e5a60]">Daily</div>
-                                  <div className="font-extrabold text-[#7a0d27]">
-                                    {opt.recommendedDailyHours}h ({opt.weeklyHours}h/wk)
-                                  </div>
-                                </div>
-                                <div className="p-1.5 rounded-lg bg-white border border-[#eadcdf]">
-                                  <div className="text-[#6e5a60]">Finishes</div>
-                                  <div className="font-extrabold text-[#1f1216]">
-                                    {opt.estimatedCompletionDate ?? `${opt.recommendedDurationMonths} mo`}
-                                  </div>
-                                </div>
-                                <div className="p-1.5 rounded-lg bg-white border border-[#eadcdf]">
-                                  <div className="text-[#6e5a60]">MCQs/day</div>
-                                  <div className="font-extrabold text-[#1f1216]">{opt.dailyMcqTarget}</div>
-                                </div>
-                                <div className="p-1.5 rounded-lg bg-white border border-[#eadcdf]">
-                                  <div className="text-[#6e5a60]">Mocks/wk</div>
-                                  <div className="font-extrabold text-[#1f1216]">{opt.weeklyMockCount}</div>
-                                </div>
-                              </div>
-                            </button>
-                          );
-                        })}
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                        <div className="p-2.5 rounded-xl bg-white/10 border border-white/15">
+                          <div className="text-[#f8d77d] text-[10px] font-bold">Weekly Capacity</div>
+                          <div className="font-extrabold">{weeklyTotalHours.toFixed(1)} hrs/week</div>
+                        </div>
+                        <div className="p-2.5 rounded-xl bg-white/10 border border-white/15">
+                          <div className="text-[#f8d77d] text-[10px] font-bold">Session Block</div>
+                          <div className="font-extrabold">{preferredSessionMinutes} min focus</div>
+                        </div>
+                        <div className="p-2.5 rounded-xl bg-white/10 border border-white/15">
+                          <div className="text-[#f8d77d] text-[10px] font-bold">Daily MCQs Target</div>
+                          <div className="font-extrabold">{dailyMcqTarget} MCQs/day</div>
+                        </div>
+                        <div className="p-2.5 rounded-xl bg-white/10 border border-white/15">
+                          <div className="text-[#f8d77d] text-[10px] font-bold">Score Target</div>
+                          <div className="font-extrabold">{targetAccuracyPct}% accuracy</div>
+                        </div>
                       </div>
                     </div>
                   )}
@@ -1743,12 +1654,12 @@ export function OnboardingArchitectWizard() {
                     <div className="p-4 rounded-xl bg-[#fdf4f6] border border-[#ebd2d8] space-y-2.5">
                       <div className="font-extrabold text-[#7a0d27] text-sm flex items-center gap-1.5">
                         <ShieldCheck className="w-4 h-4" />
-                        Selected Plan Preview: {draftPlan.planTitle || "Your Study Plan"} ({sessionsCount} sessions)
+                        Your Plan Preview ({sessionsCount} upcoming sessions generated)
                       </div>
                       <p className="text-[#4b232d]">{draftPlan.architectReport.plan1CourseRoadmap.feasibilityNote}</p>
                       <div className="p-3 rounded-lg bg-white border border-[#eadcdf] space-y-1.5">
                         <div className="font-bold text-[#1f1216] flex items-center gap-1.5">
-                          <Clock className="w-3.5 h-3.5 text-[#7a0d27]" /> Sample Daily Schedule Slots:
+                          <Clock className="w-3.5 h-3.5 text-[#7a0d27]" /> Your Scheduled Daily Study Slots:
                         </div>
                         <div className="grid sm:grid-cols-2 gap-2">
                           {draftPlan.architectReport.plan5DailyTemplate.map((sl) => (
@@ -1797,13 +1708,13 @@ export function OnboardingArchitectWizard() {
                 onClick={() => {
                   const next = step + 1;
                   setStep(next);
-                  if (next === 8 && diagQuestions.length === 0) {
-                    loadDiagnosticQuestions();
+                  if (next === 8) {
+                    generatePlanPreview();
                   }
                 }}
                 className="px-5 py-2.5 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-extrabold flex items-center gap-1.5"
               >
-                Next Step <ArrowRight className="w-4 h-4" />
+                {step === 7 ? "Next Step: Generate My Plan" : "Next Step"} <ArrowRight className="w-4 h-4" />
               </button>
             ) : (
               draftPlan && (

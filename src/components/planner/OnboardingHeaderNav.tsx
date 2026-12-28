@@ -45,7 +45,7 @@ export function OnboardingHeaderNav({
     {
       key: "EXAM_PLAN",
       num: 3,
-      label: "Exam & 5 Study Plans",
+      label: optionLabel === "Option B" ? "Exam & 5 Plans" : "Exam & Study Plan",
       mobileLabel: "Goal & Plan",
       href: "/onboarding/exam-setup",
     },

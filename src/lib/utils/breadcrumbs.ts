@@ -47,9 +47,9 @@ const ROUTE_META: Record<string, RouteMeta> = {
     parent: "/onboarding",
   },
   "/onboarding/exam-setup": {
-    label: "Exam & 5-Plan Architect",
-    labelHi: "परीक्षा व 5-प्लान",
-    labelMr: "परीक्षा व ५ अभ्यास योजना",
+    label: "Exam & Study Plan",
+    labelHi: "परीक्षा व अध्ययन योजना",
+    labelMr: "परीक्षा व अभ्यास योजना",
     parent: "/onboarding",
   },
 

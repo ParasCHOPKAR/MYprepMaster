@@ -85,9 +85,10 @@ export async function POST(req: Request) {
       });
     }
 
-    const useAnalyzedPlan = Boolean(
-      parsed.data.selectedPlanOptionKey || body.useSystemRecommendedHours || parsed.data.goalFilter
-    );
+    const isCustomUserInputs = body.respectUserInputs === true;
+    const useAnalyzedPlan = isCustomUserInputs
+      ? false
+      : Boolean(parsed.data.selectedPlanOptionKey || body.useSystemRecommendedHours);
 
     const outcome = await mutateDbAsync((db) => {
       for (const g of db.userGoals) {
@@ -118,6 +119,9 @@ export async function POST(req: Request) {
           selectedOverride.dailyHoursOverride ?? analysisSummary.systemRecommendedDailyHours;
         goal.durationMonths =
           selectedOverride.durationMonthsOverride ?? analysisSummary.recommendedDurationMonths;
+      } else if (isCustomUserInputs) {
+        // Strictly honor the user's entered availability, dailyHours, and durationMonths without overriding
+        goal.selectedPlanOptionKey = undefined;
       }
 
       db.userGoals.push(goal);

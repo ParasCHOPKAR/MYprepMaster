@@ -2727,7 +2727,7 @@ test("51. Global breadcrumbs return Home ('/') first on every non-home route and
     ["/onboarding", ["Home", "Study Setup"]],
     ["/onboarding/custom-routine", ["Home", "Study Setup", "Custom 24h Routine"]],
     ["/onboarding/templates", ["Home", "Study Setup", "5 Ready-Made Plans"]],
-    ["/onboarding/exam-setup", ["Home", "Study Setup", "Exam & 5-Plan Architect"]],
+    ["/onboarding/exam-setup", ["Home", "Study Setup", "Exam & Study Plan"]],
     ["/dashboard", ["Home", "Student Dashboard"]],
     ["/today", ["Home", "Student Dashboard", "Today's Study"]],
     ["/my-plan", ["Home", "Student Dashboard", "My Study Plan"]],
@@ -2753,4 +2753,30 @@ test("51. Global breadcrumbs return Home ('/') first on every non-home route and
   const mrDashboard = buildBreadcrumbTrail("/dashboard");
   assert.equal(pickBreadcrumbLabel(mrDashboard[0], "MR"), "मुख्यपृष्ठ");
   assert.equal(pickBreadcrumbLabel(mrDashboard[0], "HI"), "होम");
+});
+
+test("52. Custom Option A onboarding honors exact user inputs while Option B surfaces 5-plan choices", () => {
+  const db = createSeedData();
+  const student = db.users.find((u) => u.role === "student")!;
+  const baseGoal = db.userGoals.find((g) => g.userId === student.id && g.isActive)!;
+
+  // Option A: Custom routine with 2.4h avg/day across custom weeklyAvailability (12h on Mon)
+  const customGoal = {
+    ...baseGoal,
+    id: "goal_custom_inputs",
+    routineMode: "DETAILED_24H" as const,
+    dailyHours: 2.4,
+    durationMonths: 8,
+    weeklyAvailability: { mon: 12, tue: 0.8, wed: 0.8, thu: 0.8, fri: 0.8, sat: 0.8, sun: 0.8 },
+  };
+  const customDraft = previewStudyPlanDraft(db, student.id, customGoal, []);
+  assert.equal(customDraft.plan.weeklyHours, 16.8, "Custom plan must preserve user's exact 16.8h weekly input sum");
+  assert.ok(customDraft.sessions.length > 0, "Custom plan must schedule sessions directly from user inputs");
+
+  // Option B: QUICK_CURATED explicitly exposes all 5 curated blueprint choices
+  const curated = recommendPlanOptionsForGoal(db, student.id, {
+    ...baseGoal,
+    routineMode: "QUICK_CURATED",
+  });
+  assert.equal(curated.planOptions.length, 5);
 });

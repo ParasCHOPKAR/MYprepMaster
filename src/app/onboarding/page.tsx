@@ -68,7 +68,7 @@ function MethodSelectionContent() {
                 href="/onboarding/exam-setup"
                 className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold inline-flex items-center gap-1.5"
               >
-                Go to Exam Goal &amp; 5 Study Plans <ArrowRight className="w-3.5 h-3.5" />
+                Go to Exam Goal &amp; Study Plan <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
           </div>
@@ -176,14 +176,14 @@ function MethodSelectionContent() {
         {/* Bottom Helpful Footer */}
         <div className="bg-white rounded-2xl border border-[#eadcdf] px-5 py-4 flex flex-wrap items-center justify-between gap-3 text-xs">
           <span className="text-[#5d4249]">
-            Already set your daily hours before? Jump straight to choosing your exam target &amp; 5-plan blueprint.
+            Already set your daily hours before? Jump straight to choosing your exam target &amp; generating your plan.
           </span>
           <div className="flex items-center gap-3">
             <Link
               href="/onboarding/exam-setup"
               className="font-extrabold text-[#7a0d27] hover:underline inline-flex items-center gap-1"
             >
-              Go to Step 3: Exam Goal &amp; Plans <ArrowRight className="w-3.5 h-3.5" />
+              Go to Step 3: Exam Goal &amp; Plan <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
         </div>
