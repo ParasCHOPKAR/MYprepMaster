@@ -23,7 +23,7 @@ import {
   applyCommitmentWithAutoShift,
   buildDefault24hRoutineForUser,
   calculateFeasibilityReport,
-  compute24hVennMetrics,
+  compute24hPieMetrics,
   computeFreeStudyWindowsFrom24h,
   estimatePreparationBreakdown,
   findCommitmentOverlaps,
@@ -2567,7 +2567,7 @@ test("49. 24h routine auto-shifts overlapping activities and recalculates dynami
   }
 });
 
-test("50. 24h Venn diagram reconciliation, 24h schema unlock, plan slots & dashboard adaptation on routine edit", () => {
+test("50. 24h Pie Chart reconciliation, 24h schema unlock, plan slots & dashboard adaptation on routine edit", () => {
   // 1. Validate that up-to-24h study cap passes availabilitySchema, weeklyAvailabilitySchema & goalSchema
   const availParsed = availabilitySchema.safeParse({
     routineMode: "DETAILED_24H",
@@ -2600,11 +2600,11 @@ test("50. 24h Venn diagram reconciliation, 24h schema unlock, plan slots & dashb
   assert.equal(goalParsed.success, true, "goalSchema & weeklyAvailabilitySchema must allow 17h open capacity");
   assert.equal(weeklyAvailabilitySchema.safeParse({ mon: 24, tue: 0, wed: 0, thu: 0, fri: 0, sat: 0, sun: 0 }).success, true);
 
-  // 2. Verify Night Sleep 00:00-07:00 (420m) Venn metrics sum strictly to 1440 min (24 hrs)
+  // 2. Verify Night Sleep 00:00-07:00 (420m) 24h Pie Chart metrics sum strictly to 1440 min (24 hrs)
   const sleepOnlyCommitment = [
     {
       id: "cmt_sleep_only",
-      userId: "usr_venn_test",
+      userId: "usr_pie_test",
       title: "Night Sleep",
       category: "SLEEP" as const,
       days: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const,
@@ -2616,34 +2616,34 @@ test("50. 24h Venn diagram reconciliation, 24h schema unlock, plan slots & dashb
       createdAt: "2026-12-28T00:00:00.000Z",
     },
   ];
-  const fullVenn = compute24hVennMetrics({
+  const fullPie = compute24hPieMetrics({
     dayKey: "mon",
     commitments: sleepOnlyCommitment.map((c) => ({ ...c, days: [...c.days] })),
     maxDailyHours: 24,
     unallocatedUsagePct: 100,
   });
-  assert.equal(fullVenn.fixedMinutes, 420);
-  assert.equal(fullVenn.studyTotalMinutes, 1020, "Unlocking cap allows full 17h (1020m) open capacity");
-  assert.equal(fullVenn.restBufferMinutes, 0);
+  assert.equal(fullPie.fixedMinutes, 420);
+  assert.equal(fullPie.studyTotalMinutes, 1020, "Unlocking cap allows full 17h (1020m) open capacity");
+  assert.equal(fullPie.restBufferMinutes, 0);
   assert.equal(
-    fullVenn.fixedMinutes + fullVenn.flexibleMinutes + fullVenn.studyTotalMinutes + fullVenn.restBufferMinutes,
+    fullPie.fixedMinutes + fullPie.flexibleMinutes + fullPie.studyTotalMinutes + fullPie.restBufferMinutes,
     1440
   );
 
-  const balancedVenn = compute24hVennMetrics({
+  const balancedPie = compute24hPieMetrics({
     dayKey: "mon",
     commitments: sleepOnlyCommitment.map((c) => ({ ...c, days: [...c.days] })),
     maxDailyHours: 24,
     unallocatedUsagePct: 70,
   });
-  assert.equal(balancedVenn.fixedMinutes, 420);
-  assert.equal(balancedVenn.studyTotalMinutes, 714);
-  assert.equal(balancedVenn.restBufferMinutes, 306);
+  assert.equal(balancedPie.fixedMinutes, 420);
+  assert.equal(balancedPie.studyTotalMinutes, 714);
+  assert.equal(balancedPie.restBufferMinutes, 306);
   assert.equal(
-    balancedVenn.fixedMinutes +
-      balancedVenn.flexibleMinutes +
-      balancedVenn.studyTotalMinutes +
-      balancedVenn.restBufferMinutes,
+    balancedPie.fixedMinutes +
+      balancedPie.flexibleMinutes +
+      balancedPie.studyTotalMinutes +
+      balancedPie.restBufferMinutes,
     1440
   );
 

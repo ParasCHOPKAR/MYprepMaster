@@ -901,7 +901,7 @@ export function calculateFeasibilityReport(
   };
 }
 
-export interface Day24hVennMetrics {
+export interface Day24hBreakdownMetrics {
   dayKey: DayKey;
   isHoliday: boolean;
   fixedMinutes: number;
@@ -917,15 +917,15 @@ export interface Day24hVennMetrics {
 
 /**
  * Reconciles all 1440 minutes (24 hours) of a single day across Fixed Commitments,
- * Flexible Tasks, Study Allocation, and Protected Rest Buffer for Venn visualizations.
+ * Flexible Tasks, Study Allocation, and Protected Rest Buffer for 24-hour Pie Chart visualizations.
  */
-export function compute24hVennMetrics(params: {
+export function compute24hPieMetrics(params: {
   dayKey: DayKey;
   commitments: StudentCommitment[];
   maxDailyHours: number;
   unallocatedUsagePct?: number;
   isHoliday?: boolean;
-}): Day24hVennMetrics {
+}): Day24hBreakdownMetrics {
   const {
     dayKey,
     commitments,

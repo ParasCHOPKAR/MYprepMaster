@@ -29,7 +29,7 @@ import {
   Routine24HourBuilder,
   type RoutineBuilderState,
 } from "@/components/planner/Routine24HourBuilder";
-import { Routine24HourVennDiagram } from "@/components/planner/Routine24HourVennDiagram";
+import { Routine24HourPieChart } from "@/components/planner/Routine24HourPieChart";
 import type { StudentCommandCentrePayload } from "@/services/command-centre.service";
 import type { EveningCheckin, PlanProposal, StudySession, UserGoal } from "@/types/domain";
 
@@ -498,10 +498,10 @@ export default function DashboardPage() {
           </div>
         )}
 
-        {/* C2. Live 24-Hour Routine & Venn Diagram + Direct Edit */}
+        {/* C2. Live 24-Hour Routine Pie Chart & Direct Edit */}
         {commandCentre?.availabilityOverview?.allDaysBreakdown && (
           <div className="space-y-3">
-            <Routine24HourVennDiagram
+            <Routine24HourPieChart
               initialDay={commandCentre.availabilityOverview.todayDayKey}
               precomputedWeek={commandCentre.availabilityOverview.allDaysBreakdown}
               onEditClick={openRoutineEditorModal}
@@ -1020,7 +1020,7 @@ export default function DashboardPage() {
                   Edit My 24-Hour Daily Routine
                 </h2>
                 <p className="text-xs text-[#5d4249]">
-                  Saving recalculates your dashboard Venn diagram, weekly study hours, and daily timetable automatically.
+                  Saving recalculates your dashboard pie chart, weekly study hours, and daily timetable automatically.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">

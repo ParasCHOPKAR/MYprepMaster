@@ -3,11 +3,11 @@ import { computeStudentAnalytics } from "./analytics.service";
 import {
   ALL_DAY_KEYS,
   calculateFeasibilityReport,
-  compute24hVennMetrics,
+  compute24hPieMetrics,
   estimatePreparationBreakdown,
   getOrBuildStudentAvailability,
   hmToMinutes,
-  type Day24hVennMetrics,
+  type Day24hBreakdownMetrics,
 } from "./availability.service";
 import { getMappedTopicsForGoal } from "./planner.service";
 import { ROUTINE_TEMPLATES } from "./routine-templates";
@@ -167,7 +167,7 @@ export interface StudentCommandCentrePayload {
       endHm: string;
       flexibility: "FIXED" | "FLEXIBLE";
     }>;
-    allDaysBreakdown?: Record<DayKey, Day24hVennMetrics>;
+    allDaysBreakdown?: Record<DayKey, Day24hBreakdownMetrics>;
   };
 }
 
@@ -612,9 +612,9 @@ export function getStudentCommandCentre(
       const { availability, commitments } = getOrBuildStudentAvailability(db, userId);
       const unallocPct = availability.unallocatedUsagePct ?? 70;
       const holidays = availability.weeklyHolidays || [];
-      const allDaysBreakdown = {} as Record<DayKey, Day24hVennMetrics>;
+      const allDaysBreakdown = {} as Record<DayKey, Day24hBreakdownMetrics>;
       for (const dk of ALL_DAY_KEYS) {
-        allDaysBreakdown[dk] = compute24hVennMetrics({
+        allDaysBreakdown[dk] = compute24hPieMetrics({
           dayKey: dk,
           commitments,
           maxDailyHours: availability.maxDailyHours,

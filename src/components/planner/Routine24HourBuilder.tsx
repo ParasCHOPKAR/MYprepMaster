@@ -33,7 +33,7 @@ import {
   formatMinutesAsHmLabel,
   getFriendlyCategory,
 } from "@/lib/utils/routine-ui";
-import { Routine24HourVennDiagram } from "@/components/planner/Routine24HourVennDiagram";
+import { Routine24HourPieChart } from "@/components/planner/Routine24HourPieChart";
 import type { DayKey, RoutineActivityCategory, StudentCommitment } from "@/types/domain";
 
 const DAY_LABELS: Record<DayKey, string> = {
@@ -849,6 +849,7 @@ export function Routine24HourBuilder({
                 { label: "8h", val: 8 },
                 { label: "10h", val: 10 },
                 { label: "12h", val: 12 },
+                { label: "14h", val: 14 },
                 { label: "Auto (Full)", val: 24 },
               ].map((capOpt) => (
                 <button
@@ -868,15 +869,15 @@ export function Routine24HourBuilder({
           </div>
         </div>
 
-        {/* 24-Hour Venn Diagram Summary (Fixed vs Study vs Rest Buffer = 24 hrs) */}
-        <Routine24HourVennDiagram
+        {/* 24-Hour Pie Chart Summary (Fixed vs Study vs Flexible vs Rest Buffer = 24 hrs) */}
+        <Routine24HourPieChart
           commitments={state.commitments}
           weeklyHolidays={state.weeklyHolidays}
           maxDailyHours={state.maxDailyHours}
           unallocatedUsagePct={unallocPct}
           controlledDay={activeDay}
           onDayChange={setActiveDay}
-          title={`${FULL_DAY_LABELS[activeDay]} — 24-Hour Venn Breakdown`}
+          title={`${FULL_DAY_LABELS[activeDay]} — 24-Hour Pie Chart`}
         />
       </div>
 

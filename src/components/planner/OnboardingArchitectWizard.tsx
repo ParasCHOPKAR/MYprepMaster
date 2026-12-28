@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { OnboardingHeaderNav } from "@/components/planner/OnboardingHeaderNav";
 import { FeasibilityBreakdownPanel } from "@/components/planner/FeasibilityBreakdownPanel";
-import { Routine24HourVennDiagram } from "@/components/planner/Routine24HourVennDiagram";
+import { Routine24HourPieChart } from "@/components/planner/Routine24HourPieChart";
 import { ALL_DAY_KEYS, computeFreeStudyWindowsFrom24h } from "@/services/availability.service";
 import { useAppStore } from "@/stores/app-store";
 import type {
@@ -771,18 +771,6 @@ export function OnboardingArchitectWizard() {
                 </div>
               </div>
 
-              {hasSavedRoutine && routineState.commitments.length > 0 && (
-                <Routine24HourVennDiagram
-                  commitments={routineState.commitments}
-                  weeklyHolidays={routineState.weeklyHolidays}
-                  maxDailyHours={routineState.maxDailyHours}
-                  unallocatedUsagePct={routineState.unallocatedUsagePct ?? 70}
-                  editHref="/onboarding/custom-routine"
-                  compact
-                  title="Saved 24-Hour Routine Applied to Your Plan"
-                />
-              )}
-
               <div className="grid sm:grid-cols-3 gap-3">
                 <label className="space-y-1">
                   <span className="font-bold text-[#1f1216]">Target Exam Year</span>
@@ -982,18 +970,6 @@ export function OnboardingArchitectWizard() {
           {/* STEP 3: PREPARATION HISTORY */}
           {step === 3 && (
             <div className="space-y-4 text-xs">
-              {hasSavedRoutine && routineState.commitments.length > 0 && (
-                <Routine24HourVennDiagram
-                  commitments={routineState.commitments}
-                  weeklyHolidays={routineState.weeklyHolidays}
-                  maxDailyHours={routineState.maxDailyHours}
-                  unallocatedUsagePct={routineState.unallocatedUsagePct ?? 70}
-                  editHref="/onboarding/custom-routine"
-                  compact
-                  title="Saved 24-Hour Routine Applied to Your Plan"
-                />
-              )}
-
               <div className="grid sm:grid-cols-3 gap-3">
                 <label className="space-y-1">
                   <span className="font-bold text-[#1f1216]">When did you start preparing?</span>
@@ -1135,7 +1111,7 @@ export function OnboardingArchitectWizard() {
               </div>
 
               {hasSavedRoutine && routineState.commitments.length > 0 && (
-                <Routine24HourVennDiagram
+                <Routine24HourPieChart
                   commitments={routineState.commitments}
                   weeklyHolidays={routineState.weeklyHolidays}
                   maxDailyHours={routineState.maxDailyHours}
@@ -1431,18 +1407,6 @@ export function OnboardingArchitectWizard() {
           {/* STEP 7: STUDY TARGETS */}
           {step === 7 && (
             <div className="space-y-4 text-xs">
-              {hasSavedRoutine && routineState.commitments.length > 0 && (
-                <Routine24HourVennDiagram
-                  commitments={routineState.commitments}
-                  weeklyHolidays={routineState.weeklyHolidays}
-                  maxDailyHours={routineState.maxDailyHours}
-                  unallocatedUsagePct={routineState.unallocatedUsagePct ?? 70}
-                  editHref="/onboarding/custom-routine"
-                  compact
-                  title="Saved 24-Hour Routine Applied to Your Plan"
-                />
-              )}
-
               <div className="grid sm:grid-cols-3 gap-3">
                 <label className="space-y-1">
                   <span className="font-bold text-[#1f1216]">How Do You Learn Best?</span>
