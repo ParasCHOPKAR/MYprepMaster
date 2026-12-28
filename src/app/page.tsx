@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { readDbAsync } from "@/lib/db/store";
 import { getSessionUser, isUserOnboardingCompleted, sanitizeUser } from "@/lib/auth/session";
+import { toAuthGateHref } from "@/lib/auth/redirect-gate";
 import { normalizePlanCode } from "@/lib/permissions/entitlements";
 import { PublicFooter, PublicHeader } from "@/components/layout/PublicHeaderFooter";
 import { MpscMasterSubjectsDirectory } from "@/components/exams/MpscMasterSubjectsDirectory";
@@ -62,6 +63,8 @@ export default async function HomePage() {
     : rawUser && !onboardingDone
     ? "/onboarding"
     : "/dashboard";
+  const isAuthed = Boolean(sessionUser);
+  const gate = (href: string) => toAuthGateHref(href, isAuthed);
 
   const userInitials = sessionUser
     ? sessionUser.fullName
@@ -81,22 +84,22 @@ export default async function HomePage() {
 
   const heroHighlightCards = [
     {
-      href: sessionUser ? "/my-plan" : "/onboarding",
+      href: gate(sessionUser ? "/my-plan" : "/onboarding"),
       label: "Personalized Study Plan",
       icon: CalendarDays,
     },
     {
-      href: sessionUser ? "/exam-guide" : "/exams",
+      href: gate(sessionUser ? "/exam-guide" : "/exams"),
       label: "11 Subjects Coverage",
       icon: BookOpen,
     },
     {
-      href: sessionUser ? "/tests" : "/auth?next=%2Ftests",
+      href: gate("/tests"),
       label: "Mock Tests & Analysis",
       icon: BarChart3,
     },
     {
-      href: sessionUser ? "/ai-tutor" : "/auth?next=%2Fai-tutor",
+      href: gate("/ai-tutor"),
       label: "AI Study Assistant",
       icon: Bot,
     },
@@ -104,20 +107,20 @@ export default async function HomePage() {
 
   const ribbonItems = [
     {
-      href: sessionUser ? "/syllabus" : "/#subjects-directory",
+      href: gate("/syllabus"),
       title: "11 Subjects",
       sub: "Prelims + Mains Covered",
       icon: BookOpen,
     },
-    { href: "/exams", title: "Group B & C", sub: "STI • ASO • PSI • Clerk", icon: GraduationCap },
+    { href: gate("/exams"), title: "Group B & C", sub: "STI • ASO • PSI • Clerk", icon: GraduationCap },
     {
-      href: sessionUser ? "/tests" : "/auth?next=%2Ftests",
+      href: gate("/tests"),
       title: "Mocks & PYQs",
       sub: "Bilingual Test Engine",
       icon: FileSpreadsheet,
     },
     {
-      href: sessionUser ? (onboardingDone ? "/my-plan" : "/onboarding") : "/onboarding",
+      href: gate(sessionUser ? (onboardingDone ? "/my-plan" : "/onboarding") : "/onboarding"),
       title: "24h Routine",
       sub: "5 Adaptive Study Plans",
       icon: CalendarDays,
@@ -194,7 +197,7 @@ export default async function HomePage() {
                       <ArrowRight className="w-3 min-[410px]:w-3.5 h-3 min-[410px]:h-3.5 text-[#e5b339]" />
                     </Link>
                     <Link
-                      href="/onboarding"
+                      href={gate("/onboarding")}
                       className="inline-flex items-center gap-1.5 bg-white/95 hover:bg-[#fdf2f4] border border-[#b48490] text-[#2b171c] font-semibold px-2.5 min-[375px]:px-3 min-[410px]:px-3.5 py-1 min-[410px]:py-1.5 rounded-full text-[11px] min-[375px]:text-[11.5px] min-[410px]:text-[12.5px] whitespace-nowrap shadow-2xs transition-colors"
                     >
                       <span className="w-4 h-4 min-[410px]:w-5 min-[410px]:h-5 rounded-full bg-[#7a0d27] text-white flex items-center justify-center shrink-0">
@@ -371,7 +374,7 @@ export default async function HomePage() {
                         <ArrowRight className="w-3.5 h-3.5 xl:w-4 xl:h-4 text-[#e5b339]" />
                       </Link>
                       <Link
-                        href="/onboarding"
+                        href={gate("/onboarding")}
                         className="inline-flex items-center gap-1.5 bg-white/95 hover:bg-[#fdf2f4] border border-[#c99aa5] text-[#7a0d27] font-semibold px-3.5 py-1.5 xl:px-4 xl:py-2 rounded-xl text-xs xl:text-[13px] whitespace-nowrap shadow-2xs transition-colors"
                       >
                         <span className="w-4 h-4 xl:w-5 xl:h-5 rounded-full bg-[#7a0d27] text-white flex items-center justify-center">
@@ -487,7 +490,7 @@ export default async function HomePage() {
             </p>
           </div>
           <Link
-            href="/exams"
+            href={gate("/exams")}
             className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[#7a0d27] hover:underline"
           >
             View All Exams <ArrowRight className="w-4 h-4" />
@@ -499,28 +502,28 @@ export default async function HomePage() {
             {
               title: "MPSC Group B",
               sub: "Gazetted / Non-Gazetted Posts",
-              href: "/exams?group=GROUP_B",
+              href: gate("/exams?group=GROUP_B"),
               highlighted: false,
               icon: Landmark,
             },
             {
               title: "MPSC Group C",
               sub: "Clerk, Tax Asst. & 27 Services",
-              href: "/exams?group=GROUP_C",
+              href: gate("/exams?group=GROUP_C"),
               highlighted: false,
               icon: Users,
             },
             {
               title: "STI",
               sub: "State Tax Inspector",
-              href: "/exams?group=GROUP_B&post=sti",
+              href: gate("/exams?group=GROUP_B&post=sti"),
               highlighted: true,
               icon: Award,
             },
             {
               title: "ASO / PSI / Other",
               sub: "All MPSC Combined Examinations",
-              href: "/exams?group=ALL",
+              href: gate("/exams?group=ALL"),
               highlighted: false,
               icon: ShieldCheck,
             },
@@ -586,21 +589,21 @@ export default async function HomePage() {
                 step: "Step 1",
                 title: "Map Your Real 24h Routine",
                 desc: "Enter sleep, job/college & meals OR choose 1 of 5 templates so study blocks never clash with real life.",
-                href: "/onboarding",
+                href: gate("/onboarding"),
                 cta: "Setup Routine",
               },
               {
                 step: "Step 2",
                 title: "Preview 5 Feasible Plans",
                 desc: "System calculates required syllabus hours, revision slots & mocks — pick the plan that fits your exam date.",
-                href: sessionUser ? "/my-plan" : "/onboarding/exam-setup",
+                href: gate(sessionUser ? "/my-plan" : "/onboarding/exam-setup"),
                 cta: "Preview 5 Study Plans",
               },
               {
                 step: "Step 3",
                 title: "Execute Today's Study Daily",
                 desc: "Follow today's exact topic checklist, track study timer minutes, solve PYQs, and watch readiness grow.",
-                href: sessionUser ? "/today" : "/auth?next=%2Ftoday",
+                href: gate("/today"),
                 cta: "Open Today's Study",
               },
             ].map((s) => (
@@ -641,8 +644,8 @@ export default async function HomePage() {
               Choose the Exact Plan You Need
             </h2>
             <p className="text-xs sm:text-sm text-[#6e5a60] mt-2">
-              Select a plan, sign in or register, and complete secure Razorpay checkout to unlock premium access immediately.{" "}
-              <Link href="/pricing" className="text-[#7a0d27] font-bold hover:underline">
+              Sign in or register first, select your plan, and complete secure Razorpay checkout to unlock premium access immediately.{" "}
+              <Link href={gate("/pricing")} className="text-[#7a0d27] font-bold hover:underline">
                 Full plan comparison →
               </Link>
             </p>
@@ -676,14 +679,14 @@ export default async function HomePage() {
             </p>
           </div>
           <Link
-            href="/exams"
+            href={gate("/exams")}
             className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[#7a0d27] hover:underline"
           >
             Open Full Exam Guide &amp; Score Calculator <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
 
-        <MpscMasterSubjectsDirectory compact />
+        <MpscMasterSubjectsDirectory compact isLoggedIn={isAuthed} />
       </section>
 
       {/* WHY CHOOSE MYPREPMASTER? */}
@@ -738,11 +741,13 @@ export default async function HomePage() {
             <div className="grid grid-cols-2 gap-3">
               {subjects.map((sub) => {
                 const target = SUBJECT_LINK_MAP[sub.id];
-                const subHref = sessionUser
-                  ? target?.route || "/exam-guide"
-                  : target?.tab
-                  ? `/exams?tab=${target.tab}`
-                  : "/exams";
+                const subHref = gate(
+                  sessionUser
+                    ? target?.route || "/exam-guide"
+                    : target?.tab
+                    ? `/exams?tab=${target.tab}`
+                    : "/exams"
+                );
                 return (
                   <Link
                     key={sub.id}
@@ -795,7 +800,7 @@ export default async function HomePage() {
             </ul>
             <div className="pt-2">
               <Link
-                href={sessionUser && onboardingDone ? "/my-plan" : "/onboarding"}
+                href={gate(sessionUser && onboardingDone ? "/my-plan" : "/onboarding")}
                 className="inline-flex items-center gap-2 bg-[#e5b339] hover:bg-[#d49a24] text-[#2b1016] font-bold px-5 py-2.5 rounded-xl text-xs"
               >
                 {sessionUser && onboardingDone ? "Open My Active Plan" : "Preview Your Study Plan"} <ArrowRight className="w-4 h-4" />
@@ -842,7 +847,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      <PublicFooter />
+      <PublicFooter initialUser={sessionUser} />
       <FreeChatbotWidget
         surface="home"
         initialLang={sessionUser?.preferredLanguage ?? "BOTH"}

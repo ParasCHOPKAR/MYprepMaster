@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import type { LanguagePref } from "@/types/domain";
+import { toAuthGateHref } from "@/lib/auth/redirect-gate";
 
 interface ChatMessage {
   id: string;
@@ -659,7 +660,7 @@ export function DashboardFreeChatbotCard({
                     {m.links.map((lk) => (
                       <Link
                         key={lk.href + lk.label}
-                        href={lk.href}
+                        href={toAuthGateHref(lk.href, Boolean(userName))}
                         className="text-[10px] font-bold px-2 py-1 rounded-md bg-[#fdf2f4] border border-[#e7c5ce] text-[#7a0d27] hover:bg-[#7a0d27] hover:text-white transition-colors"
                       >
                         {lk.label} →

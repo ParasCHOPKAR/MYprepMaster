@@ -60,5 +60,10 @@ export const config = {
     "/marathi/:path*",
     "/results/:path*",
     "/study/:path*",
+    "/exams/:path*",
+    "/exam-guide/:path*",
+    "/onboarding/:path*",
+    "/pricing/:path*",
+    "/docs/:path*",
   ],
 };

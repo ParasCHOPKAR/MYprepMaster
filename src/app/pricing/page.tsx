@@ -111,7 +111,7 @@ export default async function PricingPage() {
         </div>
       </main>
 
-      <PublicFooter />
+      <PublicFooter initialUser={sessionUser} />
     </div>
   );
 }

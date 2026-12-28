@@ -20,6 +20,7 @@ import {
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { LanguageSwitcher } from "@/components/i18n/SoftwareTranslator";
 import { PublicHeaderAccount } from "@/components/layout/PublicHeaderAccount";
+import { toAuthGateHref } from "@/lib/auth/redirect-gate";
 import type { ClientUser } from "@/stores/app-store";
 
 type DropdownKey = "exams" | "subjects" | "resources" | null;
@@ -159,7 +160,7 @@ export function PublicHeaderNav({
                   return (
                     <Link
                       key={item.href}
-                      href={item.href}
+                      href={toAuthGateHref(item.href, Boolean(initialUser))}
                       onClick={() => setOpenMenu(null)}
                       className="flex items-start gap-3 p-2.5 rounded-xl hover:bg-[#fdf2f4] transition group"
                     >
@@ -203,7 +204,7 @@ export function PublicHeaderNav({
                     All 11 MPSC Prelims &amp; Mains Modules
                   </span>
                   <Link
-                    href={initialUser ? "/exam-guide" : "/exams"}
+                    href={toAuthGateHref(initialUser ? "/exam-guide" : "/exams", Boolean(initialUser))}
                     onClick={() => setOpenMenu(null)}
                     className="text-[11px] font-bold text-[#7a0d27] hover:underline"
                   >
@@ -214,7 +215,7 @@ export function PublicHeaderNav({
                   {SUBJECT_LINKS.map((sub) => (
                     <Link
                       key={sub.href}
-                      href={sub.href}
+                      href={toAuthGateHref(sub.href, Boolean(initialUser))}
                       onClick={() => setOpenMenu(null)}
                       className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border border-transparent hover:border-[#eadcdf] hover:bg-[#fdf2f4] text-xs font-semibold text-[#2b171c] hover:text-[#7a0d27] transition"
                     >
@@ -229,12 +230,15 @@ export function PublicHeaderNav({
             )}
           </div>
 
-          <Link href="/tests" className={navBtnClass(activeNav === "tests")}>
+          <Link
+            href={toAuthGateHref("/tests", Boolean(initialUser))}
+            className={navBtnClass(activeNav === "tests")}
+          >
             Mock Tests
           </Link>
 
           <Link
-            href={initialUser ? "/my-plan" : "/onboarding"}
+            href={toAuthGateHref(initialUser ? "/my-plan" : "/onboarding", Boolean(initialUser))}
             className={navBtnClass(activeNav === "plan")}
           >
             Study Plan
@@ -262,7 +266,7 @@ export function PublicHeaderNav({
                   return (
                     <Link
                       key={item.href}
-                      href={item.href}
+                      href={toAuthGateHref(item.href, Boolean(initialUser))}
                       onClick={() => setOpenMenu(null)}
                       className="flex items-start gap-3 p-2.5 rounded-xl hover:bg-[#fdf2f4] transition group"
                     >
@@ -284,7 +288,10 @@ export function PublicHeaderNav({
             )}
           </div>
 
-          <Link href="/pricing" className={navBtnClass(activeNav === "pricing")}>
+          <Link
+            href={toAuthGateHref("/pricing", Boolean(initialUser))}
+            className={navBtnClass(activeNav === "pricing")}
+          >
             Pricing
           </Link>
         </nav>
@@ -336,7 +343,7 @@ export function PublicHeaderNav({
                   return (
                     <Link
                       key={link.href}
-                      href={link.href}
+                      href={toAuthGateHref(link.href, Boolean(initialUser))}
                       onClick={() => setMobileOpen(false)}
                       className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-semibold text-[#2b171c] hover:bg-[#fdf2f4] hover:text-[#7a0d27]"
                     >
@@ -353,7 +360,7 @@ export function PublicHeaderNav({
                     Subject Modules
                   </span>
                   <Link
-                    href={initialUser ? "/exam-guide" : "/exams"}
+                    href={toAuthGateHref(initialUser ? "/exam-guide" : "/exams", Boolean(initialUser))}
                     onClick={() => setMobileOpen(false)}
                     className="text-[11px] font-bold text-[#7a0d27] hover:underline"
                   >
@@ -364,7 +371,7 @@ export function PublicHeaderNav({
                   {SUBJECT_LINKS.map((sub) => (
                     <Link
                       key={sub.href}
-                      href={sub.href}
+                      href={toAuthGateHref(sub.href, Boolean(initialUser))}
                       onClick={() => setMobileOpen(false)}
                       className="px-2.5 py-2 rounded-xl bg-[#faf6f2] border border-[#eadcdf] text-[11px] font-bold text-[#3b2329] hover:text-[#7a0d27] truncate"
                     >

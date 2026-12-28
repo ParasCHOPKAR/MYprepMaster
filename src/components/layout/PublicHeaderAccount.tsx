@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useAppStore, type ClientUser } from "@/stores/app-store";
 import { normalizePlanCode } from "@/lib/permissions/entitlements";
+import { toAuthGateHref } from "@/lib/auth/redirect-gate";
 import { LanguageSwitcher } from "@/components/i18n/SoftwareTranslator";
 
 function getInitials(name?: string | null): string {
@@ -135,7 +136,7 @@ export function PublicHeaderAccount({
     <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
       <LanguageSwitcher variant="dropdown" />
       <Link
-        href="/exams"
+        href={toAuthGateHref("/exams", Boolean(displayUser))}
         aria-label="Search Exams & Syllabus"
         className="hidden xl:inline-flex items-center justify-center w-9 h-9 rounded-xl border border-[#eadcdf] bg-[#faf6f2] text-[#4b2d35] hover:bg-[#fdf2f4] hover:text-[#7a0d27] transition"
       >

@@ -170,7 +170,7 @@ export default async function ExamsOverviewPage({
           </div>
         </div>
       </main>
-      <PublicFooter />
+      <PublicFooter initialUser={sessionUser} />
       <FreeChatbotWidget
         surface="home"
         initialLang={sessionUser?.preferredLanguage ?? "BOTH"}

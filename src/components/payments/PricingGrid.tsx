@@ -60,8 +60,10 @@ export function PricingGrid({
 
           const loggedOutHref =
             normCode === "FREE"
-              ? "/auth?plan=FREE"
-              : `/auth?plan=${normCode}&billing=${billingCycle}&checkout=1`;
+              ? "/auth?next=%2Fsubscription"
+              : `/auth?plan=${normCode}&billing=${billingCycle}&next=${encodeURIComponent(
+                  `/subscription?upgrade=${normCode}&billing=${billingCycle}`
+                )}`;
           const loggedInHref = `/subscription?upgrade=${normCode}&billing=${billingCycle}&checkout=1`;
 
           return (
@@ -167,7 +169,9 @@ export function PricingGrid({
                       : "bg-[#7a0d27] hover:bg-[#5e091e] text-white"
                   }`}
                 >
-                  {normCode === "FREE" ? "Start Free" : `Select ${plan.name} (₹${displayPrice})`}
+                  {normCode === "FREE"
+                    ? "Sign In to Select Free"
+                    : `Sign In to Select ${plan.name}`}
                 </Link>
               )}
             </div>

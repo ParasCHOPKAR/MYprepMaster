@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, Search } from "lucide-react";
+import { toAuthGateHref } from "@/lib/auth/redirect-gate";
 import {
   MPSC_ALL_11_SUBJECTS,
   MPSC_COMBINED_EXAM_SCHEME,
@@ -11,8 +12,10 @@ import {
 
 export function MpscMasterSubjectsDirectory({
   compact = false,
+  isLoggedIn = false,
 }: {
   compact?: boolean;
+  isLoggedIn?: boolean;
 }) {
   const [stageFilter, setStageFilter] = useState<MasterExamStageFilter>("ALL");
   const [query, setQuery] = useState("");
@@ -138,13 +141,14 @@ export function MpscMasterSubjectsDirectory({
 
             <div className="pt-2 border-t border-[#f3e8eb] flex items-center justify-between">
               <Link
-                href={sub.href}
+                href={toAuthGateHref(sub.href, isLoggedIn)}
                 className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#7a0d27] hover:underline"
               >
-                Open Full Chapters &amp; Practice <ArrowRight className="w-3.5 h-3.5" />
+                {isLoggedIn ? "Open Full Chapters & Practice" : "Sign In to Open Chapters"}{" "}
+                <ArrowRight className="w-3.5 h-3.5" />
               </Link>
               <Link
-                href="/practice"
+                href={toAuthGateHref("/practice", isLoggedIn)}
                 className="text-[11px] font-bold text-[#5e3942] hover:text-[#7a0d27]"
               >
                 MCQs

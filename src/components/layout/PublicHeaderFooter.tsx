@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { PublicHeaderNav } from "@/components/layout/PublicHeaderNav";
+import { toAuthGateHref } from "@/lib/auth/redirect-gate";
 import type { ClientUser } from "@/stores/app-store";
 
 export function PublicHeader({
@@ -13,7 +14,13 @@ export function PublicHeader({
   return <PublicHeaderNav activeNav={activeNav} initialUser={initialUser} />;
 }
 
-export function PublicFooter() {
+export function PublicFooter({
+  initialUser = null,
+}: {
+  initialUser?: ClientUser | null;
+} = {}) {
+  const isLoggedIn = Boolean(initialUser);
+  const gate = (href: string) => toAuthGateHref(href, isLoggedIn);
   return (
     <footer className="bg-[#360511] text-[#f3e3e7] py-12 px-4 sm:px-6 text-xs mt-auto border-t border-[#5c0b1f]">
       <div className="max-w-7xl mx-auto space-y-8">
@@ -38,10 +45,10 @@ export function PublicFooter() {
               Exam Preparation
             </div>
             <ul className="space-y-1.5 text-[#f5dfe4]">
-              <li><Link href="/exams" className="hover:text-[#e5b339]">MPSC Exam Guide &amp; Pattern</Link></li>
-              <li><Link href="/exam-guide" className="hover:text-[#e5b339]">11-Subject Blueprint</Link></li>
-              <li><Link href="/tests" className="hover:text-[#e5b339]">Prelims &amp; Mains Mock Tests</Link></li>
-              <li><Link href="/pyq" className="hover:text-[#e5b339]">Previous Year Questions (PYQ)</Link></li>
+              <li><Link href={gate("/exams")} className="hover:text-[#e5b339]">MPSC Exam Guide &amp; Pattern</Link></li>
+              <li><Link href={gate("/exam-guide")} className="hover:text-[#e5b339]">11-Subject Blueprint</Link></li>
+              <li><Link href={gate("/tests")} className="hover:text-[#e5b339]">Prelims &amp; Mains Mock Tests</Link></li>
+              <li><Link href={gate("/pyq")} className="hover:text-[#e5b339]">Previous Year Questions (PYQ)</Link></li>
             </ul>
           </div>
 
@@ -50,10 +57,10 @@ export function PublicFooter() {
               Platform &amp; Plans
             </div>
             <ul className="space-y-1.5 text-[#f5dfe4]">
-              <li><Link href="/onboarding" className="hover:text-[#e5b339]">24h Routine Builder</Link></li>
-              <li><Link href="/pricing" className="hover:text-[#e5b339]">Pricing &amp; Subscription Plans</Link></li>
-              <li><Link href="/ai-tutor" className="hover:text-[#e5b339]">Bilingual AI Study Coach</Link></li>
-              <li><Link href="/docs" className="hover:text-[#e5b339]">System Docs</Link></li>
+              <li><Link href={gate("/onboarding")} className="hover:text-[#e5b339]">24h Routine Builder</Link></li>
+              <li><Link href={gate("/pricing")} className="hover:text-[#e5b339]">Pricing &amp; Subscription Plans</Link></li>
+              <li><Link href={gate("/ai-tutor")} className="hover:text-[#e5b339]">Bilingual AI Study Coach</Link></li>
+              <li><Link href={gate("/docs")} className="hover:text-[#e5b339]">System Docs</Link></li>
             </ul>
           </div>
 

@@ -110,6 +110,12 @@ import {
   revokeAdminSessionInDraft,
   sendAdminNotificationInDraft,
 } from "../src/lib/admin/service";
+import {
+  isProtectedRedirectHref,
+  resolvePostAuthRedirectHref,
+  resolveSafeInternalHref,
+  toAuthGateHref,
+} from "../src/lib/auth/redirect-gate";
 import { buildCsvString } from "../src/lib/utils/csv";
 import { runAiTutor } from "../src/services/ai.service";
 import { runFreeChatbot } from "../src/services/chatbot.service";
@@ -2379,5 +2385,110 @@ test("46. Logged-in user plan updates reflect in overview/subscriptions and perm
   assert.equal(
     db.auditLogs.some((a) => a.action === "ADMIN_DELETE_USER" && a.entityId === target.id),
     true
+  );
+});
+
+test("47. Login-first redirection gate & post-login plan selection flow", () => {
+  // Protected redirection destinations must route unauthenticated visitors through /auth first
+  for (const route of [
+    "/exams",
+    "/exams?group=GROUP_B&post=sti",
+    "/exam-guide",
+    "/onboarding",
+    "/onboarding/custom-routine",
+    "/onboarding/templates",
+    "/pricing",
+    "/subscription",
+    "/tests",
+    "/pyq",
+    "/polity",
+    "/my-plan",
+    "/dashboard",
+    "/docs",
+  ]) {
+    assert.equal(isProtectedRedirectHref(route), true, `${route} must require login first`);
+    const gated = toAuthGateHref(route, false);
+    assert.equal(
+      gated,
+      `/auth?next=${encodeURIComponent(route)}`,
+      `Logged-out click to ${route} must gate via /auth`
+    );
+    assert.equal(
+      toAuthGateHref(route, true),
+      route,
+      `Authenticated click to ${route} must navigate directly`
+    );
+  }
+
+  // Legal/trust links & homepage stay accessible cleanly without infinite loops
+  for (const openRoute of ["/", "#pricing", "/privacy", "/terms", "/refund", "/disclaimer", "/contact"]) {
+    assert.equal(toAuthGateHref(openRoute, false), openRoute);
+  }
+
+  // Open redirects must be blocked
+  assert.equal(resolveSafeInternalHref("//evil.com"), null);
+  assert.equal(resolveSafeInternalHref("https://evil.com/phish"), null);
+  assert.equal(resolveSafeInternalHref("/auth"), null);
+
+  // New or non-onboarded student must go to /subscription plan selection first after login
+  assert.equal(
+    resolvePostAuthRedirectHref({
+      role: "student",
+      onboardingCompleted: false,
+    }),
+    "/subscription?welcome=1&after=%2Fonboarding"
+  );
+
+  // Student who clicked a redirection link while logged out selects plan first, then resumes target
+  assert.equal(
+    resolvePostAuthRedirectHref({
+      role: "student",
+      onboardingCompleted: false,
+      nextParam: "/exams?group=GROUP_B",
+    }),
+    "/subscription?welcome=1&after=%2Fexams%3Fgroup%3DGROUP_B"
+  );
+
+  // Student clicking a paid plan card while logged out lands on plan selection with tier highlighted
+  assert.equal(
+    resolvePostAuthRedirectHref({
+      role: "student",
+      onboardingCompleted: true,
+      nextParam: "/subscription?upgrade=PRO&billing=ANNUAL",
+      selectedPlan: "PRO",
+      billing: "ANNUAL",
+      activePlanCode: "FREE",
+      checkoutSelected: false,
+    }),
+    "/subscription?welcome=1&upgrade=PRO&billing=ANNUAL&after=%2Fdashboard"
+  );
+
+  // Returning onboarded student resumes requested target or dashboard
+  assert.equal(
+    resolvePostAuthRedirectHref({
+      role: "student",
+      onboardingCompleted: true,
+      nextParam: "/tests",
+      activePlanCode: "STARTER",
+    }),
+    "/tests"
+  );
+  assert.equal(
+    resolvePostAuthRedirectHref({
+      role: "student",
+      onboardingCompleted: true,
+      activePlanCode: "PRO",
+    }),
+    "/dashboard"
+  );
+
+  // Staff/Admin accounts bypass student plan selection directly into admin console
+  assert.equal(
+    resolvePostAuthRedirectHref({
+      role: "super_admin",
+      onboardingCompleted: false,
+      nextParam: "/exams",
+    }),
+    "/admin"
   );
 });
