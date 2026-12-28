@@ -2310,6 +2310,7 @@ export function createSeedData(options?: { includeDemoData?: boolean }): Databas
     eveningCheckins: [],
     preparationAssessments: [],
     planAdjustmentLogs: [],
+    dailyTimeEntries: [],
     mistakeLogs: [],
     topicProgress: includeDemoData ? topicProgress : [],
     revisionSchedules: includeDemoData ? revisionSchedules : [],

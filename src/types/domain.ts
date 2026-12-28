@@ -1216,6 +1216,28 @@ export interface PlatformSettings {
   disclaimerText: string;
 }
 
+export type DailyTimeEntrySource = "ROUTINE" | "STUDY_PLAN" | "CUSTOM";
+export type DailyTimeEntryStatus = "RUNNING" | "COMPLETED";
+
+export interface DailyTimeEntry {
+  id: string;
+  userId: string;
+  date: string; // YYYY-MM-DD in Asia/Kolkata (IST)
+  taskTitle: string;
+  category: RoutineActivityCategory;
+  customCategory?: string;
+  sourceType: DailyTimeEntrySource;
+  sourceRefId?: string;
+  plannedMinutes?: number;
+  startedAtIso: string;
+  endedAtIso?: string;
+  durationSeconds: number;
+  status: DailyTimeEntryStatus;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface DatabaseSchema {
   users: User[];
   otpVerifications: OtpVerification[];
@@ -1238,6 +1260,7 @@ export interface DatabaseSchema {
   planAdjustmentLogs?: PlanAdjustmentLog[];
   studentAvailabilities?: StudentAvailability[];
   studentCommitments?: StudentCommitment[];
+  dailyTimeEntries?: DailyTimeEntry[];
   mistakeLogs?: MistakeLog[];
   topicProgress: TopicProgress[];
   revisionSchedules: RevisionSchedule[];

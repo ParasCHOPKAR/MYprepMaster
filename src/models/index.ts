@@ -738,3 +738,27 @@ export const NotificationModel =
   mongoose.models.Notification || mongoose.model("Notification", NotificationSchema);
 export const PaymentModel =
   mongoose.models.Payment || mongoose.model("Payment", PaymentSchema);
+
+const DailyTimeEntrySchema = new Schema(
+  {
+    entryId: { type: String, required: true, unique: true, index: true },
+    userId: { type: String, required: true, index: true },
+    date: { type: String, required: true, index: true },
+    taskTitle: { type: String, required: true },
+    category: { type: String, default: "OTHER" },
+    customCategory: String,
+    sourceType: { type: String, enum: ["ROUTINE", "STUDY_PLAN", "CUSTOM"], default: "CUSTOM" },
+    sourceRefId: String,
+    plannedMinutes: Number,
+    startedAtIso: { type: String, required: true },
+    endedAtIso: String,
+    durationSeconds: { type: Number, default: 0 },
+    status: { type: String, enum: ["RUNNING", "COMPLETED"], default: "RUNNING" },
+    notes: String,
+  },
+  { timestamps: true }
+);
+DailyTimeEntrySchema.index({ userId: 1, date: 1, status: 1 });
+
+export const DailyTimeEntryModel =
+  mongoose.models.DailyTimeEntry || mongoose.model("DailyTimeEntry", DailyTimeEntrySchema);

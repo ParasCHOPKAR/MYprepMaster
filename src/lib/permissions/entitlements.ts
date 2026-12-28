@@ -41,6 +41,7 @@ const FEATURE_MIN_PLAN: Record<PlanFeatureKey, PlanCode> = {
 const ROUTE_MIN_PLAN: Array<{ prefix: string; minPlan: PlanCode }> = [
   { prefix: "/dashboard", minPlan: "FREE" },
   { prefix: "/today", minPlan: "FREE" },
+  { prefix: "/timesheet", minPlan: "FREE" },
   { prefix: "/learning", minPlan: "FREE" },
   { prefix: "/mistakes", minPlan: "FREE" },
   { prefix: "/mock-tests", minPlan: "FREE" },

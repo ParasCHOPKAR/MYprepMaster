@@ -40,6 +40,7 @@ import {
   Calculator,
   ChevronDown,
   ChevronRight,
+  History,
   ListChecks,
   AlertTriangle,
   SlidersHorizontal,
@@ -70,6 +71,7 @@ const NAV_SECTIONS = [
       { href: "/today", label: "Today's Study", labelHi: "आज का अध्ययन", labelMr: "आजचा अभ्यास", icon: ListChecks },
       { href: "/my-plan", label: "My Study Plan", labelHi: "मेरी अध्ययन योजना", labelMr: "अभ्यास योजना", icon: CalendarDays },
       { href: "/calendar", label: "Timer & Calendar", labelHi: "टाइमर और कैलेंडर", labelMr: "टायमर व वेळापत्रक", icon: Clock },
+      { href: "/timesheet", label: "Daily Timesheet", labelHi: "दैनिक टाइमशीट", labelMr: "दैनंदिन वेळापत्रक नोंद", icon: History },
     ],
   },
   {

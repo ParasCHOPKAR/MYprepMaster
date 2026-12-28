@@ -58,6 +58,7 @@ const ROUTE_META: Record<string, RouteMeta> = {
   "/today": { label: "Today's Study", labelHi: "आज का अध्ययन", labelMr: "आजचा अभ्यास", parent: "/dashboard" },
   "/my-plan": { label: "My Study Plan", labelHi: "मेरी अध्ययन योजना", labelMr: "माझी अभ्यास योजना", parent: "/dashboard" },
   "/calendar": { label: "Timer & Calendar", labelHi: "टाइमर व कैलेंडर", labelMr: "टायमर व वेळापत्रक", parent: "/dashboard" },
+  "/timesheet": { label: "Daily Timesheet", labelHi: "दैनिक टाइमशीट", labelMr: "दैनंदिन वेळापत्रक नोंद", parent: "/dashboard" },
   "/learning": { label: "Learning Centre", labelHi: "लर्निंग सेंटर", labelMr: "अध्ययन केंद्र", parent: "/dashboard" },
   "/syllabus": { label: "Syllabus Explorer", labelHi: "पाठ्यक्रम", labelMr: "अभ्यासक्रम", parent: "/dashboard" },
   "/revision": { label: "Revision Centre", labelHi: "रिवीजन सेंटर", labelMr: "उजळणी केंद्र", parent: "/dashboard" },

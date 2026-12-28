@@ -3,6 +3,7 @@ import { connectMongo } from "@/lib/db/mongoose";
 import {
   AiMemoryModel,
   AuditLogModel,
+  DailyTimeEntryModel,
   ExamEnrollmentModel,
   MistakeLogModel,
   NotificationModel,
@@ -33,6 +34,7 @@ import {
 import type {
   AiMemoryItem,
   AuditLog,
+  DailyTimeEntry,
   DatabaseSchema,
   MistakeLog,
   NotificationItem,
@@ -441,6 +443,27 @@ const ADAPTERS: CollectionSyncAdapter<any>[] = [
       status: p.status,
     }),
   } as CollectionSyncAdapter<PaymentRecord>,
+  {
+    collectionKey: "dailyTimeEntries",
+    model: DailyTimeEntryModel,
+    getFilter: (e: DailyTimeEntry) => ({ entryId: e.id }),
+    toDocument: (e: DailyTimeEntry) => ({
+      entryId: e.id,
+      userId: e.userId,
+      date: e.date,
+      taskTitle: e.taskTitle,
+      category: e.category,
+      customCategory: e.customCategory,
+      sourceType: e.sourceType,
+      sourceRefId: e.sourceRefId,
+      plannedMinutes: e.plannedMinutes,
+      startedAtIso: e.startedAtIso,
+      endedAtIso: e.endedAtIso,
+      durationSeconds: e.durationSeconds,
+      status: e.status,
+      notes: e.notes,
+    }),
+  } as CollectionSyncAdapter<DailyTimeEntry>,
 ];
 
 function getItemRecordId(item: unknown): string {
@@ -622,6 +645,7 @@ export async function hardDeleteUserFromMongo(
       StudySessionModel.deleteMany({ userId }),
       StudentRoutineModel.deleteMany({ userId }),
       RoutineActivityModel.deleteMany({ userId }),
+      DailyTimeEntryModel.deleteMany({ userId }),
       StudentAvailabilityModel.deleteMany({ userId }),
       StudentCommitmentsModel.deleteMany({ userId }),
       PreparationAssessmentModel.deleteMany({ userId }),

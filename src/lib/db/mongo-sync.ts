@@ -351,6 +351,7 @@ export const SYNCED_COLLECTION_KEYS = [
   "planAdjustmentLogs",
   "studentAvailabilities",
   "studentCommitments",
+  "dailyTimeEntries",
   "mistakeLogs",
   "topicProgress",
   "revisionSchedules",

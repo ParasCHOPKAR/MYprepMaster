@@ -210,6 +210,10 @@ function hydrateSchemaDefaults(
     db.studentCommitments = [];
     changed = true;
   }
+  if (!Array.isArray(db.dailyTimeEntries)) {
+    db.dailyTimeEntries = [];
+    changed = true;
+  }
   if (!Array.isArray(db.mistakeLogs)) {
     db.mistakeLogs = [];
     changed = true;

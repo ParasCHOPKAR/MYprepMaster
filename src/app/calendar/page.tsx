@@ -435,12 +435,20 @@ export default function CalendarTimerPage() {
               Track your real study hours, view daily tasks on the calendar, and reschedule missed sessions cleanly.
             </p>
           </div>
-          <Link
-            href="/my-plan"
-            className="px-4 py-2 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-bold"
-          >
-            Open My Study Plan →
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/timesheet"
+              className="px-4 py-2 rounded-xl border border-[#e3cfd4] bg-white hover:bg-[#faf6f2] text-[#7a0d27] text-xs font-bold"
+            >
+              Daily Task Timesheet &amp; IST →
+            </Link>
+            <Link
+              href="/my-plan"
+              className="px-4 py-2 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-bold"
+            >
+              Open My Study Plan →
+            </Link>
+          </div>
         </div>
 
         {/* Today's Live Progress Strip */}

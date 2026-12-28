@@ -249,3 +249,43 @@ export const availabilitySchema = z.object({
   commitments: z.array(commitmentSchema).default([]),
   recalculatePlan: z.boolean().optional(),
 });
+
+export const timesheetStartSchema = z.object({
+  action: z.literal("start"),
+  taskTitle: z.string().min(1, "Task title required").max(120),
+  category: commitmentSchema.shape.category.default("OTHER"),
+  customCategory: z.string().max(50).optional(),
+  sourceType: z.enum(["ROUTINE", "STUDY_PLAN", "CUSTOM"]).default("CUSTOM"),
+  sourceRefId: z.string().optional(),
+  plannedMinutes: z.number().min(0).max(1440).optional(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  notes: z.string().max(300).optional(),
+});
+
+export const timesheetStopSchema = z.object({
+  action: z.literal("stop"),
+  entryId: z.string().min(1, "entryId required"),
+  notes: z.string().max(300).optional(),
+});
+
+export const timesheetManualSchema = z.object({
+  action: z.literal("log-manual"),
+  taskTitle: z.string().min(1, "Task title required").max(120),
+  category: commitmentSchema.shape.category.default("OTHER"),
+  customCategory: z.string().max(50).optional(),
+  sourceType: z.enum(["ROUTINE", "STUDY_PLAN", "CUSTOM"]).default("CUSTOM"),
+  sourceRefId: z.string().optional(),
+  plannedMinutes: z.number().min(0).max(1440).optional(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  startHm: z.string().regex(hhmmRegex, "Use HH:MM 24h format"),
+  endHm: z.string().regex(slotEndHmRegex, "Use HH:MM 24h format"),
+  notes: z.string().max(300).optional(),
+});
+
+export const timesheetUpdateSchema = z.object({
+  action: z.literal("update-entry"),
+  entryId: z.string().min(1),
+  taskTitle: z.string().min(1).max(120).optional(),
+  notes: z.string().max(300).optional(),
+  durationMinutes: z.number().min(1).max(1440).optional(),
+});

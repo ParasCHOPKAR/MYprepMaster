@@ -42,10 +42,22 @@ import {
 } from "../src/services/routine-persistence.service";
 import { parseJsonBody } from "../src/lib/api/request";
 import {
+  DailyTimeEntryModel,
   RoutineActivityModel,
   RoutineTemplateModel,
   StudentRoutineModel,
 } from "../src/models";
+import {
+  getIstClockParts,
+  getIstDateKey,
+  getIstDayKeyFromDateIso,
+} from "../src/lib/utils/ist-time";
+import {
+  buildDailyTimesheetView,
+  logManualDailyTaskEntry,
+  startDailyTaskTimer,
+  stopDailyTaskTimer,
+} from "../src/services/timesheet.service";
 import {
   buildBreadcrumbTrail,
   pickBreadcrumbLabel,
@@ -2731,6 +2743,7 @@ test("51. Global breadcrumbs return Home ('/') first on every non-home route and
     ["/dashboard", ["Home", "Student Dashboard"]],
     ["/today", ["Home", "Student Dashboard", "Today's Study"]],
     ["/my-plan", ["Home", "Student Dashboard", "My Study Plan"]],
+    ["/timesheet", ["Home", "Student Dashboard", "Daily Timesheet"]],
     ["/polity", ["Home", "Student Dashboard", "11-Subject Exam Guide", "Polity & RTI/RTS"]],
     ["/settings/study", ["Home", "Student Dashboard", "Account Settings", "24h Routine & Study Settings"]],
     ["/study/top_123", ["Home", "Student Dashboard", "Syllabus Explorer", "Topic Lesson"]],
@@ -2779,4 +2792,103 @@ test("52. Custom Option A onboarding honors exact user inputs while Option B sur
     routineMode: "QUICK_CURATED",
   });
   assert.equal(curated.planOptions.length, 5);
+});
+
+test("53. Daily task tracking timesheet, IST clock helper, auto-switch timer & Mongoose model validation", async () => {
+  // 1. Live Indian Standard Time (Asia/Kolkata = UTC+05:30) accuracy check
+  // 2026-12-28T00:30:00.000Z === 06:00:00 AM IST on 2026-12-28 (Monday)
+  const utcWake = Date.parse("2026-12-28T00:30:00.000Z");
+  const istParts = getIstClockParts(utcWake);
+  assert.equal(istParts.dateIso, "2026-12-28");
+  assert.equal(istParts.dayKey, "mon");
+  assert.equal(istParts.hours24, 6);
+  assert.equal(istParts.minutes, 0);
+  assert.equal(istParts.period, "AM");
+  assert.equal(getIstDateKey(utcWake), "2026-12-28");
+  assert.equal(getIstDayKeyFromDateIso("2026-12-28"), "mon");
+
+  // 2. Wake Up -> Gym auto-transition -> Stop Gym -> Manual Meal -> End-of-day view with saved routine & study tasks
+  const db = createSeedData();
+  const student = db.users.find((u) => u.role === "student")!;
+  const routine = buildDefault24hRoutineForUser(student.id, "FULL_TIME_PREP");
+  db.studentCommitments = routine.commitments;
+
+  const wakeTimeMs = Date.parse("2026-12-28T00:30:00.000Z"); // 06:00 AM IST
+  const gymStartMs = Date.parse("2026-12-28T01:15:00.000Z"); // 06:45 AM IST (45m later)
+  const gymStopMs = Date.parse("2026-12-28T02:15:00.000Z");  // 07:45 AM IST (60m gym)
+
+  const { startedEntry: wakeRun } = startDailyTaskTimer(
+    db,
+    student.id,
+    {
+      taskTitle: "Wake Up & Fresh",
+      category: "FRESH_BATH",
+      sourceType: "ROUTINE",
+      sourceRefId: routine.commitments.find((c) => c.category === "FRESH_BATH")?.id,
+      plannedMinutes: 45,
+      date: "2026-12-28",
+    },
+    wakeTimeMs
+  );
+  assert.equal(wakeRun.status, "RUNNING");
+
+  const { startedEntry: gymRun, autoStoppedEntry } = startDailyTaskTimer(
+    db,
+    student.id,
+    {
+      taskTitle: "Gym Workout",
+      category: "GYM",
+      sourceType: "CUSTOM",
+      date: "2026-12-28",
+    },
+    gymStartMs
+  );
+  assert.ok(autoStoppedEntry && autoStoppedEntry.id === wakeRun.id);
+  assert.equal(autoStoppedEntry.status, "COMPLETED");
+  assert.equal(autoStoppedEntry.durationSeconds, 2700, "Wake Up & Fresh ran exactly 45 min (2700s)");
+  assert.equal(gymRun.status, "RUNNING");
+
+  const stoppedGym = stopDailyTaskTimer(db, student.id, gymRun.id, "Morning strength session", gymStopMs);
+  assert.ok(stoppedGym && stoppedGym.status === "COMPLETED");
+  assert.equal(stoppedGym.durationSeconds, 3600, "Gym ran exactly 60 min (3600s)");
+
+  // Manual past entry in IST
+  const lunchEntry = logManualDailyTaskEntry(db, student.id, {
+    taskTitle: "Lunch Break",
+    category: "LUNCH",
+    sourceType: "ROUTINE",
+    date: "2026-12-28",
+    startHm: "13:00",
+    endHm: "13:45",
+  });
+  assert.equal(lunchEntry.durationSeconds, 2700);
+
+  const view = buildDailyTimesheetView({
+    db,
+    userId: student.id,
+    date: "2026-12-28",
+    routineCommitments: routine.commitments,
+  });
+  assert.equal(view.activeRunningEntry, null);
+  assert.equal(view.entries.length, 3);
+  assert.ok(view.routineTasks.length > 0, "Timesheet must populate presets from previously saved 24h routine");
+  assert.equal(view.summary.totalTrackedSeconds, 9000, "45m + 60m + 45m = 150m (9000s)");
+  assert.equal(view.summary.fitnessHealthTrackedSeconds, 3600);
+  assert.equal(view.summary.routineEssentialTrackedSeconds, 5400);
+
+  // 3. Mongoose DailyTimeEntryModel validation
+  const doc = new DailyTimeEntryModel({
+    entryId: stoppedGym.id,
+    userId: student.id,
+    date: stoppedGym.date,
+    taskTitle: stoppedGym.taskTitle,
+    category: stoppedGym.category,
+    sourceType: stoppedGym.sourceType,
+    startedAtIso: stoppedGym.startedAtIso,
+    endedAtIso: stoppedGym.endedAtIso,
+    durationSeconds: stoppedGym.durationSeconds,
+    status: stoppedGym.status,
+    notes: stoppedGym.notes,
+  });
+  await doc.validate();
 });
