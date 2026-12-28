@@ -36,7 +36,7 @@ function CustomRoutineContent() {
     unavailableDates: [],
     preferredSessionMinutes: 45,
     breakMinutes: 10,
-    maxDailyHours: 7,
+    maxDailyHours: 14,
     unallocatedUsagePct: 70,
   });
 
@@ -115,7 +115,11 @@ function CustomRoutineContent() {
               unavailableDates: d.availability.unavailableDates || [],
               preferredSessionMinutes: d.availability.preferredSessionMinutes || 45,
               breakMinutes: d.availability.breakMinutes || 10,
-              maxDailyHours: d.availability.maxDailyHours || 7,
+              // For unsaved initial routines, allow full un-capped custom calculation (up to 14h)
+              // so every user routine & slider adjustment reflects live instead of capping at 7h.
+              maxDailyHours: d.hasSavedRoutine
+                ? d.availability.maxDailyHours || 14
+                : 14,
               unallocatedUsagePct: d.availability.unallocatedUsagePct ?? 70,
             });
           }

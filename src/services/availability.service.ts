@@ -276,6 +276,217 @@ export function validateAvailabilityConflicts(params: {
   return null;
 }
 
+export interface CommitmentOverlapInfo {
+  day: DayKey;
+  conflictId: string;
+  conflictTitle: string;
+  conflictStartHm: string;
+  conflictEndHm: string;
+  suggestedStartHm: string;
+  suggestedEndHm: string;
+}
+
+function getDurationMinutesBetween(startHm: string, endHm: string): number {
+  const s = hmToMinutes(startHm, 0);
+  const e = hmToMinutes(endHm, 0);
+  if (e === s) return 0;
+  return e > s ? e - s : 1440 - s + e;
+}
+
+/**
+ * Inspects whether a candidate activity overlaps any other commitment on any of its days,
+ * and computes clean suggested shifted start/end times for each overlapping block.
+ */
+export function findCommitmentOverlaps(
+  commitments: StudentCommitment[],
+  candidate: StudentCommitment,
+  editingId?: string | null
+): CommitmentOverlapInfo[] {
+  const candidateIntervals = expandCommitmentToDayIntervals(candidate.startHm, candidate.endHm);
+  if (candidateIntervals.length === 0) return [];
+
+  const overlaps: CommitmentOverlapInfo[] = [];
+  for (const day of candidate.days) {
+    const others = commitments.filter((c) => c.id !== editingId && c.days.includes(day));
+    for (const other of others) {
+      const otherIntervals = expandCommitmentToDayIntervals(other.startHm, other.endHm);
+      const hasOverlap = candidateIntervals.some((ca) =>
+        otherIntervals.some((ot) => ca.start < ot.end && ot.start < ca.end)
+      );
+      if (!hasOverlap) continue;
+
+      const dur = getDurationMinutesBetween(other.startHm, other.endHm);
+      const candEndMin = hmToMinutes(candidate.endHm, 0);
+      const suggestedStartMin = candEndMin % 1440;
+      const suggestedEndMin = Math.min(1440, suggestedStartMin + dur);
+
+      overlaps.push({
+        day,
+        conflictId: other.id,
+        conflictTitle: other.title,
+        conflictStartHm: other.startHm,
+        conflictEndHm: other.endHm,
+        suggestedStartHm: minutesToHm(suggestedStartMin),
+        suggestedEndHm: minutesToHm(suggestedEndMin === 1440 ? 0 : suggestedEndMin),
+      });
+    }
+  }
+  return overlaps;
+}
+
+/**
+ * Applies an added/edited commitment cleanly. If it overlaps existing activities on any day,
+ * automatically shifts overlapping blocks forward immediately after the new block's end time
+ * (splitting multi-day blocks only on affected days when needed) and validates all 7 days.
+ */
+export function applyCommitmentWithAutoShift(
+  commitments: StudentCommitment[],
+  candidate: StudentCommitment,
+  editingId?: string | null
+):
+  | {
+      ok: true;
+      commitments: StudentCommitment[];
+      shiftedSummary: string[];
+    }
+  | {
+      ok: false;
+      error: string;
+    } {
+  const baseList = editingId
+    ? commitments.map((c) => (c.id === editingId ? candidate : c))
+    : [...commitments, candidate];
+
+  const directErr = validateAvailabilityConflicts({ commitments: baseList });
+  if (!directErr) {
+    return { ok: true, commitments: baseList, shiftedSummary: [] };
+  }
+
+  // Work cleanly with per-day slices on days where overlaps occur, preserving unaffected days
+  let working = baseList.map((c) => ({ ...c, days: [...c.days] }));
+  const adjustedLabels = new Set<string>();
+
+  for (const day of candidate.days) {
+    const dayBlocks = working
+      .filter((c) => c.days.includes(day))
+      .map((c) => ({
+        cmt: c,
+        isCandidate: c.id === candidate.id,
+        intervals: expandCommitmentToDayIntervals(c.startHm, c.endHm),
+      }));
+
+    const candEntry = dayBlocks.find((b) => b.isCandidate);
+    if (!candEntry) continue;
+
+    // Order non-candidate daytime/evening tasks chronologically; resolve collisions sequentially
+    const candEndMin = hmToMinutes(candidate.endHm, 0);
+    const candStartMin = hmToMinutes(candidate.startHm, 0);
+    const candIsOvernight = candEndMin < candStartMin;
+
+    const sortedOthers = dayBlocks
+      .filter((b) => !b.isCandidate)
+      .sort((a, b) => hmToMinutes(a.cmt.startHm, 0) - hmToMinutes(b.cmt.startHm, 0));
+
+    // Anchor blocked boundary sequentially as shifted tasks advance
+    let activePushCursor = 0;
+    const candEveningFloor = candIsOvernight ? candStartMin : 1440;
+
+    for (const entry of sortedOthers) {
+      const other = entry.cmt;
+      const oStart = hmToMinutes(other.startHm, 0);
+      const oEnd = hmToMinutes(other.endHm, 0);
+      const oIsOvernight = oEnd < oStart;
+      if (oIsOvernight) {
+        continue;
+      }
+
+      const oDur = oEnd - oStart;
+      const collidesWithCandidate = candEntry.intervals.some(
+        (ci) => ci.start < oEnd && oStart < ci.end
+      );
+      const collidesWithCursor = oStart < activePushCursor;
+
+      // Push forward ONLY if overlapping candidate OR bumped by a previously shifted item
+      if (!collidesWithCandidate && !collidesWithCursor) {
+        continue;
+      }
+
+      // If a daytime block collides with the evening portion of overnight sleep (e.g. 22:30-23:30 vs sleep 23:00-07:00),
+      // shift it earlier to finish right when sleep starts if it fits.
+      if (candIsOvernight && collidesWithCandidate && oEnd > candStartMin && oStart >= 1080) {
+        const earlierEnd = candStartMin;
+        const earlierStart = earlierEnd - oDur;
+        if (earlierStart < activePushCursor) {
+          return {
+            ok: false,
+            error: `${day.toUpperCase()}: "${other.title}" (${other.startHm}–${other.endHm}) overlaps bedtime (${candidate.startHm}). Adjust one of them manually.`,
+          };
+        }
+        const newStartHm = minutesToHm(earlierStart);
+        const newEndHm = minutesToHm(earlierEnd);
+        if (other.days.every((d) => candidate.days.includes(d))) {
+          other.startHm = newStartHm;
+          other.endHm = newEndHm;
+        } else {
+          other.days = other.days.filter((d) => d !== day);
+          working.push({
+            ...other,
+            id: `${other.id}_sh_${day}`,
+            days: [day],
+            startHm: newStartHm,
+            endHm: newEndHm,
+          });
+        }
+        adjustedLabels.add(`"${other.title}" -> ${newStartHm}–${newEndHm}`);
+        continue;
+      }
+
+      const pushAfter = collidesWithCandidate ? candEndMin : activePushCursor;
+      const targetStart = Math.max(oStart, pushAfter, activePushCursor);
+      const targetEnd = targetStart + oDur;
+
+      if (targetEnd > candEveningFloor) {
+        return {
+          ok: false,
+          error: `${day.toUpperCase()}: Not enough remaining daytime room to automatically shift "${other.title}" (${oDur} min). Shorten an earlier activity or pick a different time.`,
+        };
+      }
+
+      const newStartHm = minutesToHm(targetStart);
+      const newEndHm = minutesToHm(targetEnd);
+      activePushCursor = targetEnd;
+
+      // Apply shift ONLY to affected day if other spans extra untouched days
+      if (other.days.every((d) => candidate.days.includes(d))) {
+        other.startHm = newStartHm;
+        other.endHm = newEndHm;
+      } else {
+        other.days = other.days.filter((d) => d !== day);
+        working.push({
+          ...other,
+          id: `${other.id}_sh_${day}`,
+          days: [day],
+          startHm: newStartHm,
+          endHm: newEndHm,
+        });
+      }
+      adjustedLabels.add(`"${other.title}" -> ${newStartHm}–${newEndHm}`);
+    }
+  }
+
+  working = working.filter((c) => c.days.length > 0);
+  const finalErr = validateAvailabilityConflicts({ commitments: working });
+  if (finalErr) {
+    return { ok: false, error: finalErr };
+  }
+
+  return {
+    ok: true,
+    commitments: working,
+    shiftedSummary: Array.from(adjustedLabels),
+  };
+}
+
 export function buildDefault24hRoutineForUser(
   userId: string,
   workSituation: WorkSituation = "FULL_TIME_PREP",

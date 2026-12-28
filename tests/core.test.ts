@@ -20,10 +20,12 @@ import {
   scoreTopicPriority,
 } from "../src/services/planner.service";
 import {
+  applyCommitmentWithAutoShift,
   buildDefault24hRoutineForUser,
   calculateFeasibilityReport,
   computeFreeStudyWindowsFrom24h,
   estimatePreparationBreakdown,
+  findCommitmentOverlaps,
   ROUTINE_CATEGORY_META,
   validateAvailabilityConflicts,
 } from "../src/services/availability.service";
@@ -2514,5 +2516,47 @@ test("48. Performance readiness: optimized WebP assets exist and PlatformSetting
     assert.equal(fs.existsSync(abs), true, `${webpPath} must exist`);
     const size = fs.statSync(abs).size;
     assert.ok(size > 1024 && size <= maxBytes, `${webpPath} size ${size} must be <= ${maxBytes}`);
+  }
+});
+
+test("49. 24h routine auto-shifts overlapping activities and recalculates dynamic study hours live", () => {
+  const { commitments } = buildDefault24hRoutineForUser("usr_autoshift", "FULL_TIME_PREP");
+  const sleep = commitments.find((c) => c.category === "SLEEP")!;
+  const fresh = commitments.find((c) => c.category === "FRESH_BATH")!;
+  assert.equal(sleep.endHm, "06:00");
+  assert.equal(fresh.startHm, "06:00");
+  assert.equal(fresh.endHm, "06:45");
+
+  // User extends Night Sleep from 6:00 AM -> 7:00 AM (overlaps 06:00-06:45 Fresh & Bath)
+  const editedSleep = { ...sleep, endHm: "07:00" };
+  const overlaps = findCommitmentOverlaps(commitments, editedSleep, sleep.id);
+  assert.equal(overlaps.length, 7, "Should detect overlap across all 7 days cleanly");
+  assert.equal(overlaps[0]?.suggestedStartHm, "07:00");
+
+  const resolved = applyCommitmentWithAutoShift(commitments, editedSleep, sleep.id);
+  if (!resolved.ok) throw new Error(resolved.error);
+  assert.equal(resolved.ok, true);
+  assert.equal(validateAvailabilityConflicts({ commitments: resolved.commitments }), null);
+
+  const shiftedFresh = resolved.commitments.find((c) => c.id === fresh.id)!;
+  assert.equal(shiftedFresh.startHm, "07:00");
+  assert.equal(shiftedFresh.endHm, "07:45");
+
+  // With Auto (14h) cap, Light (40%), Balanced (70%), Focused (90%), and extra work hours MUST all produce distinct live hours
+  const light = computeFreeStudyWindowsFrom24h("mon", resolved.commitments, 14, 40).cappedStudyMinutes;
+  const balanced = computeFreeStudyWindowsFrom24h("mon", resolved.commitments, 14, 70).cappedStudyMinutes;
+  const focused = computeFreeStudyWindowsFrom24h("mon", resolved.commitments, 14, 90).cappedStudyMinutes;
+  assert.ok(light < balanced && balanced < focused, `Hours must respond to usage % (${light} < ${balanced} < ${focused})`);
+
+  // Extending sleep by 1h (10:30 PM / 11:00 PM -> 8:00 AM) shrinks available study minutes accordingly
+  const longerSleep = applyCommitmentWithAutoShift(
+    resolved.commitments,
+    { ...editedSleep, endHm: "08:00" },
+    editedSleep.id
+  );
+  assert.equal(longerSleep.ok, true);
+  if (longerSleep.ok) {
+    const afterLongSleep = computeFreeStudyWindowsFrom24h("mon", longerSleep.commitments, 14, 70).cappedStudyMinutes;
+    assert.ok(afterLongSleep < balanced, "Extending sleep by 1h must decrease calculated daily study minutes");
   }
 });

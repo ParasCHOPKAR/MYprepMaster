@@ -18,9 +18,12 @@ import {
 } from "lucide-react";
 import {
   ALL_DAY_KEYS,
+  applyCommitmentWithAutoShift,
   computeFreeStudyWindowsFrom24h,
   expandCommitmentToDayIntervals,
+  findCommitmentOverlaps,
   hmToMinutes,
+  minutesToHm,
   ROUTINE_CATEGORY_META,
   validateAvailabilityConflicts,
 } from "@/services/availability.service";
@@ -79,6 +82,8 @@ export function Routine24HourBuilder({
   const [copyTargetDay, setCopyTargetDay] = useState<DayKey>("tue");
   const [unavailDateInput, setUnavailDateInput] = useState("");
   const [conflictMsg, setConflictMsg] = useState("");
+  const [modalError, setModalError] = useState("");
+  const [autoShiftOverlaps, setAutoShiftOverlaps] = useState(true);
   const [validationOkMsg, setValidationOkMsg] = useState("");
   const [dragActivityId, setDragActivityId] = useState<string | null>(null);
   const [showAllCategories, setShowAllCategories] = useState(false);
@@ -138,7 +143,8 @@ export function Routine24HourBuilder({
     setActRecurrence("CUSTOM");
     setActDays([activeDay]);
     setActDescription("");
-    setConflictMsg("");
+    setModalError("");
+    setAutoShiftOverlaps(true);
     setModalOpen(true);
   }
 
@@ -153,8 +159,27 @@ export function Routine24HourBuilder({
     setActRecurrence(c.recurrence ?? "CUSTOM");
     setActDays([...c.days]);
     setActDescription(c.description || "");
-    setConflictMsg("");
+    setModalError("");
+    setAutoShiftOverlaps(true);
     setModalOpen(true);
+  }
+
+  function closeModal() {
+    setModalError("");
+    setModalOpen(false);
+  }
+
+  function setModalDurationMinutes(durMins: number) {
+    const startMin = hmToMinutes(actStart, 0);
+    const wrappedEnd = (startMin + durMins) % 1440;
+    setActEnd(minutesToHm(wrappedEnd));
+  }
+
+  function nudgeModalEndMinutes(deltaMins: number) {
+    const startMin = hmToMinutes(actStart, 0);
+    const curDur = getCommitmentMinutes(actStart, actEnd) || 60;
+    const nextDur = Math.max(15, Math.min(23 * 60 + 45, curDur + deltaMins));
+    setActEnd(minutesToHm((startMin + nextDur) % 1440));
   }
 
   function handleRecurrenceChange(rec: typeof actRecurrence) {
@@ -165,19 +190,20 @@ export function Routine24HourBuilder({
   }
 
   function saveModalActivity() {
+    setModalError("");
     setConflictMsg("");
     if (actTitle.trim().length < 2) {
-      setConflictMsg("Please give this activity a short name (e.g., Sleep, Office, Lunch).");
+      setModalError("Please give this activity a short name (e.g., Sleep, Office, Lunch).");
       return;
     }
     if (hmToMinutes(actStart, -1) === hmToMinutes(actEnd, -2)) {
-      setConflictMsg(
-        "Start time and end time cannot be the same. For overnight sleep (e.g., 11:00 PM to 6:00 AM), just pick 23:00 start and 06:00 end."
+      setModalError(
+        "Start time and end time cannot be the same. For overnight sleep (e.g., 11:00 PM to 7:00 AM), pick 11:00 PM start and 7:00 AM end."
       );
       return;
     }
     if (actDays.length === 0) {
-      setConflictMsg("Please select at least one day of the week.");
+      setModalError("Please select at least one day of the week.");
       return;
     }
     const candidate: StudentCommitment = {
@@ -196,20 +222,54 @@ export function Routine24HourBuilder({
       createdAt: "2026-01-01T00:00:00.000Z",
     };
 
+    if (autoShiftOverlaps) {
+      const resolved = applyCommitmentWithAutoShift(state.commitments, candidate, editingId);
+      if (!resolved.ok) {
+        setModalError(resolved.error);
+        return;
+      }
+      onChange({ ...state, commitments: resolved.commitments });
+      setModalOpen(false);
+      setValidationOkMsg(
+        resolved.shiftedSummary.length > 0
+          ? `Updated "${candidate.title}" and automatically adjusted overlapping task(s): ${resolved.shiftedSummary.slice(0, 3).join(", ")}${resolved.shiftedSummary.length > 3 ? "…" : ""}`
+          : `Saved "${candidate.title}" (${formatHm12h(candidate.startHm)} – ${formatHm12h(candidate.endHm)}).`
+      );
+      return;
+    }
+
     const nextCommitments = editingId
       ? state.commitments.map((c) => (c.id === editingId ? candidate : c))
       : [...state.commitments, candidate];
 
     const err = validateAvailabilityConflicts({ commitments: nextCommitments });
     if (err) {
-      setConflictMsg(err);
+      setModalError(err);
       return;
     }
 
     onChange({ ...state, commitments: nextCommitments });
     setModalOpen(false);
-    setValidationOkMsg("");
+    setValidationOkMsg(`Saved "${candidate.title}".`);
   }
+
+  const draftCandidateForPreview: StudentCommitment = {
+    id: editingId || "__draft_preview__",
+    userId: "current",
+    title: actTitle.trim() || "Activity",
+    category: actCategory,
+    days: actDays,
+    startHm: actStart,
+    endHm: actEnd,
+    flexibility: actFlexibility,
+    recurrence: actRecurrence,
+    isRecurring: true,
+    createdAt: "2026-01-01T00:00:00.000Z",
+  };
+  const liveModalOverlaps =
+    modalOpen && hmToMinutes(actStart, -1) !== hmToMinutes(actEnd, -2)
+      ? findCommitmentOverlaps(state.commitments, draftCandidateForPreview, editingId)
+      : [];
 
   function duplicateActivity(c: StudentCommitment) {
     setConflictMsg("");
@@ -325,7 +385,8 @@ export function Routine24HourBuilder({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="px-3.5 py-2 rounded-xl bg-white border border-[#eadcdf] text-xs font-bold text-[#1f1216]">
-            {FULL_DAY_LABELS[activeDay]}: {isHoliday ? "Off Day (0h)" : `${Number((calc.cappedStudyMinutes / 60).toFixed(1))}h study`}
+            {FULL_DAY_LABELS[activeDay]}:{" "}
+            {isHoliday ? "Off Day (0 min)" : `${formatDurationHuman(calc.cappedStudyMinutes)} study`}
           </div>
           <div className="px-3.5 py-2 rounded-xl bg-[#7a0d27] text-white text-xs font-extrabold">
             Weekly Study Time: {totalWeeklyStudyHours} hrs/week
@@ -393,7 +454,7 @@ export function Routine24HourBuilder({
             state.maxDailyHours,
             unallocPct
           );
-          const hrs = holiday ? 0 : Number((dayCalc.cappedStudyMinutes / 60).toFixed(1));
+          const hrsLabel = holiday ? "Off Day" : formatDurationHuman(dayCalc.cappedStudyMinutes);
           const active = activeDay === day;
           return (
             <button
@@ -416,7 +477,7 @@ export function Routine24HourBuilder({
             >
               <div className="text-xs font-extrabold">{DAY_LABELS[day]}</div>
               <div className={`text-[11px] font-bold mt-0.5 ${active ? "text-[#f8d77d]" : holiday ? "text-amber-700" : "text-emerald-700"}`}>
-                {holiday ? "Off Day" : `${hrs}h free`}
+                {holiday ? "Off Day" : `${hrsLabel} study`}
               </div>
             </button>
           );
@@ -434,6 +495,7 @@ export function Routine24HourBuilder({
               const items = state.commitments
                 .filter((c) => c.days.includes(day))
                 .sort((a, b) => hmToMinutes(a.startHm) - hmToMinutes(b.startHm));
+              const dHoliday = state.weeklyHolidays.includes(day);
               const dCalc = computeFreeStudyWindowsFrom24h(day, state.commitments, state.maxDailyHours, unallocPct);
               return (
                 <div
@@ -451,7 +513,7 @@ export function Routine24HourBuilder({
                   <div className="flex items-center justify-between border-b border-[#e3cfd4] pb-1">
                     <span className="font-extrabold text-[#7a0d27]">{DAY_LABELS[day]}</span>
                     <span className="text-[11px] font-bold text-emerald-700">
-                      {Number((dCalc.cappedStudyMinutes / 60).toFixed(1))}h study
+                      {dHoliday ? "Off Day" : `${formatDurationHuman(dCalc.cappedStudyMinutes)}`}
                     </span>
                   </div>
                   <div className="space-y-1.5">
@@ -539,32 +601,43 @@ export function Routine24HourBuilder({
           <div className="p-3 rounded-xl bg-[#faf6f2] border border-[#eadcdf]">
             <div className="text-[#6e5a60] text-[11px]">🔒 Fixed Commitments</div>
             <div className="font-extrabold text-[#1f1216] text-sm mt-0.5">
-              {Number((calc.fixedMinutes / 60).toFixed(1))} hrs
+              {formatDurationHuman(calc.fixedMinutes)}
             </div>
           </div>
           <div className="p-3 rounded-xl bg-[#faf6f2] border border-[#eadcdf]">
             <div className="text-[#6e5a60] text-[11px]">🔄 Flexible Tasks</div>
             <div className="font-extrabold text-[#1f1216] text-sm mt-0.5">
-              {Number((calc.flexibleMinutes / 60).toFixed(1))} hrs
+              {formatDurationHuman(calc.flexibleMinutes)}
             </div>
           </div>
           <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
             <div className="text-emerald-800 text-[11px]">📚 Study Blocks Set</div>
             <div className="font-extrabold text-emerald-900 text-sm mt-0.5">
-              {Number((calc.confirmedStudyMinutes / 60).toFixed(1))} hrs
+              {formatDurationHuman(calc.confirmedStudyMinutes)}
             </div>
           </div>
           <div className="p-3 rounded-xl bg-amber-50 border border-amber-200">
             <div className="text-amber-800 text-[11px]">☀️ Free Time Left</div>
             <div className="font-extrabold text-amber-900 text-sm mt-0.5">
-              {Number((calc.unallocatedMinutes / 60).toFixed(1))} hrs
+              {formatDurationHuman(calc.unallocatedMinutes)}
             </div>
           </div>
-          <div className="p-3 rounded-xl bg-[#7a0d27] text-white">
-            <div className="text-[#f8d77d] text-[11px]">🎯 Study Capacity</div>
-            <div className="font-extrabold text-sm mt-0.5">
-              {isHoliday ? "0h (Off Day)" : `${Number((calc.cappedStudyMinutes / 60).toFixed(1))} hrs`}
+          <div className="p-3 rounded-xl bg-[#7a0d27] text-white flex flex-col justify-between">
+            <div>
+              <div className="text-[#f8d77d] text-[11px]">🎯 Study Capacity</div>
+              <div className="font-extrabold text-sm mt-0.5">
+                {isHoliday ? "0 min (Off Day)" : formatDurationHuman(calc.cappedStudyMinutes)}
+              </div>
             </div>
+            {!isHoliday && calc.freeStudyMinutes > Math.round(state.maxDailyHours * 60) && (
+              <button
+                type="button"
+                onClick={() => onChange({ ...state, maxDailyHours: 14 })}
+                className="mt-1 text-left text-[10px] font-bold text-[#f8d77d] underline hover:text-white"
+              >
+                Capped at {state.maxDailyHours}h ({formatDurationHuman(calc.freeStudyMinutes)} open) — Unlock →
+              </button>
+            )}
           </div>
         </div>
 
@@ -668,46 +741,80 @@ export function Routine24HourBuilder({
           </div>
         )}
 
-        {/* Friendly Leftover Free Time Control */}
-        <div className="p-4 rounded-xl bg-[#faf6f2] border border-[#eadcdf] flex flex-wrap items-center justify-between gap-3">
-          <div className="space-y-0.5 max-w-md">
-            <div className="font-bold text-[#1f1216] flex items-center gap-1.5">
-              <Sliders className="w-3.5 h-3.5 text-[#7a0d27]" />
-              How much free time should be used for studying? ({unallocPct}%)
+        {/* Friendly Leftover Free Time & Daily Limit Control */}
+        <div className="p-4 rounded-xl bg-[#faf6f2] border border-[#eadcdf] space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-0.5 max-w-md">
+              <div className="font-bold text-[#1f1216] flex items-center gap-1.5">
+                <Sliders className="w-3.5 h-3.5 text-[#7a0d27]" />
+                How much free time should be used for studying? ({unallocPct}%)
+              </div>
+              <p className="text-[11px] text-[#6e5a60]">
+                Adjusting your activities or this slider updates every day&rsquo;s study hours automatically.
+              </p>
             </div>
-            <p className="text-[11px] text-[#6e5a60]">
-              We always keep part of your unscheduled hours free for rest and unexpected tasks.
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              {[
+                { label: "Light (40%)", val: 40 },
+                { label: "Balanced (70%)", val: 70 },
+                { label: "Focused (90%)", val: 90 },
+              ].map((preset) => (
+                <button
+                  key={preset.val}
+                  type="button"
+                  onClick={() => onChange({ ...state, unallocatedUsagePct: preset.val })}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                    unallocPct === preset.val
+                      ? "bg-[#7a0d27] text-white border-[#7a0d27]"
+                      : "bg-white text-[#4b232d] border-[#e3cfd4] hover:border-[#7a0d27]"
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              ))}
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={unallocPct}
+                onChange={(e) => onChange({ ...state, unallocatedUsagePct: Number(e.target.value) })}
+                className="w-28 accent-[#7a0d27]"
+                aria-label="Free time used for study percentage"
+              />
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {[
-              { label: "Light (40%)", val: 40 },
-              { label: "Balanced (70%)", val: 70 },
-              { label: "Focused (90%)", val: 90 },
-            ].map((preset) => (
-              <button
-                key={preset.val}
-                type="button"
-                onClick={() => onChange({ ...state, unallocatedUsagePct: preset.val })}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
-                  unallocPct === preset.val
-                    ? "bg-[#7a0d27] text-white border-[#7a0d27]"
-                    : "bg-white text-[#4b232d] border-[#e3cfd4] hover:border-[#7a0d27]"
-                }`}
-              >
-                {preset.label}
-              </button>
-            ))}
-            <input
-              type="range"
-              min={0}
-              max={100}
-              step={10}
-              value={unallocPct}
-              onChange={(e) => onChange({ ...state, unallocatedUsagePct: Number(e.target.value) })}
-              className="w-28 accent-[#7a0d27]"
-              aria-label="Free time used for study percentage"
-            />
+
+          <div className="pt-2.5 border-t border-[#ebd9de] flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-bold text-[#4b232d]">
+              Daily Study Cap:{" "}
+              <span className="text-[#7a0d27]">
+                {state.maxDailyHours >= 14 ? "Auto (No extra cap, up to 14h)" : `Max ${state.maxDailyHours} hrs/day`}
+              </span>
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                { label: "4h", val: 4 },
+                { label: "6h", val: 6 },
+                { label: "8h", val: 8 },
+                { label: "10h", val: 10 },
+                { label: "12h", val: 12 },
+                { label: "Auto (Full)", val: 14 },
+              ].map((capOpt) => (
+                <button
+                  key={capOpt.val}
+                  type="button"
+                  onClick={() => onChange({ ...state, maxDailyHours: capOpt.val })}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                    state.maxDailyHours === capOpt.val
+                      ? "bg-[#7a0d27] text-white border-[#7a0d27]"
+                      : "bg-white text-[#4b232d] border-[#e3cfd4] hover:border-[#7a0d27]"
+                  }`}
+                >
+                  {capOpt.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </div>
@@ -873,16 +980,34 @@ export function Routine24HourBuilder({
               </h3>
               <button
                 type="button"
-                onClick={() => setModalOpen(false)}
+                onClick={closeModal}
                 className="px-2.5 py-1 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 font-bold"
               >
                 Close ✕
               </button>
             </div>
 
-            {conflictMsg && (
+            {modalError && (
               <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 font-semibold">
-                {conflictMsg}
+                {modalError}
+              </div>
+            )}
+
+            {!modalError && liveModalOverlaps.length > 0 && (
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 space-y-1.5">
+                <div className="font-extrabold flex items-center gap-1.5 text-[11px]">
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                  <span>
+                    Touches &ldquo;{liveModalOverlaps[0].conflictTitle}&rdquo; (
+                    {formatHm12h(liveModalOverlaps[0].conflictStartHm)} –{" "}
+                    {formatHm12h(liveModalOverlaps[0].conflictEndHm)})
+                  </span>
+                </div>
+                <p className="text-[11px] text-amber-900">
+                  {autoShiftOverlaps
+                    ? `With Auto-Adjust enabled, saving will cleanly move "${liveModalOverlaps[0].conflictTitle}" to start at ${formatHm12h(liveModalOverlaps[0].suggestedStartHm)} with zero overlaps.`
+                    : "Turn on Auto-Adjust below or pick a non-overlapping end time."}
+                </p>
               </div>
             )}
 
@@ -945,6 +1070,54 @@ export function Routine24HourBuilder({
                   className="w-full px-3 py-2 rounded-xl border border-[#e3cfd4]"
                 />
               </label>
+
+              {/* Easy 1-Click Duration & Nudge Shortcuts */}
+              <div className="sm:col-span-2 p-2.5 rounded-xl bg-[#faf6f2] border border-[#eadcdf] space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-[#4b232d]">
+                    Quick Duration Presets:
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1">
+                    {[-60, -30, 30, 60].map((delta) => (
+                      <button
+                        key={delta}
+                        type="button"
+                        onClick={() => nudgeModalEndMinutes(delta)}
+                        className="px-2 py-0.5 rounded-md border border-[#d9bcc4] bg-white hover:bg-[#fdf2f4] text-[10px] font-extrabold text-[#7a0d27]"
+                      >
+                        {delta > 0 ? `+${delta === 60 ? "1h" : "30m"}` : delta === -60 ? "-1h" : "-30m"}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { label: "30m", mins: 30 },
+                    { label: "45m", mins: 45 },
+                    { label: "1 hr", mins: 60 },
+                    { label: "2 hrs", mins: 120 },
+                    { label: "4 hrs", mins: 240 },
+                    { label: "7 hrs", mins: 420 },
+                    { label: "8 hrs", mins: 480 },
+                  ].map((dPreset) => {
+                    const isMatch = getCommitmentMinutes(actStart, actEnd) === dPreset.mins;
+                    return (
+                      <button
+                        key={dPreset.mins}
+                        type="button"
+                        onClick={() => setModalDurationMinutes(dPreset.mins)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                          isMatch
+                            ? "bg-[#7a0d27] text-white border-[#7a0d27]"
+                            : "bg-white text-[#3b2329] border-[#e3cfd4] hover:border-[#7a0d27]"
+                        }`}
+                      >
+                        {dPreset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
               <label className="space-y-1">
                 <span className="font-bold text-[#1f1216]">Can this time move if needed?</span>
                 <select
@@ -1008,10 +1181,20 @@ export function Routine24HourBuilder({
               />
             </label>
 
+            <label className="flex items-center gap-2 text-[11px] font-semibold text-[#3b2329] pt-1">
+              <input
+                type="checkbox"
+                checked={autoShiftOverlaps}
+                onChange={(e) => setAutoShiftOverlaps(e.target.checked)}
+                className="rounded accent-[#7a0d27]"
+              />
+              <span>Automatically shift any overlapping next tasks cleanly (Recommended)</span>
+            </label>
+
             <div className="flex justify-end gap-2 pt-2 border-t border-[#f1e5e8]">
               <button
                 type="button"
-                onClick={() => setModalOpen(false)}
+                onClick={closeModal}
                 className="px-4 py-2 rounded-xl border border-[#e3cfd4] font-bold text-[#5e2937]"
               >
                 Cancel
@@ -1021,7 +1204,13 @@ export function Routine24HourBuilder({
                 onClick={saveModalActivity}
                 className="px-5 py-2 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white font-extrabold"
               >
-                {editingId ? "Update Activity" : "Save Activity"}
+                {editingId
+                  ? autoShiftOverlaps && liveModalOverlaps.length > 0
+                    ? "Update & Auto-Adjust"
+                    : "Update Activity"
+                  : autoShiftOverlaps && liveModalOverlaps.length > 0
+                  ? "Save & Auto-Adjust"
+                  : "Save Activity"}
               </button>
             </div>
           </div>
