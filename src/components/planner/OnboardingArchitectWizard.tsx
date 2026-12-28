@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { OnboardingHeaderNav } from "@/components/planner/OnboardingHeaderNav";
 import { FeasibilityBreakdownPanel } from "@/components/planner/FeasibilityBreakdownPanel";
+import { Routine24HourVennDiagram } from "@/components/planner/Routine24HourVennDiagram";
 import { ALL_DAY_KEYS, computeFreeStudyWindowsFrom24h } from "@/services/availability.service";
 import { useAppStore } from "@/stores/app-store";
 import type {
@@ -160,7 +161,7 @@ export function OnboardingArchitectWizard() {
     unavailableDates: [],
     preferredSessionMinutes: 45,
     breakMinutes: 10,
-    maxDailyHours: 7,
+    maxDailyHours: 24,
     unallocatedUsagePct: 70,
   });
 
@@ -284,7 +285,7 @@ export function OnboardingArchitectWizard() {
             unavailableDates: d.availability.unavailableDates || [],
             preferredSessionMinutes: d.availability.preferredSessionMinutes || 45,
             breakMinutes: d.availability.breakMinutes || 10,
-            maxDailyHours: d.availability.maxDailyHours || 7,
+            maxDailyHours: d.availability.maxDailyHours || 24,
             unallocatedUsagePct: d.availability.unallocatedUsagePct ?? 70,
           };
           setRoutineState(nextState);
@@ -770,6 +771,18 @@ export function OnboardingArchitectWizard() {
                 </div>
               </div>
 
+              {hasSavedRoutine && routineState.commitments.length > 0 && (
+                <Routine24HourVennDiagram
+                  commitments={routineState.commitments}
+                  weeklyHolidays={routineState.weeklyHolidays}
+                  maxDailyHours={routineState.maxDailyHours}
+                  unallocatedUsagePct={routineState.unallocatedUsagePct ?? 70}
+                  editHref="/onboarding/custom-routine"
+                  compact
+                  title="Saved 24-Hour Routine Applied to Your Plan"
+                />
+              )}
+
               <div className="grid sm:grid-cols-3 gap-3">
                 <label className="space-y-1">
                   <span className="font-bold text-[#1f1216]">Target Exam Year</span>
@@ -969,6 +982,18 @@ export function OnboardingArchitectWizard() {
           {/* STEP 3: PREPARATION HISTORY */}
           {step === 3 && (
             <div className="space-y-4 text-xs">
+              {hasSavedRoutine && routineState.commitments.length > 0 && (
+                <Routine24HourVennDiagram
+                  commitments={routineState.commitments}
+                  weeklyHolidays={routineState.weeklyHolidays}
+                  maxDailyHours={routineState.maxDailyHours}
+                  unallocatedUsagePct={routineState.unallocatedUsagePct ?? 70}
+                  editHref="/onboarding/custom-routine"
+                  compact
+                  title="Saved 24-Hour Routine Applied to Your Plan"
+                />
+              )}
+
               <div className="grid sm:grid-cols-3 gap-3">
                 <label className="space-y-1">
                   <span className="font-bold text-[#1f1216]">When did you start preparing?</span>
@@ -1109,6 +1134,18 @@ export function OnboardingArchitectWizard() {
                 </div>
               </div>
 
+              {hasSavedRoutine && routineState.commitments.length > 0 && (
+                <Routine24HourVennDiagram
+                  commitments={routineState.commitments}
+                  weeklyHolidays={routineState.weeklyHolidays}
+                  maxDailyHours={routineState.maxDailyHours}
+                  unallocatedUsagePct={routineState.unallocatedUsagePct ?? 70}
+                  editHref="/onboarding/custom-routine"
+                  compact
+                  title="Saved 24-Hour Routine Applied to Your Plan"
+                />
+              )}
+
               <div className="grid sm:grid-cols-3 gap-3">
                 <label className="space-y-1">
                   <span className="font-bold text-[#1f1216]">Usual Wake-up Time</span>
@@ -1167,13 +1204,13 @@ export function OnboardingArchitectWizard() {
                       <input
                         type="number"
                         min={0}
-                        max={12}
+                        max={24}
                         step={0.5}
                         value={weeklyAvailability[key]}
                         onChange={(e) =>
                           setWeeklyAvailability((prev) => ({
                             ...prev,
-                            [key]: Math.max(0, Math.min(12, Number(e.target.value) || 0)),
+                            [key]: Math.max(0, Math.min(24, Number(e.target.value) || 0)),
                           }))
                         }
                         className="w-full px-1 py-1 rounded border border-[#e3cfd4] bg-white text-center font-bold"
@@ -1394,6 +1431,18 @@ export function OnboardingArchitectWizard() {
           {/* STEP 7: STUDY TARGETS */}
           {step === 7 && (
             <div className="space-y-4 text-xs">
+              {hasSavedRoutine && routineState.commitments.length > 0 && (
+                <Routine24HourVennDiagram
+                  commitments={routineState.commitments}
+                  weeklyHolidays={routineState.weeklyHolidays}
+                  maxDailyHours={routineState.maxDailyHours}
+                  unallocatedUsagePct={routineState.unallocatedUsagePct ?? 70}
+                  editHref="/onboarding/custom-routine"
+                  compact
+                  title="Saved 24-Hour Routine Applied to Your Plan"
+                />
+              )}
+
               <div className="grid sm:grid-cols-3 gap-3">
                 <label className="space-y-1">
                   <span className="font-bold text-[#1f1216]">How Do You Learn Best?</span>

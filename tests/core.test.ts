@@ -23,6 +23,7 @@ import {
   applyCommitmentWithAutoShift,
   buildDefault24hRoutineForUser,
   calculateFeasibilityReport,
+  compute24hVennMetrics,
   computeFreeStudyWindowsFrom24h,
   estimatePreparationBreakdown,
   findCommitmentOverlaps,
@@ -45,7 +46,12 @@ import {
   RoutineTemplateModel,
   StudentRoutineModel,
 } from "../src/models";
-import { commitmentSchema } from "../src/validators/schemas";
+import {
+  availabilitySchema,
+  commitmentSchema,
+  goalSchema,
+  weeklyAvailabilitySchema,
+} from "../src/validators/schemas";
 import { syncSmartNotificationsForUser } from "../src/services/notification.service";
 import {
   applyAdaptiveRevisionOutcome,
@@ -2559,4 +2565,147 @@ test("49. 24h routine auto-shifts overlapping activities and recalculates dynami
     const afterLongSleep = computeFreeStudyWindowsFrom24h("mon", longerSleep.commitments, 14, 70).cappedStudyMinutes;
     assert.ok(afterLongSleep < balanced, "Extending sleep by 1h must decrease calculated daily study minutes");
   }
+});
+
+test("50. 24h Venn diagram reconciliation, 24h schema unlock, plan slots & dashboard adaptation on routine edit", () => {
+  // 1. Validate that up-to-24h study cap passes availabilitySchema, weeklyAvailabilitySchema & goalSchema
+  const availParsed = availabilitySchema.safeParse({
+    routineMode: "DETAILED_24H",
+    maxDailyHours: 24,
+    unallocatedUsagePct: 100,
+    commitments: [
+      {
+        title: "Night Sleep",
+        category: "SLEEP",
+        days: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+        startHm: "00:00",
+        endHm: "07:00",
+        flexibility: "FIXED",
+        recurrence: "DAILY",
+      },
+    ],
+  });
+  assert.equal(availParsed.success, true, "availabilitySchema must allow maxDailyHours up to 24");
+
+  const goalParsed = goalSchema.safeParse({
+    examGroup: "GROUP_B",
+    targetPostIds: ["post_sti"],
+    preparationLevel: "INTERMEDIATE",
+    durationMonths: 6,
+    dailyHours: 17,
+    preferredLanguage: "BOTH",
+    workSituation: "FULL_TIME_PREP",
+    weeklyAvailability: { mon: 17, tue: 17, wed: 17, thu: 17, fri: 17, sat: 17, sun: 17 },
+  });
+  assert.equal(goalParsed.success, true, "goalSchema & weeklyAvailabilitySchema must allow 17h open capacity");
+  assert.equal(weeklyAvailabilitySchema.safeParse({ mon: 24, tue: 0, wed: 0, thu: 0, fri: 0, sat: 0, sun: 0 }).success, true);
+
+  // 2. Verify Night Sleep 00:00-07:00 (420m) Venn metrics sum strictly to 1440 min (24 hrs)
+  const sleepOnlyCommitment = [
+    {
+      id: "cmt_sleep_only",
+      userId: "usr_venn_test",
+      title: "Night Sleep",
+      category: "SLEEP" as const,
+      days: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const,
+      startHm: "00:00",
+      endHm: "07:00",
+      flexibility: "FIXED" as const,
+      recurrence: "DAILY" as const,
+      isRecurring: true,
+      createdAt: "2026-12-28T00:00:00.000Z",
+    },
+  ];
+  const fullVenn = compute24hVennMetrics({
+    dayKey: "mon",
+    commitments: sleepOnlyCommitment.map((c) => ({ ...c, days: [...c.days] })),
+    maxDailyHours: 24,
+    unallocatedUsagePct: 100,
+  });
+  assert.equal(fullVenn.fixedMinutes, 420);
+  assert.equal(fullVenn.studyTotalMinutes, 1020, "Unlocking cap allows full 17h (1020m) open capacity");
+  assert.equal(fullVenn.restBufferMinutes, 0);
+  assert.equal(
+    fullVenn.fixedMinutes + fullVenn.flexibleMinutes + fullVenn.studyTotalMinutes + fullVenn.restBufferMinutes,
+    1440
+  );
+
+  const balancedVenn = compute24hVennMetrics({
+    dayKey: "mon",
+    commitments: sleepOnlyCommitment.map((c) => ({ ...c, days: [...c.days] })),
+    maxDailyHours: 24,
+    unallocatedUsagePct: 70,
+  });
+  assert.equal(balancedVenn.fixedMinutes, 420);
+  assert.equal(balancedVenn.studyTotalMinutes, 714);
+  assert.equal(balancedVenn.restBufferMinutes, 306);
+  assert.equal(
+    balancedVenn.fixedMinutes +
+      balancedVenn.flexibleMinutes +
+      balancedVenn.studyTotalMinutes +
+      balancedVenn.restBufferMinutes,
+    1440
+  );
+
+  // 3. Verify saved routine edit flows cleanly into daily sessions, plannedTimeSlots, 5-plan template & Dashboard CommandCentre
+  const db = createSeedData();
+  const student = db.users.find((u) => u.role === "student")!;
+  db.studentCommitments = sleepOnlyCommitment.map((c) => ({
+    ...c,
+    userId: student.id,
+    days: [...c.days],
+  }));
+  db.studentAvailabilities = [
+    {
+      id: "av_custom_test",
+      userId: student.id,
+      routineMode: "DETAILED_24H",
+      weeklySlots: {
+        mon: [{ id: "sl_mon", startHm: "07:00", endHm: "24:00" }],
+        tue: [{ id: "sl_tue", startHm: "07:00", endHm: "24:00" }],
+        wed: [{ id: "sl_wed", startHm: "07:00", endHm: "24:00" }],
+        thu: [{ id: "sl_thu", startHm: "07:00", endHm: "24:00" }],
+        fri: [{ id: "sl_fri", startHm: "07:00", endHm: "24:00" }],
+        sat: [{ id: "sl_sat", startHm: "07:00", endHm: "24:00" }],
+        sun: [{ id: "sl_sun", startHm: "07:00", endHm: "24:00" }],
+      },
+      weeklyHolidays: [],
+      unavailableDates: [],
+      preferredSessionMinutes: 45,
+      breakMinutes: 10,
+      maxDailyHours: 24,
+      unallocatedUsagePct: 100,
+      preferredLanguage: "BOTH",
+      updatedAt: "2026-12-28T00:00:00.000Z",
+    },
+  ];
+
+  const adapted = adaptPlanOnAvailabilityChange(db, student.id);
+  assert.ok(adapted && adapted.sessionsCount > 0);
+  const firstTemplateSlot = adapted.plan.architectReport?.plan5DailyTemplate[0]?.timeSlot || "";
+  assert.ok(
+    firstTemplateSlot.startsWith("7:00 AM"),
+    `Sample Daily Slot should start cleanly after 7 AM sleep end (got "${firstTemplateSlot}")`
+  );
+
+  const futureSessions = db.studySessions.filter(
+    (s) => s.userId === student.id && s.status === "PENDING"
+  );
+  assert.ok(futureSessions.length > 0);
+  for (const s of futureSessions.slice(0, 6)) {
+    const startHm = (s.plannedTimeSlot || "").split("–")[0]?.trim() || "";
+    assert.ok(
+      startHm >= "07:00",
+      `No scheduled study session may intrude into 12AM-7AM sleep (got "${s.plannedTimeSlot}")`
+    );
+  }
+
+  const cc = getStudentCommandCentre(db, student.id);
+  assert.equal(cc.availabilityOverview.todayAvailableHours, 17);
+  assert.ok(cc.availabilityOverview.allDaysBreakdown);
+  assert.equal(cc.availabilityOverview.allDaysBreakdown?.mon.fixedMinutes, 420);
+  assert.equal(cc.availabilityOverview.allDaysBreakdown?.mon.studyTotalMinutes, 1020);
+  assert.equal(cc.availabilityOverview.todayCommitments?.length, 1);
+  assert.equal(cc.availabilityOverview.todayCommitments?.[0].startHm, "00:00");
+  assert.equal(cc.availabilityOverview.todayCommitments?.[0].endHm, "07:00");
 });

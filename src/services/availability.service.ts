@@ -69,6 +69,12 @@ export function minutesToHm(totalMinutes: number): string {
   return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
 }
 
+function minutesToSlotEndHm(totalMinutes: number): string {
+  const clamped = Math.max(0, Math.min(1440, Math.round(totalMinutes)));
+  if (clamped === 1440) return "24:00";
+  return minutesToHm(clamped);
+}
+
 export function expandCommitmentToDayIntervals(startHm: string, endHm: string): Array<{ start: number; end: number }> {
   const s = hmToMinutes(startHm, 0);
   const e = hmToMinutes(endHm, 0);
@@ -179,7 +185,7 @@ export function computeFreeStudyWindowsFrom24h(
     freeSlots.push({
       id: `slot_${dayKey}_c_${idx + 1}`,
       startHm: minutesToHm(win.start),
-      endHm: minutesToHm(win.start + alloc),
+      endHm: minutesToSlotEndHm(win.start + alloc),
       label: "Confirmed Study Block",
     });
     remainingCap -= alloc;
@@ -193,7 +199,7 @@ export function computeFreeStudyWindowsFrom24h(
       freeSlots.push({
         id: `slot_${dayKey}_u_${idx + 1}`,
         startHm: minutesToHm(win.start),
-        endHm: minutesToHm(win.start + alloc),
+        endHm: minutesToSlotEndHm(win.start + alloc),
         label:
           win.start < 720
             ? "Morning Unallocated → Study"
@@ -892,5 +898,68 @@ export function calculateFeasibilityReport(
     priorityTopicsToFocus,
     alternativeStrategies,
     honestSummary,
+  };
+}
+
+export interface Day24hVennMetrics {
+  dayKey: DayKey;
+  isHoliday: boolean;
+  fixedMinutes: number;
+  flexibleMinutes: number;
+  confirmedStudyMinutes: number;
+  adaptiveGapStudyMinutes: number;
+  studyTotalMinutes: number;
+  restBufferMinutes: number;
+  unallocatedMinutes: number;
+  routineTotalMinutes: number;
+  freeSlots: Array<{ startHm: string; endHm: string }>;
+}
+
+/**
+ * Reconciles all 1440 minutes (24 hours) of a single day across Fixed Commitments,
+ * Flexible Tasks, Study Allocation, and Protected Rest Buffer for Venn visualizations.
+ */
+export function compute24hVennMetrics(params: {
+  dayKey: DayKey;
+  commitments: StudentCommitment[];
+  maxDailyHours: number;
+  unallocatedUsagePct?: number;
+  isHoliday?: boolean;
+}): Day24hVennMetrics {
+  const {
+    dayKey,
+    commitments,
+    maxDailyHours,
+    unallocatedUsagePct = 70,
+    isHoliday = false,
+  } = params;
+
+  const calc = computeFreeStudyWindowsFrom24h(
+    dayKey,
+    commitments,
+    maxDailyHours,
+    unallocatedUsagePct
+  );
+
+  const studyTotalMinutes = isHoliday ? 0 : calc.cappedStudyMinutes;
+  const confirmedStudyMinutes = isHoliday
+    ? 0
+    : Math.min(calc.confirmedStudyMinutes, studyTotalMinutes);
+  const adaptiveGapStudyMinutes = Math.max(0, studyTotalMinutes - confirmedStudyMinutes);
+  const routineTotalMinutes = calc.fixedMinutes + calc.flexibleMinutes;
+  const restBufferMinutes = Math.max(0, 1440 - routineTotalMinutes - studyTotalMinutes);
+
+  return {
+    dayKey,
+    isHoliday,
+    fixedMinutes: calc.fixedMinutes,
+    flexibleMinutes: calc.flexibleMinutes,
+    confirmedStudyMinutes,
+    adaptiveGapStudyMinutes,
+    studyTotalMinutes,
+    restBufferMinutes,
+    unallocatedMinutes: calc.unallocatedMinutes,
+    routineTotalMinutes,
+    freeSlots: isHoliday ? [] : calc.freeSlots,
   };
 }

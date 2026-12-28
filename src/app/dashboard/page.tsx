@@ -21,9 +21,15 @@ import { DashboardFreeChatbotCard } from "@/components/chat/FreeChatbotWidget";
 import { MPSC_ALL_11_SUBJECTS } from "@/lib/content/mpsc-master-subjects";
 import { useAppStore } from "@/stores/app-store";
 import { formatMinutes } from "@/lib/utils/format";
+import { formatHm12h, formatTimeSlotRange, getFriendlyCategory } from "@/lib/utils/routine-ui";
 import { launchGlobalStudyTimer } from "@/lib/utils/timer";
 import { enqueueOfflineAction } from "@/lib/offline/sync";
 import { hasPlanFeature } from "@/lib/permissions/entitlements";
+import {
+  Routine24HourBuilder,
+  type RoutineBuilderState,
+} from "@/components/planner/Routine24HourBuilder";
+import { Routine24HourVennDiagram } from "@/components/planner/Routine24HourVennDiagram";
 import type { StudentCommandCentrePayload } from "@/services/command-centre.service";
 import type { EveningCheckin, PlanProposal, StudySession, UserGoal } from "@/types/domain";
 
@@ -92,6 +98,80 @@ export default function DashboardPage() {
   const [blocker, setBlocker] = useState("");
   const [coachTips, setCoachTips] = useState<string[]>([]);
   const [actionMsg, setActionMsg] = useState("");
+  const [routineModalOpen, setRoutineModalOpen] = useState(false);
+  const [routineLoading, setRoutineLoading] = useState(false);
+  const [routineSaving, setRoutineSaving] = useState(false);
+  const [routineError, setRoutineError] = useState("");
+  const [routineModalState, setRoutineModalState] = useState<RoutineBuilderState>({
+    commitments: [],
+    weeklyHolidays: [],
+    unavailableDates: [],
+    preferredSessionMinutes: 45,
+    breakMinutes: 10,
+    maxDailyHours: 24,
+    unallocatedUsagePct: 70,
+  });
+
+  async function openRoutineEditorModal() {
+    setRoutineModalOpen(true);
+    setRoutineError("");
+    setRoutineLoading(true);
+    try {
+      const res = await fetch("/api/availability", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        const avail = data.availability;
+        setRoutineModalState({
+          commitments: data.commitments || [],
+          weeklyHolidays: avail?.weeklyHolidays || [],
+          unavailableDates: avail?.unavailableDates || [],
+          preferredSessionMinutes: avail?.preferredSessionMinutes || 45,
+          breakMinutes: avail?.breakMinutes || 10,
+          maxDailyHours: avail?.maxDailyHours || 24,
+          unallocatedUsagePct: avail?.unallocatedUsagePct ?? 70,
+        });
+      }
+    } catch {
+      setRoutineError("Could not load your saved 24-hour routine. Try refreshing.");
+    } finally {
+      setRoutineLoading(false);
+    }
+  }
+
+  async function saveDashboardRoutine() {
+    setRoutineSaving(true);
+    setRoutineError("");
+    try {
+      const res = await fetch("/api/availability", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...routineModalState,
+          recalculatePlan: true,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setRoutineError(data.error || "Please resolve overlapping times before saving.");
+        setRoutineSaving(false);
+        return;
+      }
+      setRoutineModalOpen(false);
+      const updatedWeeklyHrs = Object.values(
+        (data.routineSummary as Record<string, { cappedStudyHours?: number }> | undefined) || {}
+      )
+        .reduce((acc, d) => acc + (d?.cappedStudyHours || 0), 0)
+        .toFixed(1);
+      setActionMsg(
+        `Saved your 24-hour routine (${updatedWeeklyHrs}h/week) and updated your dashboard & daily study timetable.`
+      );
+      await loadDashboard();
+    } catch {
+      setRoutineError("Failed to save routine. Please try again.");
+    } finally {
+      setRoutineSaving(false);
+    }
+  }
 
   async function loadDashboard() {
     const [progRes, planRes, goalRes] = await Promise.all([
@@ -270,12 +350,13 @@ export default function DashboardPage() {
             >
               <Target className="w-4 h-4" /> Open Today&apos;s Study
             </Link>
-            <Link
-              href="/settings/study"
+            <button
+              type="button"
+              onClick={openRoutineEditorModal}
               className="px-4 py-2 rounded-xl bg-white text-[#7a0d27] hover:bg-[#fdf2f4] text-xs font-bold flex items-center gap-1.5 transition"
             >
               <CalendarDays className="w-4 h-4" /> Edit 24h Routine
-            </Link>
+            </button>
             {canTimer && (
               <Link
                 href="/calendar"
@@ -322,7 +403,8 @@ export default function DashboardPage() {
               {commandCentre?.availabilityOverview?.availableHoursPerWeek ?? 0}h/wk
             </div>
             <div className="text-[11px] text-[#6e5a60] truncate">
-              {commandCentre?.availabilityOverview?.selectedRoutineLabel || "Custom Routine"} &bull; Next: {commandCentre?.availabilityOverview?.nextAvailableSlot || "Check routine"}
+              {commandCentre?.availabilityOverview?.selectedRoutineLabel || "Custom Routine"} &bull; Next:{" "}
+              {formatTimeSlotRange(commandCentre?.availabilityOverview?.nextAvailableSlot) || "Check routine"}
             </div>
           </Link>
 
@@ -399,12 +481,13 @@ export default function DashboardPage() {
               </Badge>
             </div>
             <div className="flex items-center gap-2">
-              <Link
-                href="/onboarding"
+              <button
+                type="button"
+                onClick={openRoutineEditorModal}
                 className="px-3 py-1.5 rounded-xl border border-[#e3cfd4] hover:bg-[#faf6f2] text-[#7a0d27] font-bold"
               >
-                Change Routine
-              </Link>
+                Edit 24h Routine
+              </button>
               <Link
                 href="/my-plan"
                 className="px-3 py-1.5 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white font-bold"
@@ -412,6 +495,56 @@ export default function DashboardPage() {
                 Open Full Plan
               </Link>
             </div>
+          </div>
+        )}
+
+        {/* C2. Live 24-Hour Routine & Venn Diagram + Direct Edit */}
+        {commandCentre?.availabilityOverview?.allDaysBreakdown && (
+          <div className="space-y-3">
+            <Routine24HourVennDiagram
+              initialDay={commandCentre.availabilityOverview.todayDayKey}
+              precomputedWeek={commandCentre.availabilityOverview.allDaysBreakdown}
+              onEditClick={openRoutineEditorModal}
+              title={`My 24-Hour Daily Routine (${commandCentre.availabilityOverview.selectedRoutineLabel})`}
+            />
+
+            {commandCentre.availabilityOverview.todayCommitments &&
+              commandCentre.availabilityOverview.todayCommitments.length > 0 && (
+                <div className="bg-white rounded-2xl border border-[#eadcdf] p-4 shadow-xs space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-extrabold text-[#1f1216]">
+                      Today&apos;s Saved Commitments &amp; Protected Blocks (
+                      {commandCentre.availabilityOverview.todayCommitments.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={openRoutineEditorModal}
+                      className="text-[#7a0d27] font-bold hover:underline"
+                    >
+                      Edit Commitments or Free Time →
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {commandCentre.availabilityOverview.todayCommitments.map((c) => {
+                      const friendly = getFriendlyCategory(c.category);
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={openRoutineEditorModal}
+                          className="px-3 py-1.5 rounded-xl bg-[#faf6f2] hover:bg-[#fdf2f4] border border-[#eadcdf] text-[11px] font-semibold text-[#3b2329] flex items-center gap-1.5 transition"
+                        >
+                          <span>{friendly.icon}</span>
+                          <span className="font-bold text-[#1f1216]">{c.title}</span>
+                          <span className="text-[#6e5a60]">
+                            ({formatHm12h(c.startHm)} – {formatHm12h(c.endHm)})
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
           </div>
         )}
 
@@ -578,7 +711,9 @@ export default function DashboardPage() {
                           {s.plannedTimeSlot && (
                             <>
                               <span>•</span>
-                              <span>{s.plannedTimeSlot}</span>
+                              <span className="font-semibold text-[#7a0d27]">
+                                {formatTimeSlotRange(s.plannedTimeSlot)}
+                              </span>
                             </>
                           )}
                         </div>
@@ -874,6 +1009,79 @@ export default function DashboardPage() {
         {/* F. Free Exam & Doubt Assistant */}
         <DashboardFreeChatbotCard userName={user?.fullName} initialLang={lang} />
       </div>
+
+      {/* Inline / Modal 24-Hour Routine Editor Directly on Dashboard */}
+      {routineModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-2 sm:p-4">
+          <div className="w-full max-w-5xl bg-[#fcf9fa] rounded-2xl border border-[#eadcdf] shadow-2xl flex flex-col max-h-[92dvh]">
+            <div className="px-5 py-4 bg-white border-b border-[#eadcdf] rounded-t-2xl flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base sm:text-lg font-extrabold text-[#7a0d27]">
+                  Edit My 24-Hour Daily Routine
+                </h2>
+                <p className="text-xs text-[#5d4249]">
+                  Saving recalculates your dashboard Venn diagram, weekly study hours, and daily timetable automatically.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  href="/settings/study"
+                  className="px-3 py-1.5 rounded-xl border border-[#e3cfd4] text-xs font-bold text-[#7a0d27] hover:bg-[#faf6f2]"
+                >
+                  Open Full Routine Page
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setRoutineModalOpen(false)}
+                  className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold"
+                >
+                  Close ✕
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+              {routineError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-800">
+                  {routineError}
+                </div>
+              )}
+              {routineLoading ? (
+                <div className="p-10 text-center text-xs font-bold text-[#7a0d27]">
+                  Loading your saved Monday–Sunday routine...
+                </div>
+              ) : (
+                <Routine24HourBuilder state={routineModalState} onChange={setRoutineModalState} />
+              )}
+            </div>
+
+            <div className="px-5 py-3.5 bg-white border-t border-[#eadcdf] rounded-b-2xl flex flex-wrap items-center justify-between gap-3">
+              <div className="text-[11px] text-[#6e5a60]">
+                Completed sessions stay safe — only upcoming daily slots adapt to your new routine.
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRoutineModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-[#e3cfd4] text-xs font-bold text-[#5d4249] hover:bg-[#faf6f2]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={routineSaving || routineLoading}
+                  onClick={saveDashboardRoutine}
+                  className="px-5 py-2 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] disabled:opacity-60 text-white text-xs font-extrabold shadow-sm transition"
+                >
+                  {routineSaving
+                    ? "Saving & Updating Timetable..."
+                    : "Save Routine & Update Timetable"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </StudentShell>
   );
 }

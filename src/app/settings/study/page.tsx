@@ -23,7 +23,7 @@ export default function StudyPreferencesPage() {
     unavailableDates: [],
     preferredSessionMinutes: 45,
     breakMinutes: 10,
-    maxDailyHours: 7,
+    maxDailyHours: 24,
     unallocatedUsagePct: 70,
   });
   const [preferredLanguage, setPreferredLanguage] = useState<LanguagePref>("BOTH");
@@ -70,7 +70,7 @@ export default function StudyPreferencesPage() {
         unavailableDates: avail.unavailableDates || [],
         preferredSessionMinutes: avail.preferredSessionMinutes || 45,
         breakMinutes: avail.breakMinutes || 10,
-        maxDailyHours: avail.maxDailyHours || 7,
+        maxDailyHours: avail.maxDailyHours || 24,
         unallocatedUsagePct: avail.unallocatedUsagePct ?? 70,
       });
     }
@@ -139,7 +139,7 @@ export default function StudyPreferencesPage() {
           autoDeriveSlotsFromRoutine: true,
           ...routineState,
           preferredLanguage,
-          recalculatePlan: false,
+          recalculatePlan: true,
         }),
       });
       const data = await res.json();
@@ -172,7 +172,7 @@ export default function StudyPreferencesPage() {
         body: JSON.stringify({
           action: "take-holiday",
           date: holidayDate,
-          recalculatePlan: false,
+          recalculatePlan: true,
         }),
       });
       const data = await res.json();
@@ -208,7 +208,7 @@ export default function StudyPreferencesPage() {
           action: "apply-template",
           templateId: tpl.id,
           preferredLanguage,
-          recalculatePlan: false,
+          recalculatePlan: true,
         }),
       });
       const data = await res.json();
@@ -222,7 +222,7 @@ export default function StudyPreferencesPage() {
         unavailableDates: data.availability?.unavailableDates || [],
         preferredSessionMinutes: data.availability?.preferredSessionMinutes || 45,
         breakMinutes: data.availability?.breakMinutes || 10,
-        maxDailyHours: data.availability?.maxDailyHours || 7,
+        maxDailyHours: data.availability?.maxDailyHours || 24,
         unallocatedUsagePct: data.availability?.unallocatedUsagePct ?? 70,
       });
       setShowTemplates(false);

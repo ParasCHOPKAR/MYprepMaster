@@ -16,6 +16,7 @@ import {
 import { StudentShell } from "@/components/layout/StudentShell";
 import { Badge } from "@/components/ui/Badge";
 import { launchGlobalStudyTimer } from "@/lib/utils/timer";
+import { formatTimeSlotRange } from "@/lib/utils/routine-ui";
 import type { StudentCommandCentrePayload, TodayTaskItem } from "@/services/command-centre.service";
 
 const STATUS_BADGE: Record<
@@ -210,7 +211,7 @@ export default function TodayStudyPage() {
                         </span>
                         <Badge tone={badge.tone}>{badge.label}</Badge>
                         <span className="text-[11px] font-semibold text-[#6e5a60]">
-                          {task.timeSlotLabel}
+                          {formatTimeSlotRange(task.timeSlotLabel)}
                         </span>
                       </div>
                       <h2 className="text-lg font-extrabold text-[#1f1216]">{task.topicTitle}</h2>

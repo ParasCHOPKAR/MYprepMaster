@@ -1,17 +1,22 @@
 import { addDaysIso, todayIsoDate } from "@/lib/utils/format";
 import { computeStudentAnalytics } from "./analytics.service";
 import {
+  ALL_DAY_KEYS,
   calculateFeasibilityReport,
+  compute24hVennMetrics,
   estimatePreparationBreakdown,
   getOrBuildStudentAvailability,
   hmToMinutes,
+  type Day24hVennMetrics,
 } from "./availability.service";
 import { getMappedTopicsForGoal } from "./planner.service";
 import { ROUTINE_TEMPLATES } from "./routine-templates";
 import type {
   DatabaseSchema,
+  DayKey,
   FeasibilityReport,
   PreparationTimeBreakdown,
+  RoutineActivityCategory,
   TopicMasteryStatus,
 } from "@/types/domain";
 
@@ -141,6 +146,10 @@ export interface StudentCommandCentrePayload {
   availabilityOverview: {
     routineMode: "DETAILED_24H" | "QUICK_CURATED";
     selectedRoutineLabel: string;
+    todayDayKey: DayKey;
+    maxDailyHours: number;
+    unallocatedUsagePct: number;
+    weeklyHolidays: DayKey[];
     todayAvailableHours: number;
     nextAvailableSlot: string;
     availableHoursPerWeek: number;
@@ -150,6 +159,15 @@ export interface StudentCommandCentrePayload {
     loggedHours: number;
     timeBreakdown: PreparationTimeBreakdown | null;
     feasibilityReport: FeasibilityReport | null;
+    todayCommitments?: Array<{
+      id: string;
+      title: string;
+      category: RoutineActivityCategory;
+      startHm: string;
+      endHm: string;
+      flexibility: "FIXED" | "FLEXIBLE";
+    }>;
+    allDaysBreakdown?: Record<DayKey, Day24hVennMetrics>;
   };
 }
 
@@ -589,22 +607,60 @@ export function getStudentCommandCentre(
       chapterPerformance,
     },
     availabilityOverview: (() => {
+      const jsDowFallback = new Date(`${today}T00:00:00.000Z`).getUTCDay();
+      const todayDayKeyFallback = (["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const)[jsDowFallback];
+      const { availability, commitments } = getOrBuildStudentAvailability(db, userId);
+      const unallocPct = availability.unallocatedUsagePct ?? 70;
+      const holidays = availability.weeklyHolidays || [];
+      const allDaysBreakdown = {} as Record<DayKey, Day24hVennMetrics>;
+      for (const dk of ALL_DAY_KEYS) {
+        allDaysBreakdown[dk] = compute24hVennMetrics({
+          dayKey: dk,
+          commitments,
+          maxDailyHours: availability.maxDailyHours,
+          unallocatedUsagePct: unallocPct,
+          isHoliday: holidays.includes(dk),
+        });
+      }
+      const todayCommitments = commitments
+        .filter((c) => c.days.includes(todayDayKeyFallback))
+        .sort((a, b) => hmToMinutes(a.startHm) - hmToMinutes(b.startHm))
+        .map((c) => ({
+          id: c.id,
+          title: c.title,
+          category: c.category,
+          startHm: c.startHm,
+          endHm: c.endHm,
+          flexibility: (c.flexibility ?? "FIXED") as "FIXED" | "FLEXIBLE",
+        }));
+
       if (!activeGoal) {
         return {
-          routineMode: "DETAILED_24H" as const,
-          selectedRoutineLabel: "Not Configured",
-          todayAvailableHours: 0,
-          nextAvailableSlot: "Configure availability",
-          availableHoursPerWeek: 0,
+          routineMode: availability.routineMode ?? ("DETAILED_24H" as const),
+          selectedRoutineLabel: commitments.length > 0 ? "Custom 24-Hour Routine" : "Not Configured",
+          todayDayKey: todayDayKeyFallback,
+          maxDailyHours: availability.maxDailyHours,
+          unallocatedUsagePct: unallocPct,
+          weeklyHolidays: holidays,
+          todayAvailableHours: Number(((allDaysBreakdown[todayDayKeyFallback]?.studyTotalMinutes ?? 0) / 60).toFixed(1)),
+          nextAvailableSlot: allDaysBreakdown[todayDayKeyFallback]?.freeSlots?.[0]
+            ? `${allDaysBreakdown[todayDayKeyFallback].freeSlots[0].startHm} – ${allDaysBreakdown[todayDayKeyFallback].freeSlots[0].endHm}`
+            : "Configure availability",
+          availableHoursPerWeek: Number(
+            (
+              Object.values(allDaysBreakdown).reduce((s, d) => s + d.studyTotalMinutes, 0) / 60
+            ).toFixed(1)
+          ),
           totalAvailableHours: 0,
           estimatedRequiredHours: 0,
           remainingHours: 0,
           loggedHours: analytics.study.totalStudyHours,
           timeBreakdown: null,
           feasibilityReport: null,
+          todayCommitments,
+          allDaysBreakdown,
         };
       }
-      const { availability } = getOrBuildStudentAvailability(db, userId);
       const timeBreakdown =
         activePlan?.timeBreakdown ??
         estimatePreparationBreakdown(db, userId, activeGoal, mappedTopics);
@@ -616,9 +672,7 @@ export function getStudentCommandCentre(
           sum + arr.reduce((a, s) => a + Math.max(0, hmToMinutes(s.endHm) - hmToMinutes(s.startHm)), 0),
         0
       );
-      const jsDow = new Date(`${today}T00:00:00.000Z`).getUTCDay();
-      const dayKey = (["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const)[jsDow];
-      const todaySlots = availability.weeklySlots[dayKey] || [];
+      const todaySlots = availability.weeklySlots[todayDayKeyFallback] || [];
       const todayAvailMins = todaySlots.reduce(
         (a, s) => a + Math.max(0, hmToMinutes(s.endHm) - hmToMinutes(s.startHm)),
         0
@@ -636,6 +690,10 @@ export function getStudentCommandCentre(
       return {
         routineMode: availability.routineMode ?? activeGoal.routineMode ?? "DETAILED_24H",
         selectedRoutineLabel,
+        todayDayKey: todayDayKeyFallback,
+        maxDailyHours: availability.maxDailyHours,
+        unallocatedUsagePct: unallocPct,
+        weeklyHolidays: holidays,
         todayAvailableHours: Number((todayAvailMins / 60).toFixed(1)),
         nextAvailableSlot,
         availableHoursPerWeek: Number((availWeeklyMins / 60).toFixed(1)),
@@ -645,6 +703,8 @@ export function getStudentCommandCentre(
         loggedHours,
         timeBreakdown,
         feasibilityReport,
+        todayCommitments,
+        allDaysBreakdown,
       };
     })(),
   };

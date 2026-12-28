@@ -36,7 +36,7 @@ function CustomRoutineContent() {
     unavailableDates: [],
     preferredSessionMinutes: 45,
     breakMinutes: 10,
-    maxDailyHours: 14,
+    maxDailyHours: 24,
     unallocatedUsagePct: 70,
   });
 
@@ -95,7 +95,7 @@ function CustomRoutineContent() {
             unavailableDates: draft.unavailableDates || [],
             preferredSessionMinutes: draft.preferredSessionMinutes || 45,
             breakMinutes: draft.breakMinutes || 10,
-            maxDailyHours: draft.maxDailyHours || 7,
+            maxDailyHours: draft.maxDailyHours || 24,
             unallocatedUsagePct: draft.unallocatedUsagePct ?? 70,
           });
           setLoading(false);
@@ -115,11 +115,11 @@ function CustomRoutineContent() {
               unavailableDates: d.availability.unavailableDates || [],
               preferredSessionMinutes: d.availability.preferredSessionMinutes || 45,
               breakMinutes: d.availability.breakMinutes || 10,
-              // For unsaved initial routines, allow full un-capped custom calculation (up to 14h)
-              // so every user routine & slider adjustment reflects live instead of capping at 7h.
+              // For unsaved initial routines, allow full un-capped custom calculation (up to 24h)
+              // so every user routine & slider adjustment reflects live instead of capping at 7h or 14h.
               maxDailyHours: d.hasSavedRoutine
-                ? d.availability.maxDailyHours || 14
-                : 14,
+                ? d.availability.maxDailyHours || 24
+                : 24,
               unallocatedUsagePct: d.availability.unallocatedUsagePct ?? 70,
             });
           }

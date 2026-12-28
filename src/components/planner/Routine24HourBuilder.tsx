@@ -33,6 +33,7 @@ import {
   formatMinutesAsHmLabel,
   getFriendlyCategory,
 } from "@/lib/utils/routine-ui";
+import { Routine24HourVennDiagram } from "@/components/planner/Routine24HourVennDiagram";
 import type { DayKey, RoutineActivityCategory, StudentCommitment } from "@/types/domain";
 
 const DAY_LABELS: Record<DayKey, string> = {
@@ -632,7 +633,7 @@ export function Routine24HourBuilder({
             {!isHoliday && calc.freeStudyMinutes > Math.round(state.maxDailyHours * 60) && (
               <button
                 type="button"
-                onClick={() => onChange({ ...state, maxDailyHours: 14 })}
+                onClick={() => onChange({ ...state, maxDailyHours: 24 })}
                 className="mt-1 text-left text-[10px] font-bold text-[#f8d77d] underline hover:text-white"
               >
                 Capped at {state.maxDailyHours}h ({formatDurationHuman(calc.freeStudyMinutes)} open) — Unlock →
@@ -641,21 +642,36 @@ export function Routine24HourBuilder({
           </div>
         </div>
 
-        {/* Clean 24-Hour Timeline Bar (12 AM to 12 AM) */}
+        {/* Clean 24-Hour Timeline Bar (Proportional 0%–100% Ruler: 12 AM to 12 AM) */}
         <div className="space-y-1.5">
-          <div className="relative h-9 rounded-xl bg-amber-50 border border-amber-200 overflow-hidden">
+          <div className="relative h-10 rounded-xl bg-amber-50 border border-amber-200 overflow-hidden">
+            {/* Exact proportional dashed reference ticks at 6 AM (25%), 12 PM (50%), 6 PM (75%) */}
+            {[25, 50, 75].map((pct) => (
+              <div
+                key={`guide-${pct}`}
+                style={{ left: `${pct}%` }}
+                className="pointer-events-none absolute top-0 bottom-0 z-10 border-l border-dashed border-[#7a0d27]/30"
+              />
+            ))}
             {timelineSlices.map((act, idx) => {
               const leftPct = (act.startMin / 1440) * 100;
-              const widthPct = Math.max(1.2, ((act.endMin - act.startMin) / 1440) * 100);
+              const sliceMins = Math.max(1, act.endMin - act.startMin);
+              const widthPct = Math.max(1.2, (sliceMins / 1440) * 100);
               const isStudy = act.category === "STUDY_LEARNING";
+              const barLabel =
+                widthPct >= 16
+                  ? `${act.title} • ${formatDurationHuman(sliceMins)}`
+                  : widthPct >= 7
+                  ? act.title
+                  : "";
               return (
                 <button
                   key={`bar-${act.id}-${act.startMin}-${idx}`}
                   type="button"
                   onClick={() => openEditModal(act.raw)}
-                  title={`${act.title} • ${formatMinutesAsHmLabel(act.startMin)}–${formatMinutesAsHmLabel(act.endMin)}`}
+                  title={`${act.title} • ${formatMinutesAsHmLabel(act.startMin)}–${formatMinutesAsHmLabel(act.endMin)} (${formatDurationHuman(sliceMins)})`}
                   style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
-                  className={`absolute top-0 bottom-0 border-r border-white/70 text-[10px] font-bold truncate px-1.5 transition hover:brightness-95 ${
+                  className={`absolute top-0 bottom-0 z-20 border-r border-white/70 text-[10px] font-bold truncate px-1.5 transition hover:brightness-95 ${
                     isStudy
                       ? "bg-emerald-500 text-white"
                       : act.raw.flexibility === "FLEXIBLE"
@@ -663,17 +679,49 @@ export function Routine24HourBuilder({
                       : "bg-[#dfc0c8] text-[#2b1016]"
                   }`}
                 >
-                  {widthPct >= 7 ? act.title : ""}
+                  {barLabel}
                 </button>
               );
             })}
           </div>
-          <div className="flex justify-between text-[10px] font-bold text-[#6e5a60] px-0.5">
-            <span>12:00 AM</span>
-            <span>6:00 AM</span>
-            <span>12:00 PM</span>
-            <span>6:00 PM</span>
-            <span>12:00 AM</span>
+          {/* True Proportional Time Axis */}
+          <div className="relative h-6 text-[10px] font-bold text-[#6e5a60] select-none">
+            <span className="absolute left-0 top-0 flex flex-col items-start">
+              <span className="w-px h-1.5 bg-[#b897a0]" />
+              <span>12:00 AM</span>
+            </span>
+            <span className="hidden sm:flex absolute left-[12.5%] -translate-x-1/2 top-0 flex-col items-center text-[9px] text-[#8d767c]">
+              <span className="w-px h-1 bg-[#d8c1c7]" />
+              <span>3 AM</span>
+            </span>
+            <span className="absolute left-[25%] -translate-x-1/2 top-0 flex flex-col items-center">
+              <span className="w-px h-1.5 bg-[#7a0d27]" />
+              <span className="text-[#7a0d27]">6:00 AM</span>
+            </span>
+            <span className="hidden sm:flex absolute left-[37.5%] -translate-x-1/2 top-0 flex-col items-center text-[9px] text-[#8d767c]">
+              <span className="w-px h-1 bg-[#d8c1c7]" />
+              <span>9 AM</span>
+            </span>
+            <span className="absolute left-[50%] -translate-x-1/2 top-0 flex flex-col items-center">
+              <span className="w-px h-1.5 bg-[#7a0d27]" />
+              <span className="text-[#7a0d27]">12:00 PM</span>
+            </span>
+            <span className="hidden sm:flex absolute left-[62.5%] -translate-x-1/2 top-0 flex-col items-center text-[9px] text-[#8d767c]">
+              <span className="w-px h-1 bg-[#d8c1c7]" />
+              <span>3 PM</span>
+            </span>
+            <span className="absolute left-[75%] -translate-x-1/2 top-0 flex flex-col items-center">
+              <span className="w-px h-1.5 bg-[#7a0d27]" />
+              <span className="text-[#7a0d27]">6:00 PM</span>
+            </span>
+            <span className="hidden sm:flex absolute left-[87.5%] -translate-x-1/2 top-0 flex-col items-center text-[9px] text-[#8d767c]">
+              <span className="w-px h-1 bg-[#d8c1c7]" />
+              <span>9 PM</span>
+            </span>
+            <span className="absolute right-0 top-0 flex flex-col items-end">
+              <span className="w-px h-1.5 bg-[#b897a0]" />
+              <span>12:00 AM</span>
+            </span>
           </div>
         </div>
 
@@ -789,7 +837,9 @@ export function Routine24HourBuilder({
             <span className="text-[11px] font-bold text-[#4b232d]">
               Daily Study Cap:{" "}
               <span className="text-[#7a0d27]">
-                {state.maxDailyHours >= 14 ? "Auto (No extra cap, up to 14h)" : `Max ${state.maxDailyHours} hrs/day`}
+                {state.maxDailyHours >= 24
+                  ? "Auto (No cap — uses all allocated study time)"
+                  : `Max ${state.maxDailyHours} hrs/day`}
               </span>
             </span>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -799,7 +849,7 @@ export function Routine24HourBuilder({
                 { label: "8h", val: 8 },
                 { label: "10h", val: 10 },
                 { label: "12h", val: 12 },
-                { label: "Auto (Full)", val: 14 },
+                { label: "Auto (Full)", val: 24 },
               ].map((capOpt) => (
                 <button
                   key={capOpt.val}
@@ -817,6 +867,17 @@ export function Routine24HourBuilder({
             </div>
           </div>
         </div>
+
+        {/* 24-Hour Venn Diagram Summary (Fixed vs Study vs Rest Buffer = 24 hrs) */}
+        <Routine24HourVennDiagram
+          commitments={state.commitments}
+          weeklyHolidays={state.weeklyHolidays}
+          maxDailyHours={state.maxDailyHours}
+          unallocatedUsagePct={unallocPct}
+          controlledDay={activeDay}
+          onDayChange={setActiveDay}
+          title={`${FULL_DAY_LABELS[activeDay]} — 24-Hour Venn Breakdown`}
+        />
       </div>
 
       {/* Add & Edit Activities for Selected Day */}
@@ -1234,13 +1295,13 @@ export function Routine24HourBuilder({
             <input
               type="number"
               min={1}
-              max={14}
+              max={24}
               step={0.5}
               value={state.maxDailyHours}
               onChange={(e) =>
                 onChange({
                   ...state,
-                  maxDailyHours: Math.max(1, Math.min(14, Number(e.target.value) || 4)),
+                  maxDailyHours: Math.max(1, Math.min(24, Number(e.target.value) || 4)),
                 })
               }
               className="w-full px-3 py-2 rounded-xl border border-[#e3cfd4]"

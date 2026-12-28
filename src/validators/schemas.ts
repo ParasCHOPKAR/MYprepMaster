@@ -30,13 +30,13 @@ export const loginSchema = z.object({
 });
 
 export const weeklyAvailabilitySchema = z.object({
-  mon: z.number().min(0).max(16),
-  tue: z.number().min(0).max(16),
-  wed: z.number().min(0).max(16),
-  thu: z.number().min(0).max(16),
-  fri: z.number().min(0).max(16),
-  sat: z.number().min(0).max(16),
-  sun: z.number().min(0).max(16),
+  mon: z.number().min(0).max(24),
+  tue: z.number().min(0).max(24),
+  wed: z.number().min(0).max(24),
+  thu: z.number().min(0).max(24),
+  fri: z.number().min(0).max(24),
+  sat: z.number().min(0).max(24),
+  sun: z.number().min(0).max(24),
 });
 
 export const goalSchema = z.object({
@@ -44,7 +44,7 @@ export const goalSchema = z.object({
   targetPostIds: z.array(z.string()).min(1, "Select at least one target post"),
   preparationLevel: z.enum(["BEGINNER", "INTERMEDIATE", "ADVANCED"]),
   durationMonths: z.number().min(1).max(36),
-  dailyHours: z.number().min(1).max(16),
+  dailyHours: z.number().min(1).max(24),
   weeklyAvailability: weeklyAvailabilitySchema.optional(),
   preferredWindows: z
     .array(z.enum(["MORNING", "AFTERNOON", "EVENING", "NIGHT"]))
@@ -170,11 +170,12 @@ export const questionCreateSchema = z.object({
 
 const dayKeyEnum = z.enum(["mon", "tue", "wed", "thu", "fri", "sat", "sun"]);
 const hhmmRegex = /^([01]\d|2[0-3]):[0-5]\d$/;
+const slotEndHmRegex = /^(([01]\d|2[0-3]):[0-5]\d|24:00)$/;
 
 export const availabilitySlotSchema = z.object({
   id: z.string().min(1),
   startHm: z.string().regex(hhmmRegex, "Use HH:MM 24h format"),
-  endHm: z.string().regex(hhmmRegex, "Use HH:MM 24h format"),
+  endHm: z.string().regex(slotEndHmRegex, "Use HH:MM 24h format (or 24:00)"),
   label: z.string().max(80).optional(),
 });
 
@@ -243,7 +244,7 @@ export const availabilitySchema = z.object({
   unavailableDates: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).default([]),
   preferredSessionMinutes: z.number().min(20).max(180).default(45),
   breakMinutes: z.number().min(5).max(60).default(10),
-  maxDailyHours: z.number().min(1).max(14).default(8),
+  maxDailyHours: z.number().min(1).max(24).default(8),
   preferredLanguage: z.enum(["EN", "HI", "MR", "BOTH"]).optional(),
   commitments: z.array(commitmentSchema).default([]),
   recalculatePlan: z.boolean().optional(),

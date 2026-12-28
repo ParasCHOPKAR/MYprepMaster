@@ -17,6 +17,7 @@ import type {
   PlanProposal,
   PlanProposalChange,
   RecommendedPlanOption,
+  StudentAvailability,
   StudyPlan,
   StudySession,
   Topic,
@@ -263,7 +264,9 @@ function buildConflictFreeDailyTemplate(
   dailyMinutes: number,
   prefersPracticeHeavy: boolean,
   dailyMcqOverride?: number,
-  ratios?: { learn: number; rev: number; prac: number }
+  ratios?: { learn: number; rev: number; prac: number },
+  availability?: StudentAvailability,
+  hasWorkCommitment = false
 ): ArchitectDailyTimeSlot[] {
   const profile = goal.architectProfile;
   const wakeMin = parseHmToMins(profile?.wakeUpTime, 6 * 60); // 6:00 AM default
@@ -282,7 +285,10 @@ function buildConflictFreeDailyTemplate(
   const blockedEnd = isWorking ? Math.min(sleepMin, workEnd + Math.floor(commute / 2)) : -1;
   const householdBuffer = Math.min(150, profile?.householdMinutes ?? 30);
   const breaksCount = Math.max(1, Math.min(6, profile?.preferredBreaksCount ?? 3));
-  const gapBetweenSlots = Math.max(10, Math.min(25, Math.round(breaksCount * 5)));
+  const gapBetweenSlots = Math.max(
+    10,
+    Math.min(25, availability?.breakMinutes ?? Math.round(breaksCount * 5))
+  );
   const learnModeHint =
     profile?.learningStyle === "VIDEOS"
       ? "Video lecture + concise notes"
@@ -297,24 +303,43 @@ function buildConflictFreeDailyTemplate(
   const revPct = ratios?.rev ?? 0.2;
   const pracPct = ratios?.prac ?? Math.max(0.15, 1 - learnPct - revPct);
 
-  // Find conflict-free candidate time blocks prioritizing morning then evening
+  // Use actual conflict-free 24h routine slots when available (except if work shift was configured solely in profile without work commitments)
   const candidateWindows: Array<{ start: number; end: number }> = [];
-  if (isWorking && blockedStart > wakeMin + 45) {
-    candidateWindows.push({ start: wakeMin + 15, end: blockedStart - 10 });
+  if (availability?.weeklySlots && (!isWorking || hasWorkCommitment)) {
+    const sampleDays: Array<keyof WeeklyAvailability> = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+    const firstActiveDay = sampleDays.find(
+      (d) =>
+        !(availability.weeklyHolidays || []).includes(d) &&
+        (availability.weeklySlots[d] || []).length > 0
+    );
+    if (firstActiveDay) {
+      for (const sl of availability.weeklySlots[firstActiveDay]) {
+        const st = hmToMinutes(sl.startHm, 6 * 60);
+        const en = hmToMinutes(sl.endHm, 12 * 60);
+        if (en - st >= 25) {
+          candidateWindows.push({ start: st, end: en });
+        }
+      }
+    }
   }
-  if (isWorking && sleepMin - 20 > blockedEnd + 45) {
-    candidateWindows.push({
-      start: blockedEnd + 15 + Math.round(householdBuffer * 0.5),
-      end: sleepMin - 15,
-    });
-  }
-  if (!isWorking) {
-    candidateWindows.push({ start: wakeMin + 15, end: 13 * 60 });
-    candidateWindows.push({
-      start: 14 * 60 + 15 + Math.round(householdBuffer * 0.5),
-      end: 18 * 60 + 30,
-    });
-    candidateWindows.push({ start: 19 * 60 + 30, end: sleepMin - 15 });
+  if (candidateWindows.length === 0) {
+    if (isWorking && blockedStart > wakeMin + 45) {
+      candidateWindows.push({ start: wakeMin + 15, end: blockedStart - 10 });
+    }
+    if (isWorking && sleepMin - 20 > blockedEnd + 45) {
+      candidateWindows.push({
+        start: blockedEnd + 15 + Math.round(householdBuffer * 0.5),
+        end: sleepMin - 15,
+      });
+    }
+    if (!isWorking) {
+      candidateWindows.push({ start: wakeMin + 15, end: 13 * 60 });
+      candidateWindows.push({
+        start: 14 * 60 + 15 + Math.round(householdBuffer * 0.5),
+        end: 18 * 60 + 30,
+      });
+      candidateWindows.push({ start: 19 * 60 + 30, end: sleepMin - 15 });
+    }
   }
 
   const slotsNeeded: Array<{
@@ -385,7 +410,9 @@ function generateArchitectReport(
   rankedQueue: Array<{ topic: Topic; score: number; reason: string }>,
   weeklyHours: number,
   totalDays: number,
-  override?: GoalPlanOverride
+  override?: GoalPlanOverride,
+  availability?: StudentAvailability,
+  hasWorkCommitment = false
 ): ArchitectPlanReport {
   const completedCount = topics.length - rankedQueue.length;
   const remainingCount = rankedQueue.length;
@@ -437,7 +464,9 @@ function generateArchitectReport(
     dailyMinutes,
     prefersPracticeHeavy,
     override?.dailyMcqOverride,
-    ratios
+    ratios,
+    availability,
+    hasWorkCommitment
   );
 
   const riskTopicsCount = !isFeasibleWithinWindow
@@ -704,6 +733,11 @@ function buildPlanArtifacts(
     );
   }
 
+  const { availability, commitments } = getOrBuildStudentAvailability(db, userId);
+  const hasWorkCommitment = commitments.some(
+    (c) => c.category === "WORK" || c.category === "COLLEGE"
+  );
+
   const architectReport = generateArchitectReport(
     db,
     userId,
@@ -712,10 +746,10 @@ function buildPlanArtifacts(
     rankedQueue,
     weeklyHours,
     totalDays,
-    override
+    override,
+    availability,
+    hasWorkCommitment
   );
-
-  const { availability } = getOrBuildStudentAvailability(db, userId);
   const effectiveGoal: UserGoal = {
     ...goal,
     dailyHours: effectiveDailyHours,
@@ -795,15 +829,28 @@ function buildPlanArtifacts(
     if (holidaySet.has(dayKey)) continue;
     if (profile?.weekendAvailability === "NO" && (dayIdx === 0 || dayIdx === 6)) continue;
 
+    const rawDaySlots = availability.weeklySlots?.[dayKey] || [];
+    const daySlotsTotalMins = rawDaySlots.reduce(
+      (sum, sl) => sum + Math.max(0, hmToMinutes(sl.endHm) - hmToMinutes(sl.startHm)),
+      0
+    );
+    const daySlotCapHours = daySlotsTotalMins > 0 ? Number((daySlotsTotalMins / 60).toFixed(1)) : 0;
+
     let dayHours =
       override?.dailyHoursOverride !== undefined
-        ? override.dailyHoursOverride
+        ? daySlotCapHours > 0
+          ? Math.min(daySlotCapHours, override.dailyHoursOverride)
+          : override.dailyHoursOverride
+        : daySlotCapHours > 0
+        ? daySlotCapHours
         : goal.weeklyAvailability
         ? goal.weeklyAvailability[dayKey]
         : goal.dailyHours;
 
     if (override?.optionKey === "WEEKEND_BOOSTER" && (dayIdx === 0 || dayIdx === 6)) {
-      dayHours = Number(Math.min(10, dayHours * 1.45).toFixed(1));
+      dayHours = Number(
+        Math.min(daySlotCapHours > 0 ? daySlotCapHours : 14, dayHours * 1.45).toFixed(1)
+      );
     }
 
     if (
@@ -823,7 +870,7 @@ function buildPlanArtifacts(
     const pracBudget = Math.max(25, dayMinutes - learnBudget - revBudget);
 
     // Deterministic slot-allocator across the student's actual conflict-free 24h free windows
-    const daySlots = (availability.weeklySlots?.[dayKey] || []).map((sl) => ({
+    const daySlots = rawDaySlots.map((sl) => ({
       start: hmToMinutes(sl.startHm, 6 * 60),
       end: hmToMinutes(sl.endHm, 12 * 60),
       cursor: hmToMinutes(sl.startHm, 6 * 60),
@@ -844,10 +891,11 @@ function buildPlanArtifacts(
 
     let remainingLearn = learnBudget;
     let studyBlocksToday = 0;
+    const maxStudyBlocks = Math.max(2, Math.min(6, Math.ceil(learnBudget / 70)));
     let consecutiveHardCount = 0;
     let lastStudiedTopic = fallbackQueue[0]?.topic;
 
-    while (remainingLearn >= 35 && fallbackQueue.length > 0 && studyBlocksToday < 2) {
+    while (remainingLearn >= 35 && fallbackQueue.length > 0 && studyBlocksToday < maxStudyBlocks) {
       let picked = fallbackQueue[topicCursor % fallbackQueue.length];
       if (consecutiveHardCount >= 1 && picked.topic.difficulty === "HARD" && fallbackQueue.length > 1) {
         const alt = fallbackQueue.find((q) => q.topic.difficulty !== "HARD");
@@ -960,7 +1008,29 @@ function roundHalfHour(hours: number): number {
   return Math.round(hours * 2) / 2;
 }
 
-function computeMaxSafeFreeHoursPerDay(goal: UserGoal): number {
+function computeMaxSafeFreeHoursPerDay(
+  goal: UserGoal,
+  availability?: StudentAvailability
+): number {
+  if (availability?.weeklySlots) {
+    const holidays = new Set(availability.weeklyHolidays || []);
+    const activeDays = DAY_KEYS.filter((d) => !holidays.has(d));
+    const totalMins = activeDays.reduce((sum, day) => {
+      const slots = availability.weeklySlots[day] || [];
+      return (
+        sum +
+        slots.reduce(
+          (acc, s) => acc + Math.max(0, hmToMinutes(s.endHm) - hmToMinutes(s.startHm)),
+          0
+        )
+      );
+    }, 0);
+    if (totalMins > 0 && activeDays.length > 0) {
+      const avgFreeHrs = roundHalfHour(totalMins / activeDays.length / 60);
+      return Math.min(availability.maxDailyHours || 24, Math.max(1.5, avgFreeHrs));
+    }
+  }
+
   const profile = goal.architectProfile;
   const wakeMin = parseHmToMins(profile?.wakeUpTime, 6 * 60);
   let sleepMin = parseHmToMins(profile?.sleepTime, 22 * 60 + 30);
@@ -980,7 +1050,7 @@ function computeMaxSafeFreeHoursPerDay(goal: UserGoal): number {
   const essentialMealBreakMins = 90;
 
   const freeMins = Math.max(150, awakeMins - workMins - commuteMins - householdMins - essentialMealBreakMins);
-  return Math.min(10.5, Math.max(2.5, roundHalfHour(freeMins / 60)));
+  return Math.min(12, Math.max(2.5, roundHalfHour(freeMins / 60)));
 }
 
 export function analyzeGoalRequirements(
@@ -988,6 +1058,7 @@ export function analyzeGoalRequirements(
   userId: string,
   goal: UserGoal
 ): GoalAnalysisSummary {
+  const { availability } = getOrBuildStudentAvailability(db, userId);
   const goalFilter: GoalFilterType = goal.goalFilter ?? "BALANCED_EXAM_READY";
   const topics = getMappedTopicsForGoal(db, goal);
   const completedIds = new Set(
@@ -1051,7 +1122,8 @@ export function analyzeGoalRequirements(
   const effectiveStudyDays = Math.max(30, Math.round(windowDays * 0.86));
 
   const rawNeededPerDay = estimatedRequiredTotalHours / effectiveStudyDays;
-  const maxSafeFreeHoursPerDay = computeMaxSafeFreeHoursPerDay(goal);
+  const maxSafeFreeHoursPerDay = computeMaxSafeFreeHoursPerDay(goal, availability);
+  const sustainableStudyCeiling = Math.min(maxSafeFreeHoursPerDay, 12);
 
   const minFloorForGoal =
     goalFilter === "TOP_RANK_INTENSIVE"
@@ -1065,8 +1137,8 @@ export function analyzeGoalRequirements(
       : 4.0;
 
   const systemRecommendedDailyHours = Math.min(
-    maxSafeFreeHoursPerDay,
-    Math.max(minFloorForGoal > maxSafeFreeHoursPerDay ? 2.5 : minFloorForGoal, roundHalfHour(rawNeededPerDay))
+    sustainableStudyCeiling,
+    Math.max(minFloorForGoal > sustainableStudyCeiling ? 2.5 : minFloorForGoal, roundHalfHour(rawNeededPerDay))
   );
 
   const recommendedDurationMonths = Math.max(
@@ -1799,18 +1871,41 @@ export function adaptPlanOnAvailabilityChange(
   const goal = db.userGoals.find((g) => g.userId === userId && g.isActive);
   if (!goal) return null;
 
-  const { availability } = getOrBuildStudentAvailability(db, userId);
-  const totalWeeklyMins = Object.values(availability.weeklySlots).reduce(
-    (sum, slots) =>
-      sum +
-      slots.reduce(
-        (acc, sl) => acc + Math.max(0, hmToMinutes(sl.endHm) - hmToMinutes(sl.startHm)),
-        0
-      ),
-    0
-  );
+  const { availability, commitments } = getOrBuildStudentAvailability(db, userId);
+  const updatedWeeklyAvailability: WeeklyAvailability = {
+    mon: 0,
+    tue: 0,
+    wed: 0,
+    thu: 0,
+    fri: 0,
+    sat: 0,
+    sun: 0,
+  };
+  let activeDaysCount = 0;
+  let totalWeeklyMins = 0;
+  const holidaySet = new Set(availability.weeklyHolidays || []);
+  for (const dayKey of ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const) {
+    if (holidaySet.has(dayKey)) {
+      updatedWeeklyAvailability[dayKey] = 0;
+      continue;
+    }
+    const dayMins = (availability.weeklySlots[dayKey] || []).reduce(
+      (acc, sl) => acc + Math.max(0, hmToMinutes(sl.endHm) - hmToMinutes(sl.startHm)),
+      0
+    );
+    updatedWeeklyAvailability[dayKey] = Number((dayMins / 60).toFixed(1));
+    if (dayMins > 0) activeDaysCount++;
+    totalWeeklyMins += dayMins;
+  }
+  goal.weeklyAvailability = updatedWeeklyAvailability;
   if (totalWeeklyMins > 0) {
-    goal.dailyHours = Math.max(1, Number((totalWeeklyMins / 7 / 60).toFixed(1)));
+    goal.dailyHours = Math.max(
+      1,
+      Number((totalWeeklyMins / Math.max(1, activeDaysCount) / 60).toFixed(1))
+    );
+  }
+  if (commitments.length > 0) {
+    goal.routineMode = availability.routineMode ?? goal.routineMode;
   }
   goal.preferredSessionMinutes = availability.preferredSessionMinutes;
   goal.unavailableDates = availability.unavailableDates;
@@ -1824,7 +1919,7 @@ export function adaptPlanOnAvailabilityChange(
     userId,
     goal,
     availability.unavailableDates,
-    { ...ov, dailyHoursOverride: goal.dailyHours }
+    { ...ov, dailyHoursOverride: undefined }
   );
   return { plan, sessionsCount: sessions.length };
 }

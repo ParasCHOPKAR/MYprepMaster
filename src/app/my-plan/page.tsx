@@ -22,6 +22,7 @@ import { StudentShell } from "@/components/layout/StudentShell";
 import { Badge } from "@/components/ui/Badge";
 import { FeasibilityBreakdownPanel } from "@/components/planner/FeasibilityBreakdownPanel";
 import { formatMinutes, todayIsoDate } from "@/lib/utils/format";
+import { formatTimeSlotRange } from "@/lib/utils/routine-ui";
 import { useAppStore } from "@/stores/app-store";
 import { hasPlanFeature } from "@/lib/permissions/entitlements";
 import type { StudentCommandCentrePayload } from "@/services/command-centre.service";
@@ -1204,6 +1205,7 @@ export default function MyPlanPage() {
                               ? "MCQ Practice"
                               : "Mock Test"}{" "}
                             • {formatMinutes(s.scheduledMinutes)}
+                            {s.plannedTimeSlot ? ` • ${formatTimeSlotRange(s.plannedTimeSlot)}` : ""}
                             {s.isManual ? " • Added Manually" : ""}
                           </div>
                         </div>

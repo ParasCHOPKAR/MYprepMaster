@@ -56,6 +56,16 @@ export function formatHm12h(hm: string): string {
   return `${hour12}:${String(mm).padStart(2, "0")} ${period}`;
 }
 
+/**
+ * Converts a 24h slot string like "07:00 – 08:30" into "7:00 AM – 8:30 AM" cleanly.
+ */
+export function formatTimeSlotRange(slot?: string): string {
+  if (!slot) return "";
+  const parts = slot.split(/\s*[–-]\s*/);
+  if (parts.length !== 2) return formatHm12h(slot);
+  return `${formatHm12h(parts[0])} – ${formatHm12h(parts[1])}`;
+}
+
 export function formatMinutesAsHmLabel(mins: number): string {
   const clamped = Math.max(0, Math.min(1440, Math.round(mins)));
   if (clamped === 1440 || clamped === 0) return "12:00 AM";
