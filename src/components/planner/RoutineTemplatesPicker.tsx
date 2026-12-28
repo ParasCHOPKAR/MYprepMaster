@@ -44,7 +44,7 @@ export function RoutineTemplatesPicker({
           return (
             <div
               key={tpl.id}
-              className={`p-5 rounded-2xl border-2 transition space-y-3.5 flex flex-col justify-between ${
+              className={`p-3.5 sm:p-5 rounded-2xl border-2 transition space-y-3.5 flex flex-col justify-between ${
                 isSelected
                   ? "border-[#7a0d27] bg-[#fdf4f6] shadow-sm"
                   : "border-[#eadcdf] bg-white hover:border-[#cda3ae]"

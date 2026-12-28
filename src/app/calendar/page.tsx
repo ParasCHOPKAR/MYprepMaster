@@ -587,14 +587,14 @@ export default function CalendarTimerPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-7 gap-1.5 text-center text-[11px]">
+          <div className="grid grid-cols-7 gap-1 sm:gap-1.5 text-center text-[11px]">
             {["M", "T", "W", "T", "F", "S", "S"].map((lbl, idx) => (
               <div key={`${lbl}-${idx}`} className="font-bold text-[#6e5a60] py-1">
                 {lbl}
               </div>
             ))}
             {visibleCalendarCells.map((dt, idx) => {
-              if (!dt) return <div key={`empty-${idx}`} className="h-12" />;
+              if (!dt) return <div key={`empty-${idx}`} className="h-10 sm:h-12" />;
               const daySessions = sessions.filter((s) => s.date === dt);
               const isSelected = dt === activeCalDate;
               const hasDone = daySessions.some((s) => s.status === "COMPLETED");
@@ -612,7 +612,7 @@ export default function CalendarTimerPage() {
                       setDragSessionId(null);
                     }
                   }}
-                  className={`h-12 rounded-xl border p-1 flex flex-col items-center justify-center transition ${
+                  className={`h-10 sm:h-12 rounded-xl border p-0.5 sm:p-1 flex flex-col items-center justify-center transition ${
                     isSelected
                       ? "bg-[#7a0d27] text-white border-[#7a0d27] font-extrabold shadow-sm"
                       : "bg-[#faf6f2] hover:bg-[#fdf2f4] border-[#eadcdf] text-[#1f1216]"
@@ -657,7 +657,7 @@ export default function CalendarTimerPage() {
 
         <div className="grid lg:grid-cols-2 gap-6">
           {/* Persistent Live Focus Timer + Pomodoro Mode */}
-          <div className="bg-slate-900 text-white rounded-2xl p-6 space-y-4">
+          <div className="bg-slate-900 text-white rounded-2xl p-4 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex gap-1 bg-slate-800 p-1 rounded-lg text-[10px] font-bold">
                 {(
@@ -690,7 +690,7 @@ export default function CalendarTimerPage() {
                 <RotateCcw className="w-3 h-3" /> Reset
               </button>
             </div>
-            <div className="text-5xl font-mono font-bold tracking-tight">
+            <div className="text-4xl sm:text-5xl font-mono font-bold tracking-tight">
               {hh}:{mm}:{ss}
             </div>
 

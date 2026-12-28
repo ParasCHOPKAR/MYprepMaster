@@ -640,7 +640,7 @@ export default async function HomePage() {
             <div className="inline-block px-3 py-1 rounded-full bg-[#fef7e5] border border-[#edd086] text-[#8a5d07] text-[11px] font-bold uppercase tracking-wider mb-2">
               Transparent Plans
             </div>
-            <h2 className="text-3xl font-extrabold text-[#1f1216]">
+            <h2 className="text-2xl sm:text-3xl font-extrabold text-[#1f1216]">
               Choose the Exact Plan You Need
             </h2>
             <p className="text-xs sm:text-sm text-[#6e5a60] mt-2">

@@ -23,11 +23,11 @@ export function LiveIndianClock() {
   const hourDeg = clock ? ((clock.hours24 % 12) + clock.minutes / 60) * 30 : 0;
 
   return (
-    <div className="bg-white/10 backdrop-blur-xs border border-white/20 rounded-2xl px-4 py-3 flex items-center gap-4 text-white shrink-0">
+    <div className="bg-white/10 backdrop-blur-xs border border-white/20 rounded-2xl p-3 sm:px-4 sm:py-3 flex items-center gap-2.5 sm:gap-4 text-white w-full sm:w-auto max-w-full min-w-0">
       {/* Analog Indian Standard Time Dial */}
       <svg
         viewBox="0 0 80 80"
-        className="w-16 h-16 shrink-0 select-none"
+        className="w-12 h-12 sm:w-16 sm:h-16 shrink-0 select-none"
         role="img"
         aria-label={clock ? `Indian Standard Time analog clock: ${clock.fullTimestampLabel}` : "Live Indian Standard Time clock"}
       >
@@ -93,7 +93,7 @@ export function LiveIndianClock() {
           <Globe2 className="w-3 h-3" />
           Indian Standard Time (IST • UTC+05:30)
         </div>
-        <div className="text-xl sm:text-2xl font-extrabold font-mono tracking-tight text-white tabular-nums mt-0.5">
+        <div className="text-lg sm:text-2xl font-extrabold font-mono tracking-tight text-white tabular-nums mt-0.5">
           {clock ? clock.time12h : "--:--:-- --"}
         </div>
         <div className="text-[11px] text-[#f6dce2] flex flex-wrap items-center gap-2 mt-0.5">

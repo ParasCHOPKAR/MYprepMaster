@@ -28,13 +28,13 @@ export function PricingGrid({
         <div className="text-xs text-[#5d4249]">
           <strong className="text-[#1f1216]">Simple, transparent pricing:</strong> switch billing cycles before checkout anytime.
         </div>
-        <div className="inline-flex items-center self-center sm:self-auto gap-1 bg-white p-1 rounded-xl border border-[#eadcdf] shadow-xs">
+        <div className="inline-flex flex-wrap justify-center items-center self-center sm:self-auto gap-1 bg-white p-1 rounded-xl border border-[#eadcdf] shadow-xs max-w-full">
           {(["MONTHLY", "ANNUAL"] as const).map((cycle) => (
             <button
               key={cycle}
               type="button"
               onClick={() => setBillingCycle(cycle)}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
+              className={`px-2.5 sm:px-3.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition ${
                 billingCycle === cycle
                   ? "bg-[#7a0d27] text-white"
                   : "text-[#5d4249] hover:text-[#1f1216]"
@@ -69,7 +69,7 @@ export function PricingGrid({
           return (
             <div
               key={plan.id}
-              className={`rounded-2xl p-6 flex flex-col border transition-all ${
+              className={`rounded-2xl p-4 sm:p-6 flex flex-col border transition-all ${
                 isFeatured
                   ? "bg-gradient-to-b from-[#7a0d27] to-[#4d0718] text-white border-[#7a0d27] shadow-xl shadow-[#7a0d27]/15"
                   : "bg-white text-[#1f1216] border-[#eadcdf] shadow-sm"
@@ -101,7 +101,7 @@ export function PricingGrid({
               </p>
 
               <div className="my-5">
-                <span className="text-3xl font-extrabold">₹{displayPrice}</span>
+                <span className="text-2xl sm:text-3xl font-extrabold">₹{displayPrice}</span>
                 <span className="text-xs opacity-75"> / {periodLabel}</span>
                 {plan.monthlyPriceInr > 0 && billingCycle === "MONTHLY" && plan.annualPriceInr > 0 && (
                   <div className="text-[11px] opacity-80 mt-1">

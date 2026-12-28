@@ -5,10 +5,10 @@ export default function ContactPage() {
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       <PublicHeader />
-      <main className="max-w-4xl mx-auto px-4 py-12 space-y-6 w-full">
-        <h1 className="text-3xl font-extrabold text-slate-900">Contact &amp; Grievance Desk</h1>
-        <div className="grid md:grid-cols-2 gap-6">
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-3">
+      <main className="max-w-4xl mx-auto px-3 sm:px-4 py-8 sm:py-12 space-y-6 w-full">
+        <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900">Contact &amp; Grievance Desk</h1>
+        <div className="grid md:grid-cols-2 gap-4 sm:gap-6">
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 space-y-3">
             <h2 className="font-bold text-slate-900">Student &amp; Content Support</h2>
             <p className="text-sm text-slate-600">
               Registered students can report syllabus errors, question key discrepancies, or

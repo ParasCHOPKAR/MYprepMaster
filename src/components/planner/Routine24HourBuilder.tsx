@@ -446,7 +446,7 @@ export function Routine24HourBuilder({
       )}
 
       {/* Clean Day Picker */}
-      <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
+      <div className="grid grid-cols-2 min-[360px]:grid-cols-4 sm:grid-cols-7 gap-2">
         {ALL_DAY_KEYS.map((day) => {
           const holiday = state.weeklyHolidays.includes(day);
           const dayCalc = computeFreeStudyWindowsFrom24h(
@@ -487,9 +487,12 @@ export function Routine24HourBuilder({
 
       {/* WEEKLY CALENDAR VIEW (7-column drag-and-drop board) */}
       {viewMode === "WEEKLY_CALENDAR" && (
-        <div className="bg-white rounded-2xl border border-[#eadcdf] p-4 space-y-3 overflow-x-auto">
+        <div className="bg-white rounded-2xl border border-[#eadcdf] p-3.5 sm:p-4 space-y-3 overflow-x-auto">
           <div className="text-xs text-[#5d4249]">
             Drag any activity card into another day column to copy it there, or click any card to change its time.
+          </div>
+          <div className="text-[11px] font-bold text-[#7a0d27] sm:hidden">
+            ← Swipe horizontally to view all 7 days →
           </div>
           <div className="grid grid-cols-7 gap-2 min-w-[780px]">
             {ALL_DAY_KEYS.map((day) => {
@@ -759,7 +762,7 @@ export function Routine24HourBuilder({
         </div>
 
         {showHourlyGrid && (
-          <div className="grid grid-cols-12 sm:grid-cols-[repeat(24,minmax(0,1fr))] gap-1 pt-2 border-t border-[#f3e8eb]">
+          <div className="grid grid-cols-6 min-[360px]:grid-cols-8 sm:grid-cols-12 lg:grid-cols-[repeat(24,minmax(0,1fr))] gap-1 pt-2 border-t border-[#f3e8eb]">
             {Array.from({ length: 24 }, (_, hr) => {
               const mid = hr * 60 + 30;
               const hit = timelineSlices.find((a) => mid >= a.startMin && mid < a.endMin);

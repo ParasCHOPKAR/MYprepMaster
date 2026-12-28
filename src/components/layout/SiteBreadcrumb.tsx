@@ -45,7 +45,7 @@ export function SiteBreadcrumb({
             {isLast ? (
               <span
                 aria-current="page"
-                className="font-extrabold text-[#1f1216] truncate max-w-[200px] sm:max-w-[320px]"
+                className="font-extrabold text-[#1f1216] truncate max-w-[155px] min-[375px]:max-w-[200px] sm:max-w-[320px]"
               >
                 {text}
               </span>

@@ -925,7 +925,7 @@ export default function DashboardPage() {
 
         {/* E. Performance & Subject Progress Overview */}
         <div className="grid lg:grid-cols-2 gap-6">
-          <div className="bg-white rounded-2xl border border-[#eadcdf] p-5 shadow-xs space-y-4">
+          <div className="bg-white rounded-2xl border border-[#eadcdf] p-4 sm:p-5 shadow-xs space-y-4 min-w-0">
             <div className="flex items-center justify-between">
               <h2 className="font-extrabold text-[#1f1216] text-sm flex items-center gap-2">
                 <TrendingUp className="w-4 h-4 text-[#7a0d27]" />
@@ -971,7 +971,7 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          <div className="bg-white rounded-2xl border border-[#eadcdf] p-5 shadow-xs space-y-4">
+          <div className="bg-white rounded-2xl border border-[#eadcdf] p-4 sm:p-5 shadow-xs space-y-4 min-w-0">
             <div className="flex items-center justify-between">
               <h2 className="font-extrabold text-[#1f1216] text-sm">
                 7-Day Study Consistency
@@ -982,15 +982,15 @@ export default function DashboardPage() {
                 </Link>
               )}
             </div>
-            <div className="grid grid-cols-7 gap-2 items-end h-28 pt-2">
+            <div className="grid grid-cols-7 gap-1 sm:gap-2 items-end h-28 pt-2">
               {analytics?.study.weeklyHoursChart.map((d) => (
-                <div key={d.date} className="flex flex-col items-center gap-1 h-full justify-end">
-                  <div className="text-[10px] text-[#6e5a60] font-semibold">{d.hours}h</div>
+                <div key={d.date} className="flex flex-col items-center gap-1 h-full justify-end min-w-0">
+                  <div className="text-[9px] sm:text-[10px] text-[#6e5a60] font-semibold truncate">{d.hours}h</div>
                   <div
                     className="w-full rounded-t-md bg-[#7a0d27]/85 min-h-[4px]"
                     style={{ height: `${Math.min(100, Math.max(6, d.hours * 16))}%` }}
                   />
-                  <div className="text-[10px] text-[#6e5a60]">{d.label}</div>
+                  <div className="text-[9px] sm:text-[10px] text-[#6e5a60] truncate">{d.label}</div>
                 </div>
               ))}
             </div>

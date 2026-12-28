@@ -354,8 +354,8 @@ function SubscriptionInner() {
                 )}
               </div>
 
-              <div className="text-right">
-                <div className="text-3xl font-extrabold">
+              <div className="text-left sm:text-right">
+                <div className="text-2xl sm:text-3xl font-extrabold">
                   ₹
                   {subscription?.billingCycle === "ANNUAL"
                     ? currentPlan.annualPriceInr

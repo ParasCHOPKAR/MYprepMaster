@@ -504,7 +504,7 @@ export function OnboardingArchitectWizard() {
           <div className="h-2 rounded-full bg-[#f3e8eb] overflow-hidden">
             <div className="h-full bg-[#7a0d27] transition-all" style={{ width: `${progressPct}%` }} />
           </div>
-          <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5 text-[11px]">
+          <div className="grid grid-cols-2 min-[380px]:grid-cols-4 sm:grid-cols-8 gap-1.5 text-[11px]">
             {stepTitles.map((s) => (
               <button
                 key={s.step}
@@ -530,7 +530,7 @@ export function OnboardingArchitectWizard() {
         </div>
 
         {/* Main Card */}
-        <div className="bg-white rounded-2xl border border-[#eadcdf] p-4 sm:p-8 shadow-sm space-y-5">
+        <div className="bg-white rounded-2xl border border-[#eadcdf] p-3.5 sm:p-8 shadow-sm space-y-5">
           {error && (
             <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 font-semibold">
               {error}

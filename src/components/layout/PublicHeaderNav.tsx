@@ -129,7 +129,7 @@ export function PublicHeaderNav({
             <Menu className="w-5 h-5" />
           </button>
           <Link href="/" className="flex items-center shrink-0 overflow-hidden">
-            <BrandLogo variant="compact" className="!h-10 sm:!h-12 lg:!h-11 xl:!h-[56px] w-auto" />
+            <BrandLogo variant="compact" className="!h-9 min-[360px]:!h-10 sm:!h-12 lg:!h-11 xl:!h-[56px] w-auto" />
           </Link>
         </div>
 
@@ -155,7 +155,7 @@ export function PublicHeaderNav({
               />
             </button>
             {openMenu === "exams" && (
-              <div className="absolute left-0 mt-2 w-80 rounded-2xl bg-white border border-[#eadcdf] shadow-xl p-2 z-50 space-y-1">
+              <div className="absolute left-0 mt-2 w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl bg-white border border-[#eadcdf] shadow-xl p-2 z-50 space-y-1">
                 {EXAM_LINKS.map((item) => {
                   const Icon = item.icon;
                   return (
@@ -261,7 +261,7 @@ export function PublicHeaderNav({
               />
             </button>
             {openMenu === "resources" && (
-              <div className="absolute right-0 mt-2 w-72 rounded-2xl bg-white border border-[#eadcdf] shadow-xl p-2 z-50 space-y-1">
+              <div className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-1rem)] rounded-2xl bg-white border border-[#eadcdf] shadow-xl p-2 z-50 space-y-1">
                 {RESOURCE_LINKS.map((item) => {
                   const Icon = item.icon;
                   return (

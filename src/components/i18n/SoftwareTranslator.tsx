@@ -426,7 +426,7 @@ export function LanguageSwitcher({
         </button>
 
         {dropdownOpen && (
-          <div className="absolute right-0 mt-2 w-56 rounded-2xl bg-white border border-[#eadcdf] shadow-xl p-1.5 z-50">
+          <div className="absolute right-0 mt-2 w-56 max-w-[calc(100vw-1rem)] rounded-2xl bg-white border border-[#eadcdf] shadow-xl p-1.5 z-50">
             <div className="px-2.5 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#6e5a60]">
               Interface Language
             </div>

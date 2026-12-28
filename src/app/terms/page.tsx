@@ -4,10 +4,10 @@ export default function TermsPage() {
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       <PublicHeader />
-      <main className="max-w-4xl mx-auto px-4 py-12 space-y-6 w-full">
-        <h1 className="text-3xl font-extrabold text-slate-900">Terms of Use</h1>
+      <main className="max-w-4xl mx-auto px-3 sm:px-4 py-8 sm:py-12 space-y-6 w-full">
+        <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900">Terms of Use</h1>
         <p className="text-xs text-slate-500">Last updated: 03 December 2026</p>
-        <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4 text-sm text-slate-700 leading-relaxed">
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 space-y-4 text-sm text-slate-700 leading-relaxed">
           <section className="space-y-1.5">
             <h2 className="font-bold text-[#7a0d27]">1. Independent Educational Platform</h2>
             <p>

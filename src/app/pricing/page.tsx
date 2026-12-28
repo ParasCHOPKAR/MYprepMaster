@@ -33,12 +33,12 @@ export default async function PricingPage() {
     <div className="min-h-screen flex flex-col bg-[#faf6f2] text-[#1f1216]">
       <PublicHeader activeNav="pricing" initialUser={sessionUser} />
 
-      <main className="flex-1 py-12 px-4 sm:px-6 max-w-7xl mx-auto w-full space-y-12">
+      <main className="flex-1 py-8 sm:py-12 px-3 sm:px-6 max-w-7xl mx-auto w-full space-y-8 sm:space-y-12">
         <div className="text-center max-w-2xl mx-auto space-y-3">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#fef7e5] border border-[#edd086] text-[#8a5d07] text-[11px] font-bold uppercase tracking-wider">
             Transparent Aspirant Plans
           </div>
-          <h1 className="text-3xl sm:text-4xl font-extrabold text-[#1f1216]">
+          <h1 className="text-2xl sm:text-4xl font-extrabold text-[#1f1216]">
             Choose Your MyPrepMaster Preparation Plan
           </h1>
           <p className="text-sm text-[#6e5a60]">
@@ -55,7 +55,7 @@ export default async function PricingPage() {
 
         {/* Feature Access Matrix */}
         <section className="bg-white rounded-2xl border border-[#eadcdf] shadow-xs overflow-hidden">
-          <div className="px-6 py-4 border-b border-[#f0e4e7] flex flex-wrap items-center justify-between gap-2">
+          <div className="px-4 sm:px-6 py-4 border-b border-[#f0e4e7] flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-base font-extrabold text-[#1f1216]">Plan Feature Comparison</h2>
               <p className="text-xs text-[#6e5a60]">

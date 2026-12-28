@@ -148,14 +148,14 @@ export default function PerformancePage() {
         )}
 
         {/* Explainable Readiness Banner */}
-        <div className="bg-gradient-to-r from-[#5a081c] via-[#7a0d27] to-[#490616] text-white rounded-2xl p-6 space-y-5">
+        <div className="bg-gradient-to-r from-[#5a081c] via-[#7a0d27] to-[#490616] text-white rounded-2xl p-4 sm:p-6 space-y-5">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="space-y-1">
               <div className="text-xs font-bold uppercase tracking-wider text-[#e5b339]">
                 Explainable Readiness Profile ({r.formulaVersion || "v1.1"} •{" "}
                 {r.dataWindow || "Last 30 days"})
               </div>
-              <div className="text-4xl font-extrabold">{r.score} / 100</div>
+              <div className="text-3xl sm:text-4xl font-extrabold">{r.score} / 100</div>
               <div className="text-xs text-slate-300">Formula: {r.formula}</div>
               <div className="text-xs text-slate-400">
                 Evidence Volume: {r.evidenceVolume} data points • WMPD: {analytics.study.wmpd}/7 days

@@ -353,7 +353,7 @@ export default function DailyTimesheetPage() {
     <StudentShell>
       <div className="space-y-6">
         {/* Hero Header + Live Indian Standard Time Clock */}
-        <div className="bg-gradient-to-br from-[#5a081c] via-[#7a0d27] to-[#420514] text-white rounded-2xl p-5 sm:p-6 shadow-md flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+        <div className="bg-gradient-to-br from-[#5a081c] via-[#7a0d27] to-[#420514] text-white rounded-2xl p-3.5 sm:p-6 shadow-md flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-5">
           <div className="space-y-2 max-w-2xl">
             <div className="inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-[#e5b339] text-[#2b1016] text-[10px] font-extrabold uppercase tracking-wider">
               <History className="w-3 h-3" /> Real-Time Daily Activity Tracker
@@ -460,21 +460,21 @@ export default function DailyTimesheetPage() {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 shrink-0">
-              <div className="px-4 py-2 rounded-xl bg-black/25 font-mono text-2xl sm:text-3xl font-extrabold tabular-nums">
+            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full lg:w-auto">
+              <div className="px-3 sm:px-4 py-2 rounded-xl bg-black/25 font-mono text-xl sm:text-3xl font-extrabold tabular-nums">
                 {formatElapsedHms(activeElapsedSec)}
               </div>
               <input
                 value={stopNotes}
                 onChange={(e) => setStopNotes(e.target.value)}
                 placeholder="Optional note..."
-                className="px-3 py-2 rounded-xl bg-white/95 text-[#1f1216] text-xs w-44 placeholder:text-slate-500"
+                className="px-3 py-2 rounded-xl bg-white/95 text-[#1f1216] text-xs w-full sm:w-44 placeholder:text-slate-500"
               />
               <button
                 type="button"
                 disabled={busyKey === "stop_active"}
                 onClick={stopRunningTimer}
-                className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition"
+                className="px-3.5 sm:px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shadow-sm transition"
               >
                 <Square className="w-3.5 h-3.5 fill-current" /> Stop &amp; Log
               </button>
@@ -571,7 +571,7 @@ export default function DailyTimesheetPage() {
           {/* LEFT: Tasks From Saved 24h Routine + Study Plan + Custom Timer Launcher */}
           <div className="lg:col-span-6 space-y-5">
             {/* 1. Saved 24-Hour Routine Tasks */}
-            <div className="bg-white rounded-2xl border border-[#eadcdf] p-5 shadow-xs space-y-3">
+            <div className="bg-white rounded-2xl border border-[#eadcdf] p-3.5 sm:p-5 shadow-xs space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h2 className="text-sm font-extrabold text-[#1f1216]">
@@ -650,7 +650,7 @@ export default function DailyTimesheetPage() {
             </div>
 
             {/* 2. Today's Study Plan Tasks */}
-            <div className="bg-white rounded-2xl border border-[#eadcdf] p-5 shadow-xs space-y-3">
+            <div className="bg-white rounded-2xl border border-[#eadcdf] p-3.5 sm:p-5 shadow-xs space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h2 className="text-sm font-extrabold text-[#1f1216]">
@@ -722,7 +722,7 @@ export default function DailyTimesheetPage() {
             {/* 3. Custom Task Launcher (Live Start OR Manual Past Time) */}
             <form
               onSubmit={handleCustomSubmit}
-              className="bg-white rounded-2xl border border-[#eadcdf] p-5 shadow-xs space-y-3.5 text-xs"
+              className="bg-white rounded-2xl border border-[#eadcdf] p-3.5 sm:p-5 shadow-xs space-y-3.5 text-xs"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -1003,7 +1003,7 @@ export default function DailyTimesheetPage() {
           <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
             <form
               onSubmit={saveEntryEdit}
-              className="w-full max-w-md bg-white rounded-2xl border border-[#eadcdf] p-5 shadow-2xl space-y-3.5 text-xs"
+              className="w-full max-w-md bg-white rounded-2xl border border-[#eadcdf] p-4 sm:p-5 shadow-2xl space-y-3.5 text-xs"
             >
               <div className="flex items-center justify-between border-b border-[#f1e5e8] pb-2.5">
                 <h3 className="text-sm font-extrabold text-[#7a0d27]">Edit Timesheet Entry</h3>

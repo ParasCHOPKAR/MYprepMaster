@@ -106,7 +106,7 @@ export default function TestRunnerPage({
   if (error) {
     return (
       <StudentShell>
-        <div className="bg-white rounded-2xl border border-rose-200 p-8 text-center space-y-4 max-w-lg mx-auto">
+        <div className="bg-white rounded-2xl border border-rose-200 p-5 sm:p-8 text-center space-y-4 max-w-lg mx-auto">
           <div className="text-rose-700 font-bold text-sm">{error}</div>
           <div className="flex flex-wrap justify-center gap-3">
             <button
@@ -271,7 +271,7 @@ export default function TestRunnerPage({
             {/* Question Palette */}
             <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm h-fit space-y-3">
               <div className="text-xs font-bold text-slate-900">Question Palette</div>
-              <div className="grid grid-cols-5 gap-2">
+              <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
                 {questions.map((q, idx) => {
                   const ans = answers[q.id];
                   const hasAns = (ans?.selectedOptionIds.length || 0) > 0;

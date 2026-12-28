@@ -27,7 +27,7 @@ export default async function DocsPage({
 
   return (
     <div className="min-h-screen bg-slate-100 text-slate-900">
-      <header className="bg-slate-950 text-white h-16 px-6 flex items-center justify-between">
+      <header className="bg-slate-950 text-white min-h-16 h-auto py-2.5 px-3 sm:px-6 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-3">
           <Link href="/" className="inline-flex items-center gap-1.5 text-xs text-slate-300 hover:text-white">
             <ArrowLeft className="w-4 h-4" /> Back to Home
@@ -47,7 +47,7 @@ export default async function DocsPage({
         <SiteBreadcrumb pathname="/docs" />
       </div>
 
-      <div className="max-w-7xl mx-auto p-6 grid lg:grid-cols-4 gap-6">
+      <div className="max-w-7xl mx-auto p-3.5 sm:p-6 grid lg:grid-cols-4 gap-4 sm:gap-6">
         <aside className="bg-white rounded-2xl border border-slate-200 p-4 h-fit space-y-1.5">
           <div className="text-xs font-bold text-slate-500 uppercase px-2 pb-2">
             Zero-to-Last Blueprint Docs

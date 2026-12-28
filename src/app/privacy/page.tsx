@@ -4,10 +4,10 @@ export default function PrivacyPage() {
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       <PublicHeader />
-      <main className="max-w-4xl mx-auto px-4 py-12 space-y-6 w-full">
-        <h1 className="text-3xl font-extrabold text-[#1f1216]">Privacy Policy</h1>
+      <main className="max-w-4xl mx-auto px-3 sm:px-4 py-8 sm:py-12 space-y-6 w-full">
+        <h1 className="text-2xl sm:text-3xl font-extrabold text-[#1f1216]">Privacy Policy</h1>
         <p className="text-xs text-[#6e5a60]">Last updated: 04 December 2026</p>
-        <div className="bg-white rounded-2xl border border-[#eadcdf] p-6 space-y-4 text-sm text-[#4b383d] leading-relaxed">
+        <div className="bg-white rounded-2xl border border-[#eadcdf] p-4 sm:p-6 space-y-4 text-sm text-[#4b383d] leading-relaxed">
           <section className="space-y-1.5">
             <h2 className="font-bold text-[#7a0d27]">1. Data Minimization &amp; Purpose</h2>
             <p>

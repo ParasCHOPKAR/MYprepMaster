@@ -640,10 +640,10 @@ function UnifiedAuthInner() {
   return (
     <div className="min-h-screen flex flex-col bg-[#faf6f2]">
       <PublicHeaderNav activeNav="auth" />
-      <main className="flex-1 py-6 sm:py-10 px-4 flex items-center justify-center">
-      <div className="w-full max-w-5xl grid lg:grid-cols-12 gap-6 items-start">
+      <main className="flex-1 py-6 sm:py-10 px-3 sm:px-4 flex items-center justify-center">
+      <div className="w-full max-w-5xl grid lg:grid-cols-12 gap-4 sm:gap-6 items-start">
         {/* LEFT COLUMN: Unified Auth Flow */}
-        <div className="lg:col-span-5 bg-white rounded-2xl border border-[#eadcdf] shadow-sm p-6 sm:p-7 space-y-5">
+        <div className="lg:col-span-5 bg-white rounded-2xl border border-[#eadcdf] shadow-sm p-4 sm:p-7 space-y-5 min-w-0">
           <div className="text-center space-y-1.5">
             <Link href="/" className="inline-flex justify-center">
               <BrandLogo variant="full" />

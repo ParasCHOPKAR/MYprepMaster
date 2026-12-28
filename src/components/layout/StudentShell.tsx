@@ -800,7 +800,7 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
           </div>
         )}
 
-        <main className="flex-1 p-4 lg:p-6 xl:p-8 pb-24 lg:pb-8 max-w-7xl w-full mx-auto min-w-0 overflow-x-clip">
+        <main className="flex-1 p-3 min-[360px]:p-4 lg:p-6 xl:p-8 pb-24 lg:pb-8 max-w-7xl w-full mx-auto min-w-0 overflow-x-clip">
           <SiteBreadcrumb className="mb-4" />
           {routeAllowed ? (
             children

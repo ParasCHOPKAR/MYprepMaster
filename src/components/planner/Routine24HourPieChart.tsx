@@ -310,7 +310,7 @@ export function Routine24HourPieChart({
         <div className="md:col-span-5 lg:col-span-5 flex flex-col items-center justify-center bg-white rounded-2xl border border-[#eadcdf] p-4 space-y-2">
           <svg
             viewBox="0 0 300 300"
-            className="w-full max-w-[260px] h-auto select-none overflow-visible"
+            className="w-full max-w-[210px] sm:max-w-[260px] h-auto select-none overflow-visible"
             role="img"
             aria-label={`24-hour pie chart for ${DAY_FULL[activeDay]} showing ${formatDurationHuman(metrics.fixedMinutes)} fixed routine, ${formatDurationHuman(metrics.flexibleMinutes)} flexible tasks, ${formatDurationHuman(metrics.studyTotalMinutes)} study allocation, and ${formatDurationHuman(metrics.restBufferMinutes)} rest cushion`}
           >
