@@ -47,6 +47,10 @@ import {
   StudentRoutineModel,
 } from "../src/models";
 import {
+  buildBreadcrumbTrail,
+  pickBreadcrumbLabel,
+} from "../src/lib/utils/breadcrumbs";
+import {
   availabilitySchema,
   commitmentSchema,
   goalSchema,
@@ -2708,4 +2712,45 @@ test("50. 24h Pie Chart reconciliation, 24h schema unlock, plan slots & dashboar
   assert.equal(cc.availabilityOverview.todayCommitments?.length, 1);
   assert.equal(cc.availabilityOverview.todayCommitments?.[0].startHm, "00:00");
   assert.equal(cc.availabilityOverview.todayCommitments?.[0].endHm, "07:00");
+});
+
+test("51. Global breadcrumbs return Home ('/') first on every non-home route and empty on '/'", () => {
+  assert.deepEqual(buildBreadcrumbTrail("/"), []);
+  assert.deepEqual(buildBreadcrumbTrail(""), []);
+
+  const routesToVerify = [
+    ["/auth", ["Home", "Sign In / Get Started"]],
+    ["/pricing?plan=PRO", ["Home", "Pricing & Plans"]],
+    ["/exams", ["Home", "MPSC Exams & Pattern"]],
+    ["/docs", ["Home", "Documentation"]],
+    ["/contact", ["Home", "Contact & Support"]],
+    ["/onboarding", ["Home", "Study Setup"]],
+    ["/onboarding/custom-routine", ["Home", "Study Setup", "Custom 24h Routine"]],
+    ["/onboarding/templates", ["Home", "Study Setup", "5 Ready-Made Plans"]],
+    ["/onboarding/exam-setup", ["Home", "Study Setup", "Exam & 5-Plan Architect"]],
+    ["/dashboard", ["Home", "Student Dashboard"]],
+    ["/today", ["Home", "Student Dashboard", "Today's Study"]],
+    ["/my-plan", ["Home", "Student Dashboard", "My Study Plan"]],
+    ["/polity", ["Home", "Student Dashboard", "11-Subject Exam Guide", "Polity & RTI/RTS"]],
+    ["/settings/study", ["Home", "Student Dashboard", "Account Settings", "24h Routine & Study Settings"]],
+    ["/study/top_123", ["Home", "Student Dashboard", "Syllabus Explorer", "Topic Lesson"]],
+    ["/tests/test_123", ["Home", "Student Dashboard", "Mock Tests", "Test Attempt"]],
+    ["/results/att_123", ["Home", "Student Dashboard", "Mock Tests", "Test Result"]],
+    ["/admin", ["Home", "Admin Console"]],
+    ["/admin/users", ["Home", "Admin Console", "Users & Registrations"]],
+  ] as const;
+
+  for (const [route, expectedLabels] of routesToVerify) {
+    const trail = buildBreadcrumbTrail(route);
+    assert.equal(trail[0]?.href, "/", `First breadcrumb for ${route} must link back to '/'`);
+    assert.deepEqual(
+      trail.map((item) => item.label),
+      expectedLabels,
+      `Unexpected breadcrumb trail for ${route}`
+    );
+  }
+
+  const mrDashboard = buildBreadcrumbTrail("/dashboard");
+  assert.equal(pickBreadcrumbLabel(mrDashboard[0], "MR"), "मुख्यपृष्ठ");
+  assert.equal(pickBreadcrumbLabel(mrDashboard[0], "HI"), "होम");
 });

@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import Link from "next/link";
 import { ArrowLeft, FileText } from "lucide-react";
+import { SiteBreadcrumb } from "@/components/layout/SiteBreadcrumb";
 
 const DOC_FILES = [
   { id: "00-MASTER-PLAN-AND-ARCHITECTURE.md", title: "00. Master Plan & Architecture" },
@@ -41,6 +42,10 @@ export default async function DocsPage({
           Open App
         </Link>
       </header>
+
+      <div className="max-w-7xl mx-auto px-6 pt-5">
+        <SiteBreadcrumb pathname="/docs" />
+      </div>
 
       <div className="max-w-7xl mx-auto p-6 grid lg:grid-cols-4 gap-6">
         <aside className="bg-white rounded-2xl border border-slate-200 p-4 h-fit space-y-1.5">

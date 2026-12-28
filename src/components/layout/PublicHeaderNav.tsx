@@ -20,6 +20,7 @@ import {
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { LanguageSwitcher } from "@/components/i18n/SoftwareTranslator";
 import { PublicHeaderAccount } from "@/components/layout/PublicHeaderAccount";
+import { SiteBreadcrumb } from "@/components/layout/SiteBreadcrumb";
 import { toAuthGateHref } from "@/lib/auth/redirect-gate";
 import type { ClientUser } from "@/stores/app-store";
 
@@ -300,6 +301,9 @@ export function PublicHeaderNav({
         <PublicHeaderAccount initialUser={initialUser} />
       </div>
     </header>
+
+      {/* Route Breadcrumb for effortless return to Home ("/") on all non-home public pages */}
+      <SiteBreadcrumb variant="bar" />
 
       {/* Mobile Full Slide-Over Navigation Drawer (Rendered outside backdrop-blur header so fixed inset-0 covers full viewport) */}
       {mobileOpen && (

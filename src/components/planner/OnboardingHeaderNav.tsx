@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ArrowLeft, Check } from "lucide-react";
 import { LanguageSwitcher } from "@/components/i18n/SoftwareTranslator";
+import { SiteBreadcrumb } from "@/components/layout/SiteBreadcrumb";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 
 export type OnboardingStepKey = "METHOD" | "ROUTINE" | "EXAM_PLAN";
@@ -54,6 +55,8 @@ export function OnboardingHeaderNav({
 
   return (
     <div className="space-y-4">
+      <SiteBreadcrumb />
+
       {/* Clean, Calm Top Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3 bg-white border border-[#eadcdf] rounded-2xl px-3 sm:px-4 py-2.5 sm:py-3 shadow-xs">
         <div className="flex items-center gap-2 sm:gap-3">

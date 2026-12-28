@@ -51,6 +51,7 @@ import { flushOfflineQueue, getOfflineQueue } from "@/lib/offline/sync";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { FreeChatbotWidget } from "@/components/chat/FreeChatbotWidget";
 import { LanguageSwitcher } from "@/components/i18n/SoftwareTranslator";
+import { SiteBreadcrumb } from "@/components/layout/SiteBreadcrumb";
 import {
   getRequiredPlanForRoute,
   isRouteAllowedForPlan,
@@ -798,6 +799,7 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
         )}
 
         <main className="flex-1 p-4 lg:p-6 xl:p-8 pb-24 lg:pb-8 max-w-7xl w-full mx-auto min-w-0 overflow-x-clip">
+          <SiteBreadcrumb className="mb-4" />
           {routeAllowed ? (
             children
           ) : (

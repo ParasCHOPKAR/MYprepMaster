@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils/format";
 import { BrandLogo } from "@/components/ui/BrandLogo";
+import { SiteBreadcrumb } from "@/components/layout/SiteBreadcrumb";
 import { useAppStore } from "@/stores/app-store";
 
 const ADMIN_SECTIONS = [
@@ -268,6 +269,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
         <main className="flex-1 p-3 min-[360px]:p-4 sm:p-6 max-w-7xl w-full mx-auto min-w-0 overflow-x-hidden">
+          <SiteBreadcrumb className="mb-4" />
           {children}
         </main>
       </div>
