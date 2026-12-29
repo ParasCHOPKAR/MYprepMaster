@@ -39,7 +39,7 @@ export async function GET(req: Request) {
       db,
       userId: auth.user.id,
       date: targetDate,
-      routineCommitments: routineData.commitments,
+      routineCommitments: routineData.hasSavedRoutine ? routineData.commitments : [],
     });
     return NextResponse.json({ timesheet });
   } catch (err) {
@@ -80,7 +80,7 @@ export async function POST(req: Request) {
           db,
           userId: auth.user.id,
           date: res.startedEntry.date,
-          routineCommitments: routineData.commitments,
+          routineCommitments: routineData.hasSavedRoutine ? routineData.commitments : [],
         });
         return { ...res, timesheet };
       });
@@ -128,7 +128,7 @@ export async function POST(req: Request) {
           db,
           userId: auth.user.id,
           date: stopped.date,
-          routineCommitments: routineData.commitments,
+          routineCommitments: routineData.hasSavedRoutine ? routineData.commitments : [],
         });
         return { stoppedEntry: stopped, timesheet };
       });
@@ -157,7 +157,7 @@ export async function POST(req: Request) {
           db,
           userId: auth.user.id,
           date: createdEntry.date,
-          routineCommitments: routineData.commitments,
+          routineCommitments: routineData.hasSavedRoutine ? routineData.commitments : [],
         });
         return { createdEntry, timesheet };
       });
@@ -195,7 +195,7 @@ export async function POST(req: Request) {
           db,
           userId: auth.user.id,
           date: entry.date,
-          routineCommitments: routineData.commitments,
+          routineCommitments: routineData.hasSavedRoutine ? routineData.commitments : [],
         });
         return { updatedEntry: entry, timesheet };
       });
@@ -238,7 +238,7 @@ export async function DELETE(req: Request) {
         db,
         userId: auth.user.id,
         date: targetDate,
-        routineCommitments: routineData.commitments,
+        routineCommitments: routineData.hasSavedRoutine ? routineData.commitments : [],
       });
       return { deletedId: entryId, timesheet };
     });

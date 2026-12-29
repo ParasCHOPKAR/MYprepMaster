@@ -109,18 +109,15 @@ export function OnboardingArchitectWizard() {
   const [durationMonths, setDurationMonths] = useState(6);
 
   // Section C – Preparation History
-  const [prepStartMonth, setPrepStartMonth] = useState("2026-06");
-  const [seriousMonths, setSeriousMonths] = useState(3);
+  const [prepStartMonth, setPrepStartMonth] = useState("");
+  const [seriousMonths, setSeriousMonths] = useState(0);
   const [joinedCoaching, setJoinedCoaching] = useState(false);
   const [independentStudy, setIndependentStudy] = useState(true);
   const [pyqFrequency, setPyqFrequency] = useState<"REGULARLY" | "SOMETIMES" | "NEVER">("SOMETIMES");
-  const [mocksAttemptedCount, setMocksAttemptedCount] = useState(2);
+  const [mocksAttemptedCount, setMocksAttemptedCount] = useState(0);
   const [averageMockScore, setAverageMockScore] = useState("");
-  const [maintainsHandwrittenNotes, setMaintainsHandwrittenNotes] = useState(true);
-  const [biggestProblems, setBiggestProblems] = useState<string[]>([
-    "Staying consistent daily",
-    "Not revising on time",
-  ]);
+  const [maintainsHandwrittenNotes, setMaintainsHandwrittenNotes] = useState(false);
+  const [biggestProblems, setBiggestProblems] = useState<string[]>([]);
 
   // Section D – Daily Availability (Synced with Option A / Option B)
   const [wakeUpTime, setWakeUpTime] = useState("06:00");
@@ -186,9 +183,9 @@ export function OnboardingArchitectWizard() {
   const [remindersEnabled, setRemindersEnabled] = useState(true);
   const [reminderTime, setReminderTime] = useState("07:00");
   const [targetScoreBenchmark, setTargetScoreBenchmark] = useState(75);
-  const [whyExamSelected, setWhyExamSelected] = useState("Public service career in Maharashtra administration");
-  const [biggestChallenge] = useState("Balancing revision with syllabus coverage");
-  const [missSessionCause, setMissSessionCause] = useState("Unexpected work or fatigue");
+  const [whyExamSelected, setWhyExamSelected] = useState("");
+  const [biggestChallenge] = useState("");
+  const [missSessionCause, setMissSessionCause] = useState("");
   const [consistentDaysPerWeek, setConsistentDaysPerWeek] = useState(6);
   const [preferredRestDay, setPreferredRestDay] = useState("Sunday Evening");
   const [priorityFocus, setPriorityFocus] = useState<"SYLLABUS_COMPLETION" | "REVISION" | "BALANCED">("BALANCED");

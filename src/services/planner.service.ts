@@ -1470,7 +1470,8 @@ export function generateStudyPlanForGoal(
   userId: string,
   goal: UserGoal,
   unavailableDates: string[] = [],
-  override?: GoalPlanOverride
+  override?: GoalPlanOverride,
+  options?: { skipAutoSessionPopulation?: boolean }
 ): { plan: StudyPlan; sessions: StudySession[] } {
   const today = todayIsoDate();
   const existingPlans = db.studyPlans.filter((p) => p.userId === userId);
@@ -1494,7 +1495,10 @@ export function generateStudyPlanForGoal(
     override
   );
   db.studyPlans.push(plan);
-  db.studySessions.push(...sessions);
+  const persistedSessions = options?.skipAutoSessionPopulation ? [] : sessions;
+  if (persistedSessions.length > 0) {
+    db.studySessions.push(...persistedSessions);
+  }
   if (!Array.isArray(db.planAdjustmentLogs)) db.planAdjustmentLogs = [];
   db.planAdjustmentLogs.unshift({
     id: generateId("plog"),
@@ -1502,10 +1506,12 @@ export function generateStudyPlanForGoal(
     planId: plan.id,
     planVersion: plan.version,
     triggerReason: nextVersion === 1 ? "Initial Architect Plan Generated" : "Goal / Availability Regenerated",
-    summary: `Generated ${plan.planTitle || `Study Plan v${plan.version}`} (${weeklyHoursOrFallback(plan)}h/week, ${sessions.length} upcoming blocks) preserving prior completed records.`,
+    summary: options?.skipAutoSessionPopulation
+      ? `Saved ${plan.planTitle || `Study Plan v${plan.version}`} (${weeklyHoursOrFallback(plan)}h/week) in Self-Planned mode — no auto-generated template tasks added.`
+      : `Generated ${plan.planTitle || `Study Plan v${plan.version}`} (${weeklyHoursOrFallback(plan)}h/week, ${persistedSessions.length} upcoming blocks) preserving prior completed records.`,
     createdAt: new Date().toISOString(),
   });
-  return { plan, sessions };
+  return { plan, sessions: persistedSessions };
 }
 
 function weeklyHoursOrFallback(plan: StudyPlan): number {

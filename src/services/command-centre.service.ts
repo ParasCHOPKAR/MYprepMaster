@@ -231,13 +231,19 @@ export function getStudentCommandCentre(
   const targetExamLabel =
     selectedPosts.length > 0
       ? selectedPosts.map((p) => `MPSC ${p.code}`).join(" + ")
-      : activeGoal?.examGroup === "GROUP_C"
-      ? "MPSC Group C"
-      : "MPSC STI (Group B)";
+      : activeGoal
+      ? activeGoal.examGroup === "GROUP_C"
+        ? "MPSC Group C"
+        : activeGoal.examGroup === "BOTH"
+        ? "MPSC Group B & C"
+        : "MPSC STI (Group B)"
+      : "No Exam Goal Set";
   const targetPostLabel = primaryPost
     ? `${primaryPost.name} • ${primaryPost.examGroup === "GROUP_B" ? "Group B" : "Group C"}`
-    : "Combined Prelims + Mains Target";
-  const targetYear = arch?.targetYear ?? new Date().getFullYear() + 1;
+    : activeGoal
+    ? "Target Exam Configured"
+    : "Complete onboarding to choose your target post";
+  const targetYear = arch?.targetYear ?? new Date().getFullYear();
 
   // Today's sessions & fallback tasks if none generated yet
   const dailyTemplate = activePlan?.architectReport?.plan5DailyTemplate ?? [];
@@ -549,7 +555,7 @@ export function getStudentCommandCentre(
   }, 0);
   const totalAttemptedQs = analytics.tests.totalQuestionAttempts;
   const avgSecondsPerQuestion =
-    totalAttemptedQs > 0 && totalTimeSec > 0 ? Math.round(totalTimeSec / totalAttemptedQs) : 42;
+    totalAttemptedQs > 0 && totalTimeSec > 0 ? Math.round(totalTimeSec / totalAttemptedQs) : 0;
 
   const chapterPerformance = db.chapters
     .filter((c) => c.status === "PUBLISHED")
@@ -592,50 +598,52 @@ export function getStudentCommandCentre(
       studyStreakDays: analytics.study.streakDays,
       dueRevisionsCount,
       missedBacklogCount,
-      dailyMcqTarget: analytics.dailySummary.targetMcqs ?? 30,
+      dailyMcqTarget: analytics.dailySummary.targetMcqs ?? 0,
       mcqsTodayCount: analytics.dailySummary.mcqsAttempted,
       nextTaskTitle:
         activeDailyTask && (activeDailyTask.status === "IN_PROGRESS" || !nextTask || activeGoal?.dailyPlanningMode === "CUSTOM_SELF")
           ? activeDailyTask.topicName
-          : nextTask?.topicTitle || activeDailyTask?.topicName || "Review Weekly Syllabus",
+          : nextTask?.topicTitle || activeDailyTask?.topicName || "No task scheduled yet",
       nextTaskSubject:
         activeDailyTask && (activeDailyTask.status === "IN_PROGRESS" || !nextTask || activeGoal?.dailyPlanningMode === "CUSTOM_SELF")
           ? activeDailyTask.subjectName
-          : nextTask?.subjectName || activeDailyTask?.subjectName || "General Studies",
+          : nextTask?.subjectName || activeDailyTask?.subjectName || "Today's Study",
       nextTaskMinutes:
         activeDailyTask && (activeDailyTask.status === "IN_PROGRESS" || !nextTask || activeGoal?.dailyPlanningMode === "CUSTOM_SELF")
           ? activeDailyTask.durationMinutes
-          : nextTask?.plannedMinutes || activeDailyTask?.durationMinutes || 45,
+          : nextTask?.plannedMinutes || activeDailyTask?.durationMinutes || 0,
       nextTaskHref: activeDailyTask ? "/today" : nextTask?.nextHref || "/today",
       nextWeeklyMilestone:
         activePlan?.architectReport?.plan2ExamRoadmap?.[0]?.milestone ||
-        "Complete this week's priority syllabus & Sunday mock",
+        (activePlan
+          ? "Complete active study blocks and revision milestones"
+          : "Create a study plan to set weekly milestones"),
     },
     todayTasks,
     guidanceActions,
     planOverview: {
-      planVersion: activePlan?.version ?? 1,
-      planStatus: activePlan?.status ?? "ACTIVE",
-      planTitle: activePlan?.planTitle || "Adaptive Study Plan",
+      planVersion: activePlan?.version ?? 0,
+      planStatus: activePlan?.status ?? "NOT_CONFIGURED",
+      planTitle: activePlan?.planTitle || "No Active Plan",
       startDate: activePlan?.startDate || studySummary.planStartDate || today,
-      targetExamDate: activeGoal?.targetExamDate || roadmap?.estimatedCompletionDate || addDaysIso(today, 180),
+      targetExamDate: activeGoal?.targetExamDate || roadmap?.estimatedCompletionDate || "",
       totalTopics: mappedTopics.length,
       completedTopics: completedMappedCount,
       remainingTopics: Math.max(0, mappedTopics.length - completedMappedCount),
-      currentPhase,
+      currentPhase: activePlan ? currentPhase : "No active plan configured",
       nextMilestone:
         activePlan?.architectReport?.plan3MonthlyTargets?.[0]?.label
           ? `${activePlan.architectReport.plan3MonthlyTargets[0].label}: ${activePlan.architectReport.plan3MonthlyTargets[0].targetChapters} chapters + ${activePlan.architectReport.plan3MonthlyTargets[0].mockCount} mocks`
-          : "Complete foundational priority modules + weekly mocks",
-      estimatedCompletionDate: roadmap?.estimatedCompletionDate || addDaysIso(today, 120),
+          : activePlan
+          ? "Follow your scheduled plan blocks & weekly revision"
+          : "Select or create a study plan",
+      estimatedCompletionDate: roadmap?.estimatedCompletionDate || (activePlan ? "" : "Not scheduled"),
       estimatedRemainingHours: studySummary.planStats.remainingHoursTillTarget,
       totalStudyHoursTillDate: studySummary.totalStudyHoursTillDate,
       planAdherencePct: studySummary.planStats.planAdherencePct,
-      assumptions: activePlan?.assumptions ?? [
-        "Calculated from active daily availability, topic difficulty, and revision spacing.",
-      ],
-      subjectAllocations,
-      chapterDeadlines,
+      assumptions: activePlan?.assumptions ?? [],
+      subjectAllocations: activePlan ? subjectAllocations : [],
+      chapterDeadlines: activePlan ? chapterDeadlines : [],
     },
     studySummary,
     examGuideMatrix,
@@ -656,20 +664,28 @@ export function getStudentCommandCentre(
     availabilityOverview: (() => {
       const jsDowFallback = new Date(`${today}T00:00:00.000Z`).getUTCDay();
       const todayDayKeyFallback = (["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const)[jsDowFallback];
-      const { availability, commitments } = getOrBuildStudentAvailability(db, userId);
+      const savedCommitments = (db.studentCommitments || []).filter((c) => c.userId === userId);
+      const hasSavedAvailability = Boolean(
+        (db.studentAvailabilities || []).some((a) => a.userId === userId) ||
+          savedCommitments.length > 0
+      );
+      const { availability } = getOrBuildStudentAvailability(db, userId);
+      const realCommitments = hasSavedAvailability ? savedCommitments : [];
       const unallocPct = availability.unallocatedUsagePct ?? 70;
       const holidays = availability.weeklyHolidays || [];
       const allDaysBreakdown = {} as Record<DayKey, Day24hBreakdownMetrics>;
-      for (const dk of ALL_DAY_KEYS) {
-        allDaysBreakdown[dk] = compute24hPieMetrics({
-          dayKey: dk,
-          commitments,
-          maxDailyHours: availability.maxDailyHours,
-          unallocatedUsagePct: unallocPct,
-          isHoliday: holidays.includes(dk),
-        });
+      if (hasSavedAvailability) {
+        for (const dk of ALL_DAY_KEYS) {
+          allDaysBreakdown[dk] = compute24hPieMetrics({
+            dayKey: dk,
+            commitments: realCommitments,
+            maxDailyHours: availability.maxDailyHours,
+            unallocatedUsagePct: unallocPct,
+            isHoliday: holidays.includes(dk),
+          });
+        }
       }
-      const todayCommitments = commitments
+      const todayCommitments = realCommitments
         .filter((c) => c.days.includes(todayDayKeyFallback))
         .sort((a, b) => hmToMinutes(a.startHm) - hmToMinutes(b.startHm))
         .map((c) => ({
@@ -684,20 +700,25 @@ export function getStudentCommandCentre(
       if (!activeGoal) {
         return {
           routineMode: availability.routineMode ?? ("DETAILED_24H" as const),
-          selectedRoutineLabel: commitments.length > 0 ? "Custom 24-Hour Routine" : "Not Configured",
+          selectedRoutineLabel: hasSavedAvailability ? "Custom 24-Hour Routine" : "Not Configured",
           todayDayKey: todayDayKeyFallback,
           maxDailyHours: availability.maxDailyHours,
           unallocatedUsagePct: unallocPct,
           weeklyHolidays: holidays,
-          todayAvailableHours: Number(((allDaysBreakdown[todayDayKeyFallback]?.studyTotalMinutes ?? 0) / 60).toFixed(1)),
-          nextAvailableSlot: allDaysBreakdown[todayDayKeyFallback]?.freeSlots?.[0]
-            ? `${allDaysBreakdown[todayDayKeyFallback].freeSlots[0].startHm} – ${allDaysBreakdown[todayDayKeyFallback].freeSlots[0].endHm}`
-            : "Configure availability",
-          availableHoursPerWeek: Number(
-            (
-              Object.values(allDaysBreakdown).reduce((s, d) => s + d.studyTotalMinutes, 0) / 60
-            ).toFixed(1)
-          ),
+          todayAvailableHours: hasSavedAvailability
+            ? Number(((allDaysBreakdown[todayDayKeyFallback]?.studyTotalMinutes ?? 0) / 60).toFixed(1))
+            : 0,
+          nextAvailableSlot:
+            hasSavedAvailability && allDaysBreakdown[todayDayKeyFallback]?.freeSlots?.[0]
+              ? `${allDaysBreakdown[todayDayKeyFallback].freeSlots[0].startHm} – ${allDaysBreakdown[todayDayKeyFallback].freeSlots[0].endHm}`
+              : "Configure your 24h routine",
+          availableHoursPerWeek: hasSavedAvailability
+            ? Number(
+                (
+                  Object.values(allDaysBreakdown).reduce((s, d) => s + d.studyTotalMinutes, 0) / 60
+                ).toFixed(1)
+              )
+            : 0,
           totalAvailableHours: 0,
           estimatedRequiredHours: 0,
           remainingHours: 0,
@@ -705,7 +726,7 @@ export function getStudentCommandCentre(
           timeBreakdown: null,
           feasibilityReport: null,
           todayCommitments,
-          allDaysBreakdown,
+          allDaysBreakdown: hasSavedAvailability ? allDaysBreakdown : undefined,
         };
       }
       const timeBreakdown =
@@ -714,20 +735,26 @@ export function getStudentCommandCentre(
       const feasibilityReport =
         activePlan?.feasibilityReport ??
         calculateFeasibilityReport(db, userId, activeGoal, availability, timeBreakdown, mappedTopics);
-      const availWeeklyMins = Object.values(availability.weeklySlots).reduce(
-        (sum, arr) =>
-          sum + arr.reduce((a, s) => a + Math.max(0, hmToMinutes(s.endHm) - hmToMinutes(s.startHm)), 0),
-        0
-      );
-      const todaySlots = availability.weeklySlots[todayDayKeyFallback] || [];
+      const availWeeklyMins = hasSavedAvailability
+        ? Object.values(availability.weeklySlots).reduce(
+            (sum, arr) =>
+              sum + arr.reduce((a, s) => a + Math.max(0, hmToMinutes(s.endHm) - hmToMinutes(s.startHm)), 0),
+            0
+          )
+        : 0;
+      const todaySlots = hasSavedAvailability ? availability.weeklySlots[todayDayKeyFallback] || [] : [];
       const todayAvailMins = todaySlots.reduce(
         (a, s) => a + Math.max(0, hmToMinutes(s.endHm) - hmToMinutes(s.startHm)),
         0
       );
-      const nextAvailableSlot = todaySlots[0]
+      const nextAvailableSlot = !hasSavedAvailability
+        ? "Configure your 24h routine"
+        : todaySlots[0]
         ? `${todaySlots[0].startHm} – ${todaySlots[0].endHm}`
         : "Rest / Holiday Day";
-      const selectedRoutineLabel = availability.selectedTemplateId
+      const selectedRoutineLabel = !hasSavedAvailability
+        ? "Not Configured"
+        : availability.selectedTemplateId
         ? ROUTINE_TEMPLATES.find((t) => t.id === availability.selectedTemplateId)?.name ??
           `${availability.selectedTemplateId.replace(/_/g, " ")} Template`
         : availability.routineMode === "QUICK_CURATED"
@@ -751,7 +778,7 @@ export function getStudentCommandCentre(
         timeBreakdown,
         feasibilityReport,
         todayCommitments,
-        allDaysBreakdown,
+        allDaysBreakdown: hasSavedAvailability ? allDaysBreakdown : undefined,
       };
     })(),
   };

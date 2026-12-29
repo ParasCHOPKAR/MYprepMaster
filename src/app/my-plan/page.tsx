@@ -478,6 +478,30 @@ export default function MyPlanPage() {
                   <RefreshCw className="w-3.5 h-3.5" />
                   Propose Recovery ({missedCount})
                 </button>
+                {missedCount > 0 && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={async () => {
+                      setBusy(true);
+                      const res = await fetch("/api/sessions?scope=unstarted-backlog", {
+                        method: "DELETE",
+                      });
+                      const d = await res.json().catch(() => null);
+                      setBusy(false);
+                      setMessage(
+                        d?.removedCount
+                          ? `Cleared ${d.removedCount} unstarted backlog block(s) while preserving your real study history.`
+                          : "No unstarted backlog blocks to clear."
+                      );
+                      notifyStudyHistoryUpdated();
+                      await loadPlan();
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold"
+                  >
+                    Clear Backlog (0m)
+                  </button>
+                )}
                 <button
                   onClick={async () => {
                     setBusy(true);

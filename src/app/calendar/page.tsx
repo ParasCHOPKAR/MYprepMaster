@@ -82,8 +82,9 @@ export default function CalendarTimerPage() {
   const [accumulatedSec, setAccumulatedSec] = useState(0);
   const [startedAtMs, setStartedAtMs] = useState<number | null>(null);
 
-  const [timerTitle, setTimerTitle] = useState("Focused Polity & Economics Study");
+  const [timerTitle, setTimerTitle] = useState("");
   const [subjectId, setSubjectId] = useState("sub_pol");
+  const [subjectOptions, setSubjectOptions] = useState(SUBJECT_OPTIONS);
   const [chapterLabel, setChapterLabel] = useState("");
   const [sessionType, setSessionType] = useState<"STUDY" | "REVISION" | "PRACTICE" | "MOCK">("STUDY");
   const [completionOutcome, setCompletionOutcome] = useState<"YES" | "PARTIAL" | "NO">("YES");
@@ -126,7 +127,11 @@ export default function CalendarTimerPage() {
   const plannedMinutesRef = useRef<number | undefined>(undefined);
 
   async function refreshData() {
-    const [sessRes, anaRes] = await Promise.all([fetch("/api/sessions"), fetch("/api/analytics")]);
+    const [sessRes, anaRes, dtRes] = await Promise.all([
+      fetch("/api/sessions", { cache: "no-store" }),
+      fetch("/api/analytics", { cache: "no-store" }),
+      fetch("/api/daily-tasks", { cache: "no-store" }),
+    ]);
     if (sessRes.ok) {
       const d = await sessRes.json();
       setSessions(d.sessions || []);
@@ -134,6 +139,13 @@ export default function CalendarTimerPage() {
     if (anaRes.ok) {
       const a = await anaRes.json();
       setDailySummary(a.analytics?.dailySummary || null);
+    }
+    if (dtRes.ok) {
+      const dt = await dtRes.json();
+      const catSubs = dt?.catalog?.subjects as Array<{ id: string; nameEn: string }> | undefined;
+      if (catSubs && catSubs.length > 0) {
+        setSubjectOptions(catSubs.map((s) => ({ id: s.id, label: s.nameEn })));
+      }
     }
   }
 
@@ -157,8 +169,12 @@ export default function CalendarTimerPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([fetch("/api/sessions"), fetch("/api/analytics")])
-      .then(async ([sessRes, anaRes]) => {
+    Promise.all([
+      fetch("/api/sessions", { cache: "no-store" }),
+      fetch("/api/analytics", { cache: "no-store" }),
+      fetch("/api/daily-tasks", { cache: "no-store" }),
+    ])
+      .then(async ([sessRes, anaRes, dtRes]) => {
         if (!active) return;
         if (sessRes.ok) {
           const d = await sessRes.json();
@@ -167,6 +183,13 @@ export default function CalendarTimerPage() {
         if (anaRes.ok) {
           const a = await anaRes.json();
           setDailySummary(a.analytics?.dailySummary || null);
+        }
+        if (dtRes.ok) {
+          const dt = await dtRes.json();
+          const catSubs = dt?.catalog?.subjects as Array<{ id: string; nameEn: string }> | undefined;
+          if (catSubs && catSubs.length > 0) {
+            setSubjectOptions(catSubs.map((s) => ({ id: s.id, label: s.nameEn })));
+          }
         }
       })
       .catch(() => {});
@@ -509,7 +532,7 @@ export default function CalendarTimerPage() {
   const ss = String(displaySeconds % 60).padStart(2, "0");
 
   // Calendar Grid Computation (Selected Month & Week)
-  const activeCalDate = selectedDate || "2026-12-01";
+  const activeCalDate = selectedDate || todayIsoDate();
   const refDateObj = new Date(`${activeCalDate}T00:00:00.000Z`);
   const year = refDateObj.getUTCFullYear();
   const monthIdx = refDateObj.getUTCMonth();
@@ -839,7 +862,7 @@ export default function CalendarTimerPage() {
                 onChange={(e) => setSubjectId(e.target.value)}
                 className="px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-xs text-white"
               >
-                {SUBJECT_OPTIONS.map((s) => (
+                {subjectOptions.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.label}
                   </option>
@@ -862,14 +885,14 @@ export default function CalendarTimerPage() {
             <input
               value={timerTitle}
               onChange={(e) => setTimerTitle(e.target.value)}
-              placeholder="Session title (e.g., Laxmikanth Parliament Ch. 22)"
+              placeholder="Enter study session title or topic"
               className="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-xs text-white"
             />
 
             <input
               value={chapterLabel}
               onChange={(e) => setChapterLabel(e.target.value)}
-              placeholder="Specific chapter or topic studied"
+              placeholder="Chapter or subtopic"
               className="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-xs text-white"
             />
 
@@ -998,7 +1021,7 @@ export default function CalendarTimerPage() {
                     onChange={(e) => setManualSubjectId(e.target.value)}
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
                   >
-                    {SUBJECT_OPTIONS.map((s) => (
+                    {subjectOptions.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.label}
                       </option>
@@ -1028,7 +1051,7 @@ export default function CalendarTimerPage() {
                   value={manualTitle}
                   onChange={(e) => setManualTitle(e.target.value)}
                   required
-                  placeholder="e.g. Maharashtra Geography Rivers Revision"
+                  placeholder="Enter topic or study activity title"
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
                 />
               </div>
@@ -1040,7 +1063,7 @@ export default function CalendarTimerPage() {
                 <input
                   value={manualChapter}
                   onChange={(e) => setManualChapter(e.target.value)}
-                  placeholder="e.g. Godavari & Krishna Drainage Basin"
+                  placeholder="Enter chapter or subtopic (optional)"
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
                 />
               </div>
@@ -1156,22 +1179,44 @@ export default function CalendarTimerPage() {
                     Move individual missed blocks to today or let AI Study Architect safely place them into spare capacity without displacing revisions or mocks.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const res = await fetch("/api/plans", {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ action: "reschedule" }),
-                    });
-                    const d = await res.json();
-                    setFeedback(d.message || "Backlog rescheduled cleanly.");
-                    refreshData();
-                  }}
-                  className="px-4 py-2 rounded-xl bg-amber-700 hover:bg-amber-800 text-white text-xs font-extrabold shrink-0"
-                >
-                  Auto-Reschedule Backlog Safely
-                </button>
+                <div className="flex flex-wrap gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const res = await fetch("/api/sessions?scope=unstarted-backlog", {
+                        method: "DELETE",
+                      });
+                      const d = await res.json().catch(() => null);
+                      setFeedback(
+                        d?.removedCount
+                          ? `Cleared ${d.removedCount} unstarted overdue block(s) while preserving your real study history.`
+                          : "No unstarted backlog blocks to clear."
+                      );
+                      notifyStudyHistoryUpdated();
+                      refreshData();
+                    }}
+                    className="px-3.5 py-2 rounded-xl border border-amber-400 bg-white hover:bg-amber-100 text-amber-950 text-xs font-bold"
+                  >
+                    Clear Unstarted Backlog (0m)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const res = await fetch("/api/plans", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ action: "reschedule" }),
+                      });
+                      const d = await res.json();
+                      setFeedback(d.message || "Backlog rescheduled cleanly.");
+                      notifyStudyHistoryUpdated();
+                      refreshData();
+                    }}
+                    className="px-4 py-2 rounded-xl bg-amber-700 hover:bg-amber-800 text-white text-xs font-extrabold"
+                  >
+                    Auto-Reschedule Backlog Safely
+                  </button>
+                </div>
               </div>
               <div className="grid sm:grid-cols-2 gap-2.5">
                 {backlogSessions.slice(0, 6).map((bs) => (
@@ -1199,75 +1244,132 @@ export default function CalendarTimerPage() {
           );
         })()}
 
-        {/* All Sessions */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
-          <h2 className="font-bold text-slate-900 text-sm">Recent &amp; Scheduled Sessions</h2>
-          <div className="divide-y divide-slate-100">
-            {sessions.slice(0, 20).map((s) => (
-              <div
-                key={s.id}
-                draggable={s.status !== "COMPLETED"}
-                onDragStart={() => setDragSessionId(s.id)}
-                className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-              >
-                <div className="space-y-1">
-                  <div className="text-xs font-semibold text-slate-900 flex flex-wrap items-center gap-1.5">
-                    <span>{s.title}</span>
-                    {s.chapterLabel && (
-                      <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px]">
-                        {s.chapterLabel}
-                      </span>
-                    )}
-                    {s.isManual && (
-                      <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">
-                        Manual
-                      </span>
-                    )}
-                    {s.revisionRequired && (
-                      <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-semibold">
-                        Revision Queued
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-[11px] text-slate-500">
-                    {s.date} • {s.sessionType} • Scheduled {formatMinutes(s.scheduledMinutes)} • Actual{" "}
-                    {formatMinutes(s.actualMinutes)}
-                    {s.completionOutcome ? ` • Outcome: ${s.completionOutcome}` : ""}
-                    {s.understandingRating ? ` • Understanding: ${s.understandingRating}/5` : ""}
-                    {typeof s.questionsAttempted === "number" && s.questionsAttempted > 0
-                      ? ` • MCQs: ${s.correctAnswers ?? 0}/${s.questionsAttempted}`
-                      : ""}
-                  </div>
-                  {(s.difficultyNotes || s.nextStudyFocus) && (
-                    <div className="text-[11px] text-slate-600">
-                      {s.difficultyNotes ? `Difficulties: ${s.difficultyNotes} ` : ""}
-                      {s.nextStudyFocus ? `• Next: ${s.nextStudyFocus}` : ""}
-                    </div>
-                  )}
+        {/* Real Completed Study History & Active Upcoming Schedule (Sorted Newest History First) */}
+        {(() => {
+          const todayKey = todayIsoDate();
+          const completedOrTracked = [...sessions]
+            .filter((s) => s.status === "COMPLETED" || (s.actualMinutes || 0) > 0)
+            .sort(
+              (a, b) =>
+                b.date.localeCompare(a.date) ||
+                (b.completedAt || "").localeCompare(a.completedAt || "")
+            );
+          const upcomingScheduled = [...sessions]
+            .filter((s) => s.status === "PENDING" && s.date >= todayKey)
+            .sort((a, b) => a.date.localeCompare(b.date));
+          const displayList = [...completedOrTracked, ...upcomingScheduled].slice(0, 25);
+
+          return (
+            <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-bold text-slate-900 text-sm">
+                    Real Study History &amp; Upcoming Schedule ({completedOrTracked.length} logged,{" "}
+                    {upcomingScheduled.length} upcoming)
+                  </h2>
+                  <p className="text-[11px] text-slate-500">
+                    Shows your actual completed &amp; tracked study sessions newest-first, followed by today &amp; upcoming blocks.
+                  </p>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <Badge
-                    tone={
-                      s.status === "COMPLETED"
-                        ? "green"
-                        : s.status === "MISSED"
-                        ? "red"
-                        : "amber"
-                    }
-                  >
-                    {s.status === "COMPLETED" ? "Done" : s.status === "MISSED" ? "Missed" : "Upcoming"}
-                  </Badge>
+                {upcomingScheduled.some(
+                  (s) => !s.isManual && !s.dailyTaskId && (s.actualMinutes || 0) === 0
+                ) && (
                   <button
-                    onClick={() => deleteSession(s.id)}
-                    className="text-[11px] text-rose-600 hover:underline font-semibold"
+                    type="button"
+                    onClick={async () => {
+                      const res = await fetch("/api/sessions?scope=unstarted-auto", {
+                        method: "DELETE",
+                      });
+                      const d = await res.json().catch(() => null);
+                      setFeedback(
+                        d?.removedCount
+                          ? `Removed ${d.removedCount} unstarted auto-generated block(s); real history kept.`
+                          : "No auto-generated blocks to remove."
+                      );
+                      notifyStudyHistoryUpdated();
+                      refreshData();
+                    }}
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 text-[11px] font-bold"
                   >
-                    Delete
+                    Clear Unstarted Auto-Blocks
                   </button>
-                </div>
+                )}
               </div>
-            ))}
-          </div>
-        </div>
+
+              {displayList.length === 0 ? (
+                <div className="p-6 rounded-xl bg-slate-50 border border-dashed border-slate-300 text-center text-xs text-slate-500">
+                  No real study sessions or upcoming scheduled blocks yet. Start the Focus Timer above or log a Daily Study Task in Today&apos;s Study.
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {displayList.map((s) => (
+                    <div
+                      key={s.id}
+                      draggable={s.status !== "COMPLETED"}
+                      onDragStart={() => setDragSessionId(s.id)}
+                      className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="space-y-1">
+                        <div className="text-xs font-semibold text-slate-900 flex flex-wrap items-center gap-1.5">
+                          <span>{s.title}</span>
+                          {s.chapterLabel && (
+                            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px]">
+                              {s.chapterLabel}
+                            </span>
+                          )}
+                          {s.isManual && (
+                            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">
+                              Manual
+                            </span>
+                          )}
+                          {s.revisionRequired && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-semibold">
+                              Revision Queued
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          {s.date} • {s.sessionType} • Scheduled {formatMinutes(s.scheduledMinutes)} • Actual{" "}
+                          {formatMinutes(s.actualMinutes)}
+                          {s.completionOutcome ? ` • Outcome: ${s.completionOutcome}` : ""}
+                          {s.understandingRating ? ` • Understanding: ${s.understandingRating}/5` : ""}
+                          {typeof s.questionsAttempted === "number" && s.questionsAttempted > 0
+                            ? ` • MCQs: ${s.correctAnswers ?? 0}/${s.questionsAttempted}`
+                            : ""}
+                        </div>
+                        {(s.difficultyNotes || s.nextStudyFocus) && (
+                          <div className="text-[11px] text-slate-600">
+                            {s.difficultyNotes ? `Difficulties: ${s.difficultyNotes} ` : ""}
+                            {s.nextStudyFocus ? `• Next: ${s.nextStudyFocus}` : ""}
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <Badge
+                          tone={
+                            s.status === "COMPLETED"
+                              ? "green"
+                              : s.status === "MISSED"
+                              ? "red"
+                              : "amber"
+                          }
+                        >
+                          {s.status === "COMPLETED" ? "Done" : s.status === "MISSED" ? "Missed" : "Upcoming"}
+                        </Badge>
+                        <button
+                          onClick={() => deleteSession(s.id)}
+                          className="text-[11px] text-rose-600 hover:underline font-semibold"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </div>
     </StudentShell>
   );

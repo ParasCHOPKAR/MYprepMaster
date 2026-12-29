@@ -71,16 +71,32 @@ export async function GET() {
   try {
     const { storage, hasSavedRoutine, availability, commitments } =
       await loadStudentRoutineForUser(auth.user.id);
+    const realCommitments = hasSavedRoutine ? commitments : [];
+    const realAvailability = hasSavedRoutine
+      ? availability
+      : {
+          ...availability,
+          selectedTemplateId: undefined,
+          weeklySlots: {
+            mon: [],
+            tue: [],
+            wed: [],
+            thu: [],
+            fri: [],
+            sat: [],
+            sun: [],
+          },
+        };
     const routineSummary = buildWeeklySummary(
-      commitments,
-      availability.maxDailyHours,
-      availability.unallocatedUsagePct ?? 70
+      realCommitments,
+      realAvailability.maxDailyHours,
+      realAvailability.unallocatedUsagePct ?? 70
     );
     return NextResponse.json({
       storage,
       hasSavedRoutine,
-      availability,
-      commitments,
+      availability: realAvailability,
+      commitments: realCommitments,
       routineSummary,
       templates: ROUTINE_TEMPLATES,
     });

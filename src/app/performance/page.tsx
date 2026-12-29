@@ -118,7 +118,10 @@ export default function PerformancePage() {
               {deep?.totalQuestionsAttempted ?? analytics.tests.totalQuestionAttempts}
             </div>
             <div className="text-[11px] text-[#5d4249] mt-0.5">
-              Avg speed: {deep?.avgSecondsPerQuestion ?? 42}s / question
+              Avg speed:{" "}
+              {deep?.avgSecondsPerQuestion
+                ? `${deep.avgSecondsPerQuestion}s / question`
+                : "No timed questions logged yet"}
             </div>
           </div>
           <div className="bg-white rounded-2xl border border-[#eadcdf] p-4 shadow-sm">

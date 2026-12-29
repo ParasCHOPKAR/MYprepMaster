@@ -322,6 +322,33 @@ export async function DELETE(req: Request) {
 
   const { searchParams } = new URL(req.url);
   const sessionId = searchParams.get("sessionId");
+  const scope = searchParams.get("scope");
+
+  if (scope === "unstarted-backlog" || scope === "unstarted-auto") {
+    const today = todayIsoDate();
+    const removedCount = await mutateDbAsync((db) => {
+      const before = db.studySessions.length;
+      db.studySessions = db.studySessions.filter((s) => {
+        if (s.userId !== auth.user.id) return true;
+        const isUnstartedZero =
+          s.status !== "COMPLETED" &&
+          (s.actualMinutes || 0) === 0 &&
+          !s.dailyTaskId &&
+          !s.clientSessionToken?.startsWith("dte_");
+        if (!isUnstartedZero) return true;
+        if (scope === "unstarted-backlog") {
+          const isBacklog = s.status === "MISSED" || (s.status === "PENDING" && s.date < today);
+          return !isBacklog;
+        }
+        // scope === "unstarted-auto": remove all unstarted non-manual auto-generated schedule blocks
+        return Boolean(s.isManual);
+      });
+      reconcileActivePlanMetrics(db, auth.user.id);
+      return before - db.studySessions.length;
+    });
+    return NextResponse.json({ deleted: true, removedCount });
+  }
+
   if (!sessionId) {
     return NextResponse.json({ error: "sessionId is required" }, { status: 400 });
   }
@@ -331,6 +358,7 @@ export async function DELETE(req: Request) {
     db.studySessions = db.studySessions.filter(
       (s) => !(s.id === sessionId && s.userId === auth.user.id)
     );
+    reconcileActivePlanMetrics(db, auth.user.id);
     return db.studySessions.length < before;
   });
 

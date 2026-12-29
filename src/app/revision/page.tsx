@@ -38,9 +38,9 @@ export default function RevisionPage() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [rescheduleId, setRescheduleId] = useState<string | null>(null);
   const [rescheduleDate, setRescheduleDate] = useState("");
-  const [accuracy, setAccuracy] = useState(85);
+  const [accuracy, setAccuracy] = useState<number | "">("");
   const [recallRating, setRecallRating] = useState<RecallRating>("GOOD");
-  const [confidence, setConfidence] = useState(4);
+  const [confidence, setConfidence] = useState(3);
   const [message, setMessage] = useState("");
 
   async function loadRevisions() {
@@ -77,6 +77,10 @@ export default function RevisionPage() {
   }, []);
 
   async function recordRevision(id: string) {
+    if (accuracy === "" || Number.isNaN(Number(accuracy))) {
+      setMessage("Please enter your quiz accuracy (%) or select a Recall Rating.");
+      return;
+    }
     const res = await fetch("/api/revisions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -244,9 +248,10 @@ export default function RevisionPage() {
                       type="number"
                       min={0}
                       max={100}
+                      placeholder="0–100%"
                       value={accuracy}
-                      onChange={(e) => setAccuracy(Number(e.target.value))}
-                      className="w-20 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
+                      onChange={(e) => setAccuracy(e.target.value === "" ? "" : Number(e.target.value))}
+                      className="w-24 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
                     />
                   </div>
                   <div className="flex items-center gap-1.5">

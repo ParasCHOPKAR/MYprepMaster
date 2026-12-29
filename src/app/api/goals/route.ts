@@ -174,7 +174,8 @@ export async function POST(req: Request) {
         auth.user.id,
         goal,
         parsed.data.unavailableDates || [],
-        selectedOverride
+        selectedOverride,
+        { skipAutoSessionPopulation: goal.dailyPlanningMode === "CUSTOM_SELF" }
       );
       return {
         goal,

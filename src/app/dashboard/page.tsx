@@ -369,13 +369,15 @@ export default function DashboardPage() {
                 {commandCentre?.fiveQuestions.paceStatus || "On track"}
               </span>
               <Badge tone="gold" className="bg-[#e5b339] text-[#2b1016] border-[#f0c966] font-bold">
-                {commandCentre?.fiveQuestions.targetYear || 2027} target &bull;{" "}
+                {goal ? `${commandCentre?.fiveQuestions.targetYear || new Date().getFullYear()} target • ` : ""}
                 {commandCentre?.fiveQuestions.targetExamLabel ||
-                  (goal?.examGroup === "GROUP_C"
-                    ? "MPSC Group C"
-                    : goal?.examGroup === "BOTH"
-                    ? "Group B & C Combined"
-                    : "MPSC STI (Group B)")}
+                  (goal
+                    ? goal.examGroup === "GROUP_C"
+                      ? "MPSC Group C"
+                      : goal.examGroup === "BOTH"
+                      ? "Group B & C Combined"
+                      : "MPSC STI (Group B)"
+                    : "Select Exam Goal")}
               </Badge>
               {goal?.preparationLevel && (
                 <span className="px-2.5 py-0.5 rounded-full bg-white/15 text-white text-[11px] font-semibold">
@@ -402,7 +404,7 @@ export default function DashboardPage() {
               )}
             </h1>
             <p className="text-xs text-[#f6dce2]">
-              {commandCentre?.fiveQuestions.targetPostLabel || "MPSC Combined Target"} &bull;{" "}
+              {commandCentre?.fiveQuestions.targetPostLabel || "Configure your target exam in Onboarding"} &bull;{" "}
               {goal
                 ? `Daily Goal: ${goal.dailyHours} hrs/day • ${goal.durationMonths} months`
                 : "Set up your weekly routine to personalize your schedule."}
@@ -708,8 +710,8 @@ export default function DashboardPage() {
           </div>
         )}
 
-        {/* C2. Live 24-Hour Routine Pie Chart & Direct Edit */}
-        {commandCentre?.availabilityOverview?.allDaysBreakdown && (
+        {/* C2. Live 24-Hour Routine Pie Chart & Direct Edit (Only when real routine saved) */}
+        {commandCentre?.availabilityOverview?.allDaysBreakdown ? (
           <div className="space-y-3">
             <Routine24HourPieChart
               initialDay={commandCentre.availabilityOverview.todayDayKey}
@@ -755,6 +757,32 @@ export default function DashboardPage() {
                   </div>
                 </div>
               )}
+          </div>
+        ) : (
+          <div className="bg-white rounded-2xl border border-dashed border-[#cfaab4] p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div>
+              <div className="font-extrabold text-[#1f1216]">
+                No 24-Hour Daily Routine Saved Yet
+              </div>
+              <p className="text-[#6e5a60] mt-0.5">
+                Add your real sleep, meals, college/work hours, and personal commitments so your Dashboard &amp; Study Plan reflect your actual free time.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={openRoutineEditorModal}
+                className="px-3.5 py-2 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white font-extrabold"
+              >
+                Build 24h Routine Now
+              </button>
+              <Link
+                href="/onboarding"
+                className="px-3.5 py-2 rounded-xl border border-[#e3cfd4] text-[#7a0d27] font-bold hover:bg-[#fdf2f4]"
+              >
+                Routine Onboarding →
+              </Link>
+            </div>
           </div>
         )}
 
@@ -821,12 +849,19 @@ export default function DashboardPage() {
                     Recommended Next Task
                   </div>
                   <div className="text-sm font-extrabold text-[#1f1216]">
-                    {commandCentre.fiveQuestions.nextTaskSubject} —{" "}
-                    {commandCentre.fiveQuestions.nextTaskTitle}
+                    {commandCentre.fiveQuestions.nextTaskMinutes > 0
+                      ? `${commandCentre.fiveQuestions.nextTaskSubject} — ${commandCentre.fiveQuestions.nextTaskTitle}`
+                      : "No study task scheduled for today yet"}
                   </div>
                   <p className="text-xs text-amber-900">
-                    Planned: {commandCentre.fiveQuestions.nextTaskMinutes} min &bull; Daily MCQs:{" "}
-                    {commandCentre.fiveQuestions.mcqsTodayCount}/{commandCentre.fiveQuestions.dailyMcqTarget}
+                    {commandCentre.fiveQuestions.nextTaskMinutes > 0 ? (
+                      <>
+                        Planned: {commandCentre.fiveQuestions.nextTaskMinutes} min &bull; Daily MCQs:{" "}
+                        {commandCentre.fiveQuestions.mcqsTodayCount}/{commandCentre.fiveQuestions.dailyMcqTarget}
+                      </>
+                    ) : (
+                      "Add your own topic in My Daily Study Tasks above or open Today's Study."
+                    )}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2 shrink-0">
@@ -834,9 +869,9 @@ export default function DashboardPage() {
                     href="/today"
                     className="px-3.5 py-2 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-bold"
                   >
-                    Start Task →
+                    {commandCentre.fiveQuestions.nextTaskMinutes > 0 ? "Start Task →" : "Add Task in Today's Study →"}
                   </Link>
-                  {canTimer && (
+                  {canTimer && commandCentre.fiveQuestions.nextTaskMinutes > 0 && (
                     <button
                       type="button"
                       onClick={async () => {
@@ -881,21 +916,44 @@ export default function DashboardPage() {
               </div>
             )}
 
-            <div className="flex items-center justify-between pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
               <div>
                 <h2 className="font-extrabold text-[#1f1216] flex items-center gap-2 text-sm">
                   <CalendarDays className="w-4 h-4 text-[#7a0d27]" />
                   Today&apos;s Study Checklist
                 </h2>
                 <p className="text-xs text-[#6e5a60]">
-                  {missedCount > 0 && canRecovery
-                    ? `${missedCount} missed session(s) detected — reschedule safely in My Study Plan.`
+                  {missedCount > 0
+                    ? `${missedCount} missed unstarted block(s) from prior dates.`
                     : "Mark sessions complete as you progress through today's blocks."}
                 </p>
               </div>
-              <Link href="/today" className="text-xs font-bold text-[#7a0d27] hover:underline">
-                Detailed View →
-              </Link>
+              <div className="flex flex-wrap items-center gap-2">
+                {missedCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const res = await fetch("/api/sessions?scope=unstarted-backlog", {
+                        method: "DELETE",
+                      });
+                      const d = await res.json().catch(() => null);
+                      setActionMsg(
+                        d?.removedCount
+                          ? `Cleared ${d.removedCount} stale missed session(s) while keeping your real study history.`
+                          : "No stale 0m backlog sessions to clear."
+                      );
+                      notifyStudyHistoryUpdated();
+                      await loadDashboard();
+                    }}
+                    className="px-2.5 py-1 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-[11px] font-bold"
+                  >
+                    Clear Stale Backlog
+                  </button>
+                )}
+                <Link href="/today" className="text-xs font-bold text-[#7a0d27] hover:underline">
+                  Detailed View →
+                </Link>
+              </div>
             </div>
 
             {todaySessions.length === 0 ? (

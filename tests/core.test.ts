@@ -3376,3 +3376,71 @@ test("58. Overview & My Study Plan share cumulative hours till date, multi-day h
   assert.equal(cmd.planOverview.totalStudyHoursTillDate, 2);
   assert.ok(cmd.planOverview.subjectAllocations.length > 0);
 });
+
+test("59. Production dashboard shows zero fake metrics, zero unsaved routine commitments, and respects CUSTOM_SELF without 56 generic blocks", () => {
+  const db = createSeedData({ includeDemoData: false });
+  assert.equal(db.users.length, 0, "Production seed must not include demo users");
+  assert.equal(db.studySessions.length, 0, "Production seed must not include demo sessions");
+  assert.equal(db.testAttempts.length, 0, "Production seed must not include demo test attempts");
+
+  const realUserId = "usr_real_new_1";
+  db.users.push({
+    id: realUserId,
+    fullName: "Real Aspirant",
+    email: "real@example.com",
+    passwordHash: "hash",
+    role: "student",
+    planCode: "PRO",
+    status: "active",
+    emailVerified: true,
+    onboardingCompleted: false,
+    preferredLanguage: "EN",
+    timezone: "Asia/Kolkata",
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  });
+
+  // 1. Brand-new student with NO goal and NO saved routine gets zero fake defaults
+  const cmdEmpty = getStudentCommandCentre(db, realUserId);
+  const anaEmpty = computeStudentAnalytics(db, realUserId);
+  assert.equal(cmdEmpty.performanceDeepDive.avgSecondsPerQuestion, 0, "Must never invent fake 42s avg speed");
+  assert.equal(cmdEmpty.fiveQuestions.nextTaskMinutes, 0, "Must never invent fake 45m task");
+  assert.equal(cmdEmpty.fiveQuestions.dailyMcqTarget, 0);
+  assert.equal(cmdEmpty.availabilityOverview.selectedRoutineLabel, "Not Configured");
+  assert.equal(cmdEmpty.availabilityOverview.todayCommitments?.length ?? 0, 0, "Must never display invented commitments");
+  assert.equal(cmdEmpty.availabilityOverview.allDaysBreakdown, undefined, "Must not fake a 24h pie chart before routine is saved");
+  assert.equal(anaEmpty.weeklyReport.plannedHours, 0);
+  assert.equal(anaEmpty.monthlyReport.plannedHours, 0);
+  assert.ok(
+    anaEmpty.weeklyReport.subjects.every((s) => s.accuracyPct === 0),
+    "Unattempted subjects must report 0% measured accuracy"
+  );
+
+  // 2. Onboarding with dailyPlanningMode CUSTOM_SELF does NOT pre-dump 56 template StudySessions
+  const customGoal = {
+    id: "goal_real_1",
+    userId: realUserId,
+    examGroup: "GROUP_B" as const,
+    targetPostIds: ["post_sti"],
+    isConfirmedOfficialDate: false,
+    preparationLevel: "BEGINNER" as const,
+    durationMonths: 6,
+    dailyHours: 4,
+    dailyPlanningMode: "CUSTOM_SELF" as const,
+    preferredLanguage: "EN" as const,
+    workSituation: "FULL_TIME_PREP" as const,
+    isActive: true,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  db.userGoals.push(customGoal);
+  const customPlanRes = generateStudyPlanForGoal(db, realUserId, customGoal, [], undefined, {
+    skipAutoSessionPopulation: true,
+  });
+  assert.equal(customPlanRes.sessions.length, 0, "CUSTOM_SELF goal must not pre-populate template study sessions");
+  assert.equal(
+    db.studySessions.filter((s) => s.userId === realUserId).length,
+    0,
+    "Zero auto-generated backlog blocks stored for CUSTOM_SELF student"
+  );
+});

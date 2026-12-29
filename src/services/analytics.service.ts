@@ -286,11 +286,11 @@ export function computeStudentAnalytics(db: DatabaseSchema, userId: string) {
       : null;
 
   const arch = activeGoal?.architectProfile;
-  const targetMcqs = arch?.dailyMcqTarget ?? 30;
-  const targetScorePct = arch?.targetScoreBenchmark ?? 65;
-  const targetConsistencyDays = arch?.consistentDaysPerWeek ?? 6;
+  const targetMcqs = arch?.dailyMcqTarget ?? (activeGoal ? 30 : 0);
+  const targetScorePct = arch?.targetScoreBenchmark ?? (activeGoal ? 65 : 0);
+  const targetConsistencyDays = arch?.consistentDaysPerWeek ?? (activeGoal ? 6 : 0);
 
-  // Weekly & Monthly Reports per Subject (Continue / Revise / More practice / Relearn concepts / Maintain)
+  // Weekly & Monthly Reports per Subject (strictly measured accuracy — zero fabricated percentages)
   const weeklyReportSubjects = subjectProgress.map((sp) => {
     const accRow = subjectAccuracy.find((a) => a.subjectId === sp.subjectId);
     const revDueCount = revisions.filter(
@@ -299,7 +299,7 @@ export function computeStudentAnalytics(db: DatabaseSchema, userId: string) {
         r.nextDueDate <= today &&
         r.status !== "COMPLETED"
     ).length;
-    const acc = accRow?.accuracy ?? (sp.progressPct >= 60 ? 75 : 0);
+    const acc = accRow?.accuracy ?? 0;
     const recommendation =
       accRow && accRow.accuracy < 55
         ? "Relearn concepts"
@@ -329,7 +329,7 @@ export function computeStudentAnalytics(db: DatabaseSchema, userId: string) {
     (s) => s.status === "MISSED" || (s.status === "PENDING" && s.date < today)
   ).length;
   const activePlan = db.studyPlans.find((p) => p.userId === userId && p.status === "ACTIVE");
-  const weeklyPlannedMins = (activePlan?.dailyTargetMinutes ?? 240) * 7;
+  const weeklyPlannedMins = activePlan ? activePlan.dailyTargetMinutes * 7 : 0;
   const weeklyActualMins = weeklyHoursChart.reduce((acc, d) => acc + d.minutes, 0);
 
   // 30-day Monthly Report (4 rolling weeks + subject mastery + test progress)
@@ -339,7 +339,7 @@ export function computeStudentAnalytics(db: DatabaseSchema, userId: string) {
     (acc, s) => acc + (s.actualMinutes || s.scheduledMinutes),
     0
   );
-  const monthlyPlannedMins = (activePlan?.dailyTargetMinutes ?? 240) * 30;
+  const monthlyPlannedMins = activePlan ? activePlan.dailyTargetMinutes * 30 : 0;
   const monthlyTests = attempts.filter(
     (a) => (a.submittedAt || a.startedAt).slice(0, 10) >= monthlyWindowStart
   );
@@ -368,13 +368,13 @@ export function computeStudentAnalytics(db: DatabaseSchema, userId: string) {
   const strongestSub = [...sortedByAcc].sort((a, b) => b.accuracyPct - a.accuracyPct)[0];
 
   const honestCoachMessage =
-    totalTests === 0 && dailyActualMinutes === 0
-      ? `Complete today's planned study blocks (${targetMcqs} MCQs target, ${targetScorePct}% benchmark) and log your session results so AI Study Architect can calibrate honestly.`
+    totalTests === 0 && dailyActualMinutes === 0 && weeklyActualMins === 0
+      ? "No completed study sessions or tests recorded yet. Start a daily task or log a practice quiz to generate real coaching insights."
       : `This week you logged ${Number((weeklyActualMins / 60).toFixed(1))}h vs ${Number((weeklyPlannedMins / 60).toFixed(1))}h planned across ${wmpd}/${targetConsistencyDays} target active days.${
           weakestSub && weakestSub.accuracyPct < targetScorePct
             ? ` ${weakestSub.subjectName} is at ${weakestSub.accuracyPct}% vs your ${targetScorePct}% benchmark — prioritise concept review + MCQ drills.`
             : " Maintain your spaced revision schedule and protect your rest/buffer window."
-        }${arch?.missSessionCause ? ` Watch out for your common blocker ("${arch.missSessionCause}").` : ""} This is an evidence-based estimate, not an official exam guarantee.`;
+        }${arch?.missSessionCause ? ` Watch out for your common blocker ("${arch.missSessionCause}").` : ""} Based only on your recorded activity.`;
 
   const latestAssessment =
     (db.preparationAssessments || [])
@@ -420,7 +420,7 @@ export function computeStudentAnalytics(db: DatabaseSchema, userId: string) {
       reviewNeededCount: dailyReviewNeededCount,
       missedSessionsCount,
       targetConsistencyDays,
-      preferredRestDay: arch?.preferredRestDay || "Sunday Evening",
+      preferredRestDay: arch?.preferredRestDay || "",
       missSessionCause: arch?.missSessionCause || "",
       biggestProblems: arch?.biggestProblems || [],
       customResources: arch?.customResources || [],
@@ -443,7 +443,10 @@ export function computeStudentAnalytics(db: DatabaseSchema, userId: string) {
       strongestSubject: strongestSub?.subjectName || "Pending more test data",
       weakestSubject: weakestSub?.subjectName || "None flagged yet",
       weeklyBreakdown: monthlyWeeklyBreakdown,
-      summaryNote: `Over the last 30 days you logged ${Number((monthlyActualMins / 60).toFixed(1))}h across ${monthlyCompletedSessions.length} completed sessions and ${monthlyTests.length} timed test(s) (${monthlyAvgAccuracy}% avg accuracy).`,
+      summaryNote:
+        monthlyCompletedSessions.length === 0 && monthlyTests.length === 0
+          ? "No completed study sessions or tests recorded over the last 30 days yet."
+          : `Over the last 30 days you logged ${Number((monthlyActualMins / 60).toFixed(1))}h across ${monthlyCompletedSessions.length} completed session(s) and ${monthlyTests.length} timed test(s) (${monthlyAvgAccuracy}% avg accuracy).`,
     },
     honestCoachMessage,
     latestAssessment,
