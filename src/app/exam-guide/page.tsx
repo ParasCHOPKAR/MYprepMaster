@@ -110,7 +110,7 @@ export default function StudentExamGuidePage() {
           </div>
         )}
 
-        <MpscCompleteGuideClient inStudentPortal />
+        <MpscCompleteGuideClient inStudentPortal isLoggedIn />
       </div>
     </StudentShell>
   );

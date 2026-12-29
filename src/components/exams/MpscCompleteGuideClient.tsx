@@ -45,6 +45,7 @@ import { MpscMarathiModuleClient } from "@/components/exams/MpscMarathiModuleCli
 import { MpscPolityModuleClient } from "@/components/exams/MpscPolityModuleClient";
 import { MpscAptitudeModuleClient } from "@/components/exams/MpscAptitudeModuleClient";
 import { MpscMasterSubjectsDirectory } from "@/components/exams/MpscMasterSubjectsDirectory";
+import { useAppStore } from "@/stores/app-store";
 
 type GuideTab =
   | "all_subjects"
@@ -89,15 +90,19 @@ const TABS: Array<{ id: GuideTab; label: string }> = [
 
 export function MpscCompleteGuideClient({
   inStudentPortal = false,
+  isLoggedIn = false,
   initialGroup,
   initialPost,
   initialTab,
 }: {
   inStudentPortal?: boolean;
+  isLoggedIn?: boolean;
   initialGroup?: "ALL" | "GROUP_B" | "GROUP_C";
   initialPost?: string;
   initialTab?: string;
 }) {
+  const storeUser = useAppStore((s) => s.user);
+  const effectiveLoggedIn = Boolean(inStudentPortal || isLoggedIn || storeUser);
   const resolvedInitialTab: GuideTab = (() => {
     if (initialTab && TABS.some((t) => t.id === initialTab)) {
       return initialTab as GuideTab;
@@ -206,7 +211,7 @@ export function MpscCompleteGuideClient({
       {/* TAB 0: MASTER 11-SUBJECT DIRECTORY (PRELIMS + MAINS PAPER 1 & 2) */}
       {show("all_subjects") && (
         <section className="space-y-4">
-          <MpscMasterSubjectsDirectory />
+          <MpscMasterSubjectsDirectory isLoggedIn={effectiveLoggedIn} />
         </section>
       )}
 
@@ -682,70 +687,70 @@ export function MpscCompleteGuideClient({
       {/* HISTORY MODULE (26 Prelims + 29 Mains Chapters) */}
       {show("history") && (
         <section className="space-y-4">
-          <MpscHistoryModuleClient isLoggedIn={inStudentPortal} />
+          <MpscHistoryModuleClient isLoggedIn={effectiveLoggedIn} />
         </section>
       )}
 
       {/* GEOGRAPHY MODULE (40 Prelims + 32 Mains Chapters) */}
       {show("geography") && (
         <section className="space-y-4">
-          <MpscGeographyModuleClient isLoggedIn={inStudentPortal} />
+          <MpscGeographyModuleClient isLoggedIn={effectiveLoggedIn} />
         </section>
       )}
 
       {/* ECONOMY MODULE (44 Prelims + 40 Mains/STI Chapters) */}
       {show("economy") && (
         <section className="space-y-4">
-          <MpscEconomyModuleClient isLoggedIn={inStudentPortal} />
+          <MpscEconomyModuleClient isLoggedIn={effectiveLoggedIn} />
         </section>
       )}
 
       {/* SCIENCE MODULE (56 Chapters: Physics, Chemistry, Botany, Zoology, Hygiene & Tech) */}
       {show("science") && (
         <section className="space-y-4">
-          <MpscScienceModuleClient isLoggedIn={inStudentPortal} />
+          <MpscScienceModuleClient isLoggedIn={effectiveLoggedIn} />
         </section>
       )}
 
       {/* ENVIRONMENT & ECOLOGY MODULE (49 Chapters) */}
       {show("environment") && (
         <section className="space-y-4">
-          <MpscEnvironmentModuleClient isLoggedIn={inStudentPortal} />
+          <MpscEnvironmentModuleClient isLoggedIn={effectiveLoggedIn} />
         </section>
       )}
 
       {/* CURRENT AFFAIRS FRAMEWORK (36 Chapters + Note Builder) */}
       {show("current_affairs") && (
         <section className="space-y-4">
-          <MpscCurrentAffairsGuideClient isLoggedIn={inStudentPortal} />
+          <MpscCurrentAffairsGuideClient isLoggedIn={effectiveLoggedIn} />
         </section>
       )}
 
       {/* ENGLISH GRAMMAR & LANGUAGE MODULE (26 Chapters) */}
       {show("english") && (
         <section className="space-y-4">
-          <MpscEnglishModuleClient isLoggedIn={inStudentPortal} />
+          <MpscEnglishModuleClient isLoggedIn={effectiveLoggedIn} />
         </section>
       )}
 
       {/* MARATHI GRAMMAR & LANGUAGE MODULE (28 Chapters) */}
       {show("marathi") && (
         <section className="space-y-4">
-          <MpscMarathiModuleClient isLoggedIn={inStudentPortal} />
+          <MpscMarathiModuleClient isLoggedIn={effectiveLoggedIn} />
         </section>
       )}
 
       {/* POLITY & GOVERNANCE MODULE (30 Chapters) */}
       {show("polity") && (
         <section className="space-y-4">
-          <MpscPolityModuleClient isLoggedIn={inStudentPortal} />
+          <MpscPolityModuleClient isLoggedIn={effectiveLoggedIn} />
         </section>
       )}
 
       {/* MATHS & LOGICAL REASONING MODULE (34 Chapters) */}
       {show("aptitude") && (
         <section className="space-y-4">
-          <MpscAptitudeModuleClient isLoggedIn={inStudentPortal} />
+          <MpscAptitudeModuleClient isLoggedIn={effectiveLoggedIn} />
         </section>
       )}
 
@@ -909,7 +914,7 @@ export function MpscCompleteGuideClient({
               {LEARNING_CENTRE_ARCHITECTURE.map((item) => (
                 <Link
                   key={item.no}
-                  href={inStudentPortal && item.href === "/exams" ? "/exam-guide" : item.href}
+                  href={effectiveLoggedIn && item.href === "/exams" ? "/exam-guide" : item.href}
                   className="p-3.5 rounded-xl bg-[#faf6f2] border border-[#eadcdf] hover:border-[#7a0d27] hover:bg-[#fdf2f4] transition-colors space-y-1"
                 >
                   <div className="text-[11px] font-extrabold text-[#7a0d27]">MODULE {item.no}</div>

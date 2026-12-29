@@ -4,6 +4,8 @@ export const PROTECTED_ROUTE_PREFIXES = [
   "/dashboard",
   "/today",
   "/my-plan",
+  "/weightage",
+  "/timesheet",
   "/calendar",
   "/syllabus",
   "/learning",

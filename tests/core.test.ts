@@ -2932,3 +2932,42 @@ test("54. MPSC Weightage Analysis dataset sums cleanly to 296 Prelims Qs, 400 Ma
     ["/", "/dashboard", "/weightage"]
   );
 });
+
+test("55. Authenticated students bypass /auth cleanly for all subject and chapter explorer routes", () => {
+  const subjectAndChapterRoutes = [
+    "/syllabus",
+    "/learning",
+    "/exam-guide",
+    "/weightage",
+    "/polity",
+    "/history",
+    "/geography",
+    "/economy",
+    "/science",
+    "/environment",
+    "/aptitude",
+    "/current-affairs",
+    "/english",
+    "/marathi",
+    "/study/top_pol_fr",
+    "/study/top_hist_reformers",
+    "/practice",
+  ];
+
+  for (const href of subjectAndChapterRoutes) {
+    assert.equal(
+      toAuthGateHref(href, true),
+      href,
+      `Authenticated user clicking ${href} must navigate directly without re-login`
+    );
+    assert.equal(
+      resolvePostAuthRedirectHref({
+        role: "student",
+        onboardingCompleted: true,
+        nextParam: href,
+      }),
+      href,
+      `Returning student resuming ${href} must land directly on subject/chapter view`
+    );
+  }
+});

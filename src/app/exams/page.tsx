@@ -78,6 +78,8 @@ export default async function ExamsOverviewPage({
         {/* Interactive 16-Section Exam Guide */}
         <MpscCompleteGuideClient
           key={`${groupFilter}-${postFilter}-${tabFilter}`}
+          inStudentPortal={Boolean(sessionUser)}
+          isLoggedIn={Boolean(sessionUser)}
           initialGroup={rawGroup === "ALL" || rawGroup === "GROUP_B" || rawGroup === "GROUP_C" ? rawGroup : undefined}
           initialPost={postFilter || undefined}
           initialTab={tabFilter || undefined}

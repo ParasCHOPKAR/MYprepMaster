@@ -212,6 +212,11 @@ function UnifiedAuthInner() {
             normalizePlanCode(u.planCode) !== reqPaidPlan
           ) {
             router.replace(`/subscription?upgrade=${reqPaidPlan}&billing=${billingParam}&checkout=1`);
+            return;
+          }
+          if (nextParam) {
+            router.replace(nextParam);
+            return;
           }
         })
         .catch(() => {});
@@ -220,7 +225,7 @@ function UnifiedAuthInner() {
     return () => {
       active = false;
     };
-  }, [billingParam, params, router, setActivePlan, setUser]);
+  }, [billingParam, nextParam, params, router, setActivePlan, setUser]);
 
   useEffect(() => {
     if (loginOtpCooldown <= 0 && verifyCooldown <= 0 && forgotCooldown <= 0) return;

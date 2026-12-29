@@ -22,6 +22,8 @@ import {
   PRELIMS_HISTORY_UNITS,
   PRELIMS_VS_MAINS_HISTORY,
 } from "@/lib/content/mpsc-history-syllabus";
+import { toAuthGateHref } from "@/lib/auth/redirect-gate";
+import { useAppStore } from "@/stores/app-store";
 
 type HistoryTab = "prelims" | "mains" | "personalities" | "strategy";
 
@@ -30,6 +32,8 @@ export function MpscHistoryModuleClient({
 }: {
   isLoggedIn?: boolean;
 }) {
+  const storeUser = useAppStore((s) => s.user);
+  const effectiveLoggedIn = Boolean(isLoggedIn || storeUser);
   const [tab, setTab] = useState<HistoryTab>("prelims");
   const [query, setQuery] = useState("");
 
@@ -77,7 +81,7 @@ export function MpscHistoryModuleClient({
           </div>
           <div className="flex flex-wrap gap-2">
             <Link
-              href={isLoggedIn ? "/study/top_hist_reformers" : "/syllabus"}
+              href={effectiveLoggedIn ? "/study/top_hist_reformers" : "/syllabus"}
               className="px-3.5 py-2 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-bold"
             >
               Open History Notes →
@@ -368,7 +372,7 @@ export function MpscHistoryModuleClient({
                 Pair every chapter with bilingual notes, verified PYQs, flashcards &amp; spaced revision.
               </span>
               <Link
-                href={isLoggedIn ? "/study/top_hist_reformers" : "/auth"}
+                href={toAuthGateHref("/study/top_hist_reformers", effectiveLoggedIn)}
                 className="font-bold text-[#7a0d27] hover:underline"
               >
                 Start Studying Social Reformers →

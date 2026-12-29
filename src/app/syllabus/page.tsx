@@ -220,7 +220,7 @@ export default function SyllabusPage() {
         </div>
 
         {/* Interactive Master 11-Subject Prelims & Mains Blueprint Directory */}
-        <MpscMasterSubjectsDirectory compact />
+        <MpscMasterSubjectsDirectory compact isLoggedIn />
 
         {/* Reading vs Mastery Policy Banner */}
         <div className="p-3.5 rounded-2xl bg-[#fdf4f6] border border-[#ebd2d8] text-xs text-[#4b232d] flex flex-wrap items-center justify-between gap-2">

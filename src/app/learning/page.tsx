@@ -135,7 +135,7 @@ export default function LearningCentrePage() {
         </div>
 
         {/* All 11 Subject Hubs */}
-        <MpscMasterSubjectsDirectory />
+        <MpscMasterSubjectsDirectory isLoggedIn />
       </div>
     </StudentShell>
   );

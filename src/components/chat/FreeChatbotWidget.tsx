@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import type { LanguagePref } from "@/types/domain";
 import { toAuthGateHref } from "@/lib/auth/redirect-gate";
+import { useAppStore } from "@/stores/app-store";
 
 interface ChatMessage {
   id: string;
@@ -268,6 +269,8 @@ export function FreeChatbotWidget({
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const storeUser = useAppStore((s) => s.user);
+  const isChatbotAuthed = Boolean(userName || storeUser);
   const {
     lang,
     setLang,
@@ -423,7 +426,7 @@ export function FreeChatbotWidget({
                       {m.links.map((lk) => (
                         <Link
                           key={lk.href + lk.label}
-                          href={lk.href}
+                          href={toAuthGateHref(lk.href, isChatbotAuthed)}
                           onClick={() => setOpen(false)}
                           className="text-[10px] font-bold px-2 py-1 rounded-md bg-[#fdf2f4] border border-[#e7c5ce] text-[#7a0d27] hover:bg-[#7a0d27] hover:text-white transition-colors"
                         >
@@ -535,6 +538,8 @@ export function DashboardFreeChatbotCard({
   initialLang?: LanguagePref;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const storeUser = useAppStore((s) => s.user);
+  const isChatbotAuthed = Boolean(userName || storeUser);
   const {
     lang,
     setLang,
@@ -660,7 +665,7 @@ export function DashboardFreeChatbotCard({
                     {m.links.map((lk) => (
                       <Link
                         key={lk.href + lk.label}
-                        href={toAuthGateHref(lk.href, Boolean(userName))}
+                        href={toAuthGateHref(lk.href, isChatbotAuthed)}
                         className="text-[10px] font-bold px-2 py-1 rounded-md bg-[#fdf2f4] border border-[#e7c5ce] text-[#7a0d27] hover:bg-[#7a0d27] hover:text-white transition-colors"
                       >
                         {lk.label} →

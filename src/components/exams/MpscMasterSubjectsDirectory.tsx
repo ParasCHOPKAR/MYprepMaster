@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, Search } from "lucide-react";
 import { toAuthGateHref } from "@/lib/auth/redirect-gate";
+import { useAppStore } from "@/stores/app-store";
 import {
   MPSC_ALL_11_SUBJECTS,
   MPSC_COMBINED_EXAM_SCHEME,
@@ -17,8 +18,34 @@ export function MpscMasterSubjectsDirectory({
   compact?: boolean;
   isLoggedIn?: boolean;
 }) {
+  const { user: storeUser, setUser, setActivePlan, markMeSynced } = useAppStore();
+  const [resolvedLoggedIn, setResolvedLoggedIn] = useState(false);
   const [stageFilter, setStageFilter] = useState<MasterExamStageFilter>("ALL");
   const [query, setQuery] = useState("");
+
+  useEffect(() => {
+    if (isLoggedIn || storeUser) return;
+    const lastSync = useAppStore.getState().lastMeSyncedAt;
+    if (Date.now() - lastSync < 15_000) return;
+
+    let active = true;
+    fetch("/api/users/me", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!active || !d?.user) return;
+        setResolvedLoggedIn(true);
+        setUser(d.user);
+        markMeSynced();
+        if (d.activePlan) setActivePlan(d.activePlan);
+      })
+      .catch(() => undefined);
+
+    return () => {
+      active = false;
+    };
+  }, [isLoggedIn, storeUser, setUser, setActivePlan, markMeSynced]);
+
+  const effectiveLoggedIn = Boolean(isLoggedIn || storeUser || resolvedLoggedIn);
 
   const q = query.trim().toLowerCase();
   const filteredSubjects = MPSC_ALL_11_SUBJECTS.filter((sub) => {
@@ -141,14 +168,14 @@ export function MpscMasterSubjectsDirectory({
 
             <div className="pt-2 border-t border-[#f3e8eb] flex items-center justify-between">
               <Link
-                href={toAuthGateHref(sub.href, isLoggedIn)}
+                href={toAuthGateHref(sub.href, effectiveLoggedIn)}
                 className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#7a0d27] hover:underline"
               >
-                {isLoggedIn ? "Open Full Chapters & Practice" : "Sign In to Open Chapters"}{" "}
+                {effectiveLoggedIn ? "Open Full Chapters & Practice" : "Sign In to Open Chapters"}{" "}
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>
               <Link
-                href={toAuthGateHref("/practice", isLoggedIn)}
+                href={toAuthGateHref("/practice", effectiveLoggedIn)}
                 className="text-[11px] font-bold text-[#5e3942] hover:text-[#7a0d27]"
               >
                 MCQs
