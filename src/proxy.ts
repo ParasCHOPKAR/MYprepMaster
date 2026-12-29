@@ -28,6 +28,7 @@ export const config = {
     "/dashboard/:path*",
     "/today/:path*",
     "/my-plan/:path*",
+    "/weightage/:path*",
     "/calendar/:path*",
     "/syllabus/:path*",
     "/learning/:path*",

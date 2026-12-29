@@ -37,6 +37,14 @@ export default function StudentExamGuidePage() {
           <p className="text-xs text-[#f6dce2] mt-1 max-w-3xl">
             Official syllabus kept separate from expanded study curriculum. View your live subject completion %, available practice questions, PYQ counts, and revision status alongside Eligibility, Score Calculator &amp; 11-Subject Details.
           </p>
+          <div className="pt-3">
+            <Link
+              href="/weightage"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white text-[#7a0d27] hover:bg-[#fdf2f4] text-xs font-extrabold"
+            >
+              Open 2016–2025 Subject Weightage &amp; Diagrams →
+            </Link>
+          </div>
         </div>
 
         {/* Live Subject Completion & Practice Matrix */}

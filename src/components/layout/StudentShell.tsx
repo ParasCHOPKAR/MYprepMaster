@@ -45,6 +45,7 @@ import {
   AlertTriangle,
   SlidersHorizontal,
   Lock,
+  PieChart,
 } from "lucide-react";
 import { useAppStore } from "@/stores/app-store";
 import { cn } from "@/lib/utils/format";
@@ -70,6 +71,7 @@ const NAV_SECTIONS = [
       { href: "/dashboard", label: "Overview", labelHi: "ओवरव्यू", labelMr: "डॅशबोर्ड", icon: LayoutDashboard },
       { href: "/today", label: "Today's Study", labelHi: "आज का अध्ययन", labelMr: "आजचा अभ्यास", icon: ListChecks },
       { href: "/my-plan", label: "My Study Plan", labelHi: "मेरी अध्ययन योजना", labelMr: "अभ्यास योजना", icon: CalendarDays },
+      { href: "/weightage", label: "Weightage & PYQ (10-Yr)", labelHi: "विषय-वार वेटेज (PYQ)", labelMr: "विषयवार भारांश (PYQ)", icon: PieChart },
       { href: "/calendar", label: "Timer & Calendar", labelHi: "टाइमर और कैलेंडर", labelMr: "टायमर व वेळापत्रक", icon: Clock },
       { href: "/timesheet", label: "Daily Timesheet", labelHi: "दैनिक टाइमशीट", labelMr: "दैनंदिन वेळापत्रक नोंद", icon: History },
     ],

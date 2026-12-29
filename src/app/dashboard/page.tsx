@@ -14,11 +14,16 @@ import {
   AlertTriangle,
   ArrowRight,
   Lock,
+  PieChart,
 } from "lucide-react";
 import { StudentShell } from "@/components/layout/StudentShell";
 import { Badge } from "@/components/ui/Badge";
 import { DashboardFreeChatbotCard } from "@/components/chat/FreeChatbotWidget";
 import { MPSC_ALL_11_SUBJECTS } from "@/lib/content/mpsc-master-subjects";
+import {
+  PRELIMS_VERIFIED_TAGGED_TOTAL,
+  PRELIMS_WEIGHTAGE_2023_2025,
+} from "@/lib/content/mpsc-weightage-analysis";
 import { useAppStore } from "@/stores/app-store";
 import { formatMinutes } from "@/lib/utils/format";
 import { formatHm12h, formatTimeSlotRange, getFriendlyCategory } from "@/lib/utils/routine-ui";
@@ -362,6 +367,12 @@ export default function DashboardPage() {
               className="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-semibold flex items-center gap-1.5 transition"
             >
               <Clock className="w-4 h-4" /> Daily Timesheet &amp; IST
+            </Link>
+            <Link
+              href="/weightage"
+              className="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-semibold flex items-center gap-1.5 transition"
+            >
+              <PieChart className="w-4 h-4" /> Exam Weightage (10-Yr)
             </Link>
             {canTimer && (
               <Link
@@ -968,6 +979,35 @@ export default function DashboardPage() {
                   {lang === "MR" ? sub.nameMr : sub.nameEn}
                 </Link>
               ))}
+            </div>
+
+            {/* Historical PYQ Weightage Visual Summary */}
+            <div className="p-3.5 rounded-xl bg-[#faf6f2] border border-[#eadcdf] space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-extrabold text-[#1f1216] flex items-center gap-1.5">
+                  <PieChart className="w-3.5 h-3.5 text-[#7a0d27]" />
+                  Verified Prelims Weightage ({PRELIMS_VERIFIED_TAGGED_TOTAL.total} Qs, 2023–25)
+                </span>
+                <Link href="/weightage" className="text-[11px] font-extrabold text-[#7a0d27] hover:underline">
+                  View Diagrams &amp; Mains Split →
+                </Link>
+              </div>
+              <div className="h-3 rounded-full overflow-hidden flex border border-[#eadcdf]">
+                {PRELIMS_WEIGHTAGE_2023_2025.map((w) => (
+                  <div
+                    key={w.id}
+                    style={{ width: `${w.weightagePct}%`, backgroundColor: w.color }}
+                    title={`${w.subjectEn}: ${w.totalQuestions} Qs (${w.weightagePct}%)`}
+                  />
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] text-[#5d4249]">
+                <span>
+                  Top 5 (Maths/Reas, Econ, Polity, Science, CA) ={" "}
+                  <b>{PRELIMS_VERIFIED_TAGGED_TOTAL.topFiveCombinedPct}%</b>
+                </span>
+                <span>Mains: 200M Lang + 200M GS</span>
+              </div>
             </div>
           </div>
 

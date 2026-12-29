@@ -82,7 +82,10 @@ export default function PyqPage() {
               Previous Year Question (PYQ) Archive
             </h1>
             <p className="text-xs text-[#f6dce2] mt-1">
-              Official MPSC Group B &amp; Group C PYQs mapped to syllabus topics. Unofficial faculty explanations are clearly labelled.
+              Official MPSC Group B &amp; Group C PYQs mapped to syllabus topics. Unofficial faculty explanations are clearly labelled.{" "}
+              <Link href="/weightage" className="text-[#e5b339] font-extrabold underline">
+                Open Subject Weightage Diagrams (2016–2025) →
+              </Link>
             </p>
           </div>
           <Link

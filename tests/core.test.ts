@@ -77,10 +77,18 @@ import { computeStudentAnalytics } from "../src/services/analytics.service";
 import {
   getDailyQuestionLimit,
   getEffectiveAiMonthlyQuota,
+  getRequiredPlanForRoute,
   hasPlanAccess,
   hasPlanFeature,
   isRouteAllowedForPlan,
 } from "../src/lib/permissions/entitlements";
+import {
+  MAINS_PATTERN_400_MARKS,
+  PATTERN_EVOLUTION_2016_2025,
+  PRELIMS_VERIFIED_TAGGED_TOTAL,
+  PRELIMS_WEIGHTAGE_2023_2025,
+  STUDY_TIME_PRIORITY_2027,
+} from "../src/lib/content/mpsc-weightage-analysis";
 import { readDb, resolveWritableDataDir } from "../src/lib/db/store";
 import {
   mergeNormalizedOperationalIntoDb,
@@ -2891,4 +2899,36 @@ test("53. Daily task tracking timesheet, IST clock helper, auto-switch timer & M
     notes: stoppedGym.notes,
   });
   await doc.validate();
+});
+
+test("54. MPSC Weightage Analysis dataset sums cleanly to 296 Prelims Qs, 400 Mains Marks, 100% Priority, and unlocks on Free plan", () => {
+  const y2023Sum = PRELIMS_WEIGHTAGE_2023_2025.reduce((s, r) => s + r.y2023, 0);
+  const y2024Sum = PRELIMS_WEIGHTAGE_2023_2025.reduce((s, r) => s + r.y2024, 0);
+  const y2025Sum = PRELIMS_WEIGHTAGE_2023_2025.reduce((s, r) => s + r.y2025, 0);
+  const grandTotal = PRELIMS_WEIGHTAGE_2023_2025.reduce((s, r) => s + r.totalQuestions, 0);
+
+  assert.equal(y2023Sum, PRELIMS_VERIFIED_TAGGED_TOTAL.y2023);
+  assert.equal(y2024Sum, PRELIMS_VERIFIED_TAGGED_TOTAL.y2024);
+  assert.equal(y2025Sum, PRELIMS_VERIFIED_TAGGED_TOTAL.y2025);
+  assert.equal(grandTotal, 296);
+
+  const topFiveSum = PRELIMS_WEIGHTAGE_2023_2025.slice(0, 5).reduce((s, r) => s + r.totalQuestions, 0);
+  assert.equal(topFiveSum, PRELIMS_VERIFIED_TAGGED_TOTAL.topFiveCombinedQuestions);
+  assert.equal(topFiveSum, 241);
+
+  const mainsQuestions = MAINS_PATTERN_400_MARKS.reduce((s, r) => s + r.questions, 0);
+  const mainsMarks = MAINS_PATTERN_400_MARKS.reduce((s, r) => s + r.marks, 0);
+  assert.equal(mainsQuestions, 200);
+  assert.equal(mainsMarks, 400);
+
+  const prioritySum = STUDY_TIME_PRIORITY_2027.reduce((s, r) => s + r.recommendedPct, 0);
+  assert.equal(prioritySum, 100);
+  assert.equal(PATTERN_EVOLUTION_2016_2025.length, 5);
+
+  assert.equal(getRequiredPlanForRoute("/weightage"), "FREE");
+  const trail = buildBreadcrumbTrail("/weightage");
+  assert.deepEqual(
+    trail.map((t) => t.href),
+    ["/", "/dashboard", "/weightage"]
+  );
 });
