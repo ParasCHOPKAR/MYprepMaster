@@ -77,6 +77,17 @@ export const goalSchema = z.object({
     ])
     .optional(),
   routineMode: z.enum(["DETAILED_24H", "QUICK_CURATED"]).optional(),
+  dailyPlanningMode: z.enum(["CUSTOM_SELF", "MYPREPMASTER_SUGGESTIONS"]).optional(),
+  preferredStudySessions: z
+    .array(
+      z.object({
+        sessionName: z.string().min(1).max(40),
+        startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+        endTime: z.string().regex(/^(([01]\d|2[0-3]):[0-5]\d|24:00)$/),
+        durationMinutes: z.number().min(15).max(720),
+      })
+    )
+    .optional(),
   targetAccuracyPct: z.number().min(40).max(98).optional(),
   preferredLanguage: z.enum(["EN", "HI", "MR", "BOTH"]),
   workSituation: z.enum([
@@ -288,4 +299,59 @@ export const timesheetUpdateSchema = z.object({
   taskTitle: z.string().min(1).max(120).optional(),
   notes: z.string().max(300).optional(),
   durationMinutes: z.number().min(1).max(1440).optional(),
+});
+
+export const customSubjectSchema = z.object({
+  nameEn: z.string().min(2, "Subject name is required").max(80),
+  nameMr: z.string().max(80).optional(),
+});
+
+export const customChapterSchema = z.object({
+  subjectId: z.string().min(1, "Subject is required"),
+  titleEn: z.string().min(2, "Chapter name is required").max(120),
+  titleMr: z.string().max(120).optional(),
+});
+
+export const dailyStudyTaskTopicItemSchema = z.object({
+  topicName: z.string().min(2, "Topic name is required").max(160),
+  durationMinutes: z.number().min(5, "Duration must be at least 5 min").max(600).default(45),
+  priority: z.enum(["LOW", "MEDIUM", "HIGH"]).default("MEDIUM"),
+  notes: z.string().max(400).optional(),
+});
+
+export const dailyStudyTaskCreateSchema = z.object({
+  action: z.literal("create").optional(),
+  examType: z.string().max(40).optional(),
+  studyDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Valid YYYY-MM-DD study date required"),
+  subjectId: z.string().min(1, "Subject is required"),
+  subjectName: z.string().max(100).optional(),
+  chapterId: z.string().min(1, "Chapter is required"),
+  chapterName: z.string().max(140).optional(),
+  topicName: z.string().min(2).max(160).optional(),
+  topics: z.array(dailyStudyTaskTopicItemSchema).min(1).max(20).optional(),
+  durationMinutes: z.number().min(5).max(600).default(45),
+  sessionName: z.string().min(1, "Session required").max(50).default("Morning"),
+  sessionStartTime: z.string().regex(hhmmRegex, "Use HH:MM 24h format").default("06:00"),
+  sessionEndTime: z.string().regex(slotEndHmRegex, "Use HH:MM 24h format").default("08:00"),
+  priority: z.enum(["LOW", "MEDIUM", "HIGH"]).default("MEDIUM"),
+  status: z.enum(["PENDING", "IN_PROGRESS", "COMPLETED"]).default("PENDING"),
+  notes: z.string().max(400).optional(),
+  idempotencyKey: z.string().max(80).optional(),
+});
+
+export const dailyStudyTaskUpdateSchema = z.object({
+  id: z.string().min(1, "Task id is required"),
+  studyDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  subjectId: z.string().min(1).optional(),
+  subjectName: z.string().min(1).max(100).optional(),
+  chapterId: z.string().min(1).optional(),
+  chapterName: z.string().min(1).max(140).optional(),
+  topicName: z.string().min(2).max(160).optional(),
+  durationMinutes: z.number().min(5).max(600).optional(),
+  sessionName: z.string().min(1).max(50).optional(),
+  sessionStartTime: z.string().regex(hhmmRegex).optional(),
+  sessionEndTime: z.string().regex(slotEndHmRegex).optional(),
+  priority: z.enum(["LOW", "MEDIUM", "HIGH"]).optional(),
+  status: z.enum(["PENDING", "IN_PROGRESS", "COMPLETED"]).optional(),
+  notes: z.string().max(400).optional(),
 });

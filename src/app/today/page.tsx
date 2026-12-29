@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { StudentShell } from "@/components/layout/StudentShell";
 import { Badge } from "@/components/ui/Badge";
+import { DailyStudyTaskPlanner } from "@/components/planner/DailyStudyTaskPlanner";
 import { launchGlobalStudyTimer } from "@/lib/utils/timer";
 import { formatTimeSlotRange } from "@/lib/utils/routine-ui";
 import type { StudentCommandCentrePayload, TodayTaskItem } from "@/services/command-centre.service";
@@ -41,6 +42,7 @@ export default function TodayStudyPage() {
   const [data, setData] = useState<StudentCommandCentrePayload | null>(null);
   const [busyId, setBusyId] = useState<string>("");
   const [message, setMessage] = useState<string>("");
+  const [plannerSectionTab, setPlannerSectionTab] = useState<"CUSTOM_PLANNER" | "GUIDED_SYLLABUS">("CUSTOM_PLANNER");
 
   async function loadToday() {
     const res = await fetch("/api/today", { cache: "no-store" });
@@ -152,6 +154,38 @@ export default function TodayStudyPage() {
           </div>
         )}
 
+        {/* Section Toggle: Personalized Daily Study Task Planner vs Guided Syllabus Checklists */}
+        <div className="flex flex-wrap items-center gap-2 bg-white p-2 rounded-2xl border border-[#eadcdf] shadow-2xs">
+          <button
+            type="button"
+            onClick={() => setPlannerSectionTab("CUSTOM_PLANNER")}
+            className={`px-4 py-2 rounded-xl text-xs font-extrabold transition ${
+              plannerSectionTab === "CUSTOM_PLANNER"
+                ? "bg-[#7a0d27] text-white shadow-xs"
+                : "text-[#4b383d] hover:bg-[#faf6f2]"
+            }`}
+          >
+            My Personalized Daily Study Tasks (Own + Suggested)
+          </button>
+          <button
+            type="button"
+            onClick={() => setPlannerSectionTab("GUIDED_SYLLABUS")}
+            className={`px-4 py-2 rounded-xl text-xs font-extrabold transition ${
+              plannerSectionTab === "GUIDED_SYLLABUS"
+                ? "bg-[#7a0d27] text-white shadow-xs"
+                : "text-[#4b383d] hover:bg-[#faf6f2]"
+            }`}
+          >
+            Guided Lesson &amp; MCQ Roadmap ({tasks.length})
+          </button>
+        </div>
+
+        {plannerSectionTab === "CUSTOM_PLANNER" && (
+          <DailyStudyTaskPlanner variant="full" />
+        )}
+
+        {plannerSectionTab === "GUIDED_SYLLABUS" && (
+          <>
         {/* Guidance Alerts */}
         {data && data.guidanceActions.length > 0 && (
           <div className="grid md:grid-cols-2 gap-3">
@@ -347,6 +381,8 @@ export default function TodayStudyPage() {
               );
             })}
           </div>
+        )}
+          </>
         )}
       </div>
     </StudentShell>

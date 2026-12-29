@@ -312,6 +312,12 @@ export default function MyPlanPage() {
           </div>
           <div className="flex flex-wrap gap-2">
             <Link
+              href="/today"
+              className="px-3.5 py-2 rounded-xl bg-[#e5b339] hover:bg-[#d49a24] text-[#2b1016] text-xs font-extrabold inline-flex items-center gap-1.5"
+            >
+              <Plus className="w-3.5 h-3.5" /> Daily Task Planner
+            </Link>
+            <Link
               href="/calendar"
               className="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold flex items-center gap-1.5"
             >

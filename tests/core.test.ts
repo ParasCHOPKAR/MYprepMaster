@@ -42,11 +42,26 @@ import {
 } from "../src/services/routine-persistence.service";
 import { parseJsonBody } from "../src/lib/api/request";
 import {
+  CustomStudyChapterModel,
+  CustomStudySubjectModel,
+  DailyStudyTaskModel,
   DailyTimeEntryModel,
   RoutineActivityModel,
   RoutineTemplateModel,
   StudentRoutineModel,
 } from "../src/models";
+import {
+  computeDailyTaskProgress,
+  createCustomChapterForUser,
+  createCustomSubjectForUser,
+  createDailyStudyTasksForUser,
+  deleteDailyStudyTaskForUser,
+  generateSuggestedDailyTasksForDate,
+  getStudentDailySessions,
+  getSubjectAndChapterCatalogForUser,
+  setDailyPlanningModeForUser,
+  updateDailyStudyTaskForUser,
+} from "../src/services/daily-task-planner.service";
 import {
   getIstClockParts,
   getIstDateKey,
@@ -2970,4 +2985,170 @@ test("55. Authenticated students bypass /auth cleanly for all subject and chapte
       `Returning student resuming ${href} must land directly on subject/chapter view`
     );
   }
+});
+
+test("56. Personalized Daily Study Task Planner supports self-created topics, custom subjects/chapters, capacity warning, explicit completion, Option B suggestions, ownership isolation, and Mongoose validation", async () => {
+  const db = createSeedData();
+  const studentA = db.users.find((u) => u.role === "student")!;
+  const otherUserId = "usr_other_student_isolation";
+  const dateStr = "2026-12-29";
+
+  // 1. Built-in Subject -> Chapter catalog contains all key Polity chapters
+  const initialCatalog = getSubjectAndChapterCatalogForUser(db, studentA.id);
+  const polityChapters = initialCatalog.chaptersBySubject["sub_polity"] || [];
+  assert.ok(polityChapters.some((c) => c.titleEn === "Fundamental Rights"));
+  assert.ok(polityChapters.some((c) => c.titleEn === "Historical Background"));
+  assert.ok(polityChapters.some((c) => c.titleEn === "Judiciary"));
+
+  // 2. Custom subject + custom chapter creation (idempotent against duplicate titles)
+  const customSub = createCustomSubjectForUser(db, studentA.id, {
+    nameEn: "Maharashtra Local Governance Acts",
+  });
+  assert.ok(customSub.id.startsWith("csub_"));
+  const customSubDup = createCustomSubjectForUser(db, studentA.id, {
+    nameEn: "maharashtra local governance acts",
+  });
+  assert.equal(customSubDup.id, customSub.id);
+
+  const customChap = createCustomChapterForUser(db, studentA.id, {
+    subjectId: customSub.id,
+    titleEn: "Gram Panchayat & Municipal Powers",
+  });
+  assert.ok(customChap && customChap.id.startsWith("cch_"));
+
+  // 3. Session calculation & multi-topic creation under Indian Polity -> Fundamental Rights
+  const sessionInfo = getStudentDailySessions(db, studentA.id, dateStr);
+  assert.ok(sessionInfo.sessions.length >= 2);
+  const frChapter = polityChapters.find((c) => c.titleEn === "Fundamental Rights")!;
+
+  const createdRes = createDailyStudyTasksForUser(db, studentA.id, {
+    studyDate: dateStr,
+    subjectId: "sub_polity",
+    chapterId: frChapter.id,
+    topics: [
+      { topicName: "Article 12 – Definition of State", durationMinutes: 45, priority: "HIGH" },
+      { topicName: "Article 13 – Judicial Review", durationMinutes: 45, priority: "HIGH" },
+      { topicName: "Article 14 – Right to Equality", durationMinutes: 60, priority: "MEDIUM" },
+    ],
+    sessionName: sessionInfo.sessions[0].sessionName,
+    sessionStartTime: sessionInfo.sessions[0].startTime,
+    sessionEndTime: sessionInfo.sessions[0].endTime,
+    idempotencyKey: "idem_pol_fr_1",
+  });
+  assert.equal(createdRes.createdTasks.length, 3);
+  assert.ok(createdRes.createdTasks.every((t) => t.status === "PENDING" && !t.completedAt));
+
+  // Retrying same idempotencyKey must NOT create duplicate tasks
+  const retryRes = createDailyStudyTasksForUser(db, studentA.id, {
+    studyDate: dateStr,
+    subjectId: "sub_polity",
+    chapterId: frChapter.id,
+    topics: [{ topicName: "Duplicate should be skipped", durationMinutes: 30 }],
+    sessionName: sessionInfo.sessions[0].sessionName,
+    sessionStartTime: sessionInfo.sessions[0].startTime,
+    sessionEndTime: sessionInfo.sessions[0].endTime,
+    idempotencyKey: "idem_pol_fr_1",
+  });
+  assert.equal(retryRes.createdTasks.length, 3);
+  assert.equal(
+    (db.dailyStudyTasks || []).filter((t) => t.userId === studentA.id && t.studyDate === dateStr).length,
+    3
+  );
+
+  // 4. Exceeding available daily study hours triggers honest capacity warning
+  const heavyRes = createDailyStudyTasksForUser(db, studentA.id, {
+    studyDate: dateStr,
+    subjectId: customSub.id,
+    chapterId: customChap.id,
+    topicName: "Full Intensive Mock + Revision Marathon",
+    durationMinutes: 540,
+    sessionName: "Evening",
+    sessionStartTime: "18:00",
+    sessionEndTime: "20:00",
+  });
+  assert.equal(heavyRes.capacity.exceedsAvailable, true);
+  assert.ok(heavyRes.capacity.warningMessage && heavyRes.capacity.excessMinutes > 0);
+
+  // Ownership guard: other user cannot update or delete studentA's task
+  const task1 = createdRes.createdTasks[0];
+  assert.equal(updateDailyStudyTaskForUser(db, otherUserId, task1.id, { status: "COMPLETED" }), null);
+  assert.equal(deleteDailyStudyTaskForUser(db, otherUserId, task1.id), false);
+
+  // Explicit completion & reopen rules
+  const inProg = updateDailyStudyTaskForUser(db, studentA.id, task1.id, { status: "IN_PROGRESS" });
+  assert.equal(inProg?.status, "IN_PROGRESS");
+  assert.equal(inProg?.completedAt, undefined);
+
+  const completed = updateDailyStudyTaskForUser(db, studentA.id, task1.id, { status: "COMPLETED" });
+  assert.equal(completed?.status, "COMPLETED");
+  assert.ok(completed?.completedAt);
+
+  // Rescheduling & editing another task moves it cleanly to tomorrow
+  const task2 = createdRes.createdTasks[1];
+  const rescheduled = updateDailyStudyTaskForUser(db, studentA.id, task2.id, {
+    studyDate: "2026-12-30",
+    durationMinutes: 55,
+  });
+  assert.equal(rescheduled?.studyDate, "2026-12-30");
+  assert.equal(rescheduled?.durationMinutes, 55);
+
+  // Delete heavy task so dateStr returns to 2 remaining tasks (1 Completed + 1 Pending)
+  assert.equal(deleteDailyStudyTaskForUser(db, studentA.id, heavyRes.createdTasks[0].id), true);
+
+  // 5. Progress analytics + Option B switching preserves self-created tasks
+  const prog = computeDailyTaskProgress(db, studentA.id, dateStr);
+  assert.equal(prog.totalTasks, 2);
+  assert.equal(prog.completedTasks, 1);
+  assert.equal(prog.remainingTasks, 1);
+  assert.equal(prog.dailyCompletionPct, 50);
+  assert.equal(prog.subjectProgress.length, 1);
+  assert.equal(prog.chapterProgress[0].chapterName, "Fundamental Rights");
+
+  setDailyPlanningModeForUser(db, studentA.id, "MYPREPMASTER_SUGGESTIONS");
+  const suggested = generateSuggestedDailyTasksForDate(db, studentA.id, dateStr);
+  assert.ok(suggested.createdTasks.length > 0);
+  assert.ok(suggested.createdTasks.every((t) => t.source === "MYPREPMASTER_SUGGESTED"));
+  assert.ok(
+    (db.dailyStudyTasks || []).some((t) => t.id === task1.id && t.source === "SELF_CREATED"),
+    "Generating Option B suggestions must preserve existing self-created tasks"
+  );
+
+  // 6. Mongoose DailyStudyTaskModel, CustomStudySubjectModel & CustomStudyChapterModel validation
+  const cSubDoc = new CustomStudySubjectModel({
+    subjectId: customSub.id,
+    userId: studentA.id,
+    nameEn: customSub.nameEn,
+    slug: customSub.slug,
+  });
+  await cSubDoc.validate();
+
+  const cChDoc = new CustomStudyChapterModel({
+    chapterId: customChap.id,
+    userId: studentA.id,
+    subjectId: customSub.id,
+    subjectName: customSub.nameEn,
+    titleEn: customChap.titleEn,
+  });
+  await cChDoc.validate();
+
+  const taskDoc = new DailyStudyTaskModel({
+    taskId: task1.id,
+    userId: studentA.id,
+    examType: task1.examType,
+    studyDate: task1.studyDate,
+    subjectId: task1.subjectId,
+    subjectName: task1.subjectName,
+    chapterId: task1.chapterId,
+    chapterName: task1.chapterName,
+    topicName: task1.topicName,
+    durationMinutes: task1.durationMinutes,
+    sessionName: task1.sessionName,
+    sessionStartTime: task1.sessionStartTime,
+    sessionEndTime: task1.sessionEndTime,
+    priority: task1.priority,
+    status: task1.status,
+    source: task1.source,
+    completedAt: task1.completedAt,
+  });
+  await taskDoc.validate();
 });

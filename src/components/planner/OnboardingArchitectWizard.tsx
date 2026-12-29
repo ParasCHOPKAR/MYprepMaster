@@ -30,6 +30,7 @@ import type {
   RoutineMode,
   StudyPlan,
   Subject,
+  DailyPlanningMode,
   SubjectProficiencyRating,
   WeeklyAvailability,
   WorkSituation,
@@ -141,6 +142,7 @@ export function OnboardingArchitectWizard() {
   const [preferredBreaksCount, setPreferredBreaksCount] = useState(3);
 
   const [routineMode, setRoutineMode] = useState<RoutineMode>("DETAILED_24H");
+  const [dailyPlanningMode, setDailyPlanningMode] = useState<DailyPlanningMode>("CUSTOM_SELF");
   const [hasSavedRoutine, setHasSavedRoutine] = useState(false);
   const [routineState, setRoutineState] = useState<RoutineBuilderState>({
     commitments: [],
@@ -240,6 +242,7 @@ export function OnboardingArchitectWizard() {
           if (g.goalFilter) setGoalFilter(g.goalFilter);
           if (typeof g.targetAccuracyPct === "number") setTargetAccuracyPct(g.targetAccuracyPct);
           if (g.selectedPlanOptionKey) setSelectedPlanOptionKey(g.selectedPlanOptionKey);
+          if (g.dailyPlanningMode) setDailyPlanningMode(g.dailyPlanningMode);
           const arch = g.architectProfile;
           if (arch) {
             if (typeof arch.age === "number") setAge(arch.age);
@@ -351,6 +354,7 @@ export function OnboardingArchitectWizard() {
       goalFilter,
       selectedPlanOptionKey: isCuratedTemplateFlow ? selectedPlanOptionKey : undefined,
       routineMode,
+      dailyPlanningMode,
       unavailableDates: routineState.unavailableDates,
       targetAccuracyPct: Number(targetAccuracyPct),
       recommendOptions: isCuratedTemplateFlow && previewOnly,
@@ -481,7 +485,16 @@ export function OnboardingArchitectWizard() {
       setUser(data.user);
       setAppLang(data.user.preferredLanguage || "BOTH", { persistUser: false });
     }
-    router.push("/dashboard");
+    if (dailyPlanningMode === "MYPREPMASTER_SUGGESTIONS") {
+      await fetch("/api/daily-tasks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "generate-suggestions" }),
+      }).catch(() => undefined);
+      router.push("/dashboard");
+    } else {
+      router.push("/today?mode=custom");
+    }
     router.refresh();
   }
 
@@ -1190,6 +1203,63 @@ export function OnboardingArchitectWizard() {
                   />
                   Keep weekly catch-up time
                 </label>
+              </div>
+
+              {/* How would you like to plan your daily study? */}
+              <div className="p-4 rounded-2xl bg-[#fdf4f6] border border-[#e7c5ce] space-y-3">
+                <div>
+                  <div className="text-xs sm:text-sm font-extrabold text-[#7a0d27]">
+                    How would you like to plan your daily study?
+                  </div>
+                  <p className="text-[11px] text-[#5d4249] mt-0.5">
+                    Choose whether you want to pick your own daily subjects, chapters &amp; topics, or take automated recommendations from MyPrepMaster. You can switch anytime later without losing tasks.
+                  </p>
+                </div>
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setDailyPlanningMode("CUSTOM_SELF")}
+                    className={`p-3.5 rounded-xl border-2 text-left transition space-y-1 ${
+                      dailyPlanningMode === "CUSTOM_SELF"
+                        ? "border-[#7a0d27] bg-white shadow-sm"
+                        : "border-[#eadcdf] bg-white/70 hover:border-[#cda3ae]"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-extrabold text-[#1f1216] text-xs sm:text-sm">
+                        1. Create My Own Study Plan
+                      </span>
+                      {dailyPlanningMode === "CUSTOM_SELF" && (
+                        <CheckCircle2 className="w-4 h-4 text-[#7a0d27] shrink-0" />
+                      )}
+                    </div>
+                    <p className="text-[11px] text-[#5d4249] leading-relaxed">
+                      Manually choose subjects (or create custom ones), chapters, your own topic names, duration, priority, and study sessions.
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setDailyPlanningMode("MYPREPMASTER_SUGGESTIONS")}
+                    className={`p-3.5 rounded-xl border-2 text-left transition space-y-1 ${
+                      dailyPlanningMode === "MYPREPMASTER_SUGGESTIONS"
+                        ? "border-[#7a0d27] bg-white shadow-sm"
+                        : "border-[#eadcdf] bg-white/70 hover:border-[#cda3ae]"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-extrabold text-[#1f1216] text-xs sm:text-sm">
+                        2. Take MyPrepMaster Suggestions
+                      </span>
+                      {dailyPlanningMode === "MYPREPMASTER_SUGGESTIONS" && (
+                        <CheckCircle2 className="w-4 h-4 text-[#7a0d27] shrink-0" />
+                      )}
+                    </div>
+                    <p className="text-[11px] text-[#5d4249] leading-relaxed">
+                      MyPrepMaster suggests daily tasks based on your selected exam, available study hours, and preparation level.
+                    </p>
+                  </button>
+                </div>
               </div>
             </div>
           )}

@@ -33,6 +33,16 @@ export type GoalPlanOptionStrategy =
   | "STEADY_SUSTAINABLE"
   | "WEEKEND_BOOSTER";
 export type RoutineMode = "DETAILED_24H" | "QUICK_CURATED";
+export type DailyPlanningMode = "CUSTOM_SELF" | "MYPREPMASTER_SUGGESTIONS";
+export type DailyTaskPriority = "LOW" | "MEDIUM" | "HIGH";
+export type DailyTaskStatus = "PENDING" | "IN_PROGRESS" | "COMPLETED";
+
+export interface StudySessionWindow {
+  sessionName: string;
+  startTime: string; // HH:MM
+  endTime: string;   // HH:MM
+  durationMinutes: number;
+}
 export type RoutineTemplateId =
   | "EARLY_BIRD"
   | "NIGHT_OWL"
@@ -589,6 +599,8 @@ export interface UserGoal {
   goalFilter?: GoalFilterType;
   selectedPlanOptionKey?: GoalPlanOptionStrategy;
   routineMode?: RoutineMode;
+  dailyPlanningMode?: DailyPlanningMode;
+  preferredStudySessions?: StudySessionWindow[];
   systemRecommendedDailyHours?: number;
   targetAccuracyPct?: number;
   preferredLanguage: LanguagePref;
@@ -1238,6 +1250,53 @@ export interface DailyTimeEntry {
   updatedAt: string;
 }
 
+export interface CustomStudySubject {
+  id: string;
+  userId: string;
+  nameEn: string;
+  nameMr?: string;
+  slug: string;
+  color?: string;
+  createdAt: string;
+}
+
+export interface CustomStudyChapter {
+  id: string;
+  userId: string;
+  subjectId: string;
+  subjectName: string;
+  titleEn: string;
+  titleMr?: string;
+  createdAt: string;
+}
+
+export interface DailyStudyTask {
+  id: string;
+  userId: string;
+  examType: string;
+  studyDate: string; // YYYY-MM-DD (IST)
+  subjectId: string;
+  subjectName: string;
+  isCustomSubject?: boolean;
+  chapterId: string;
+  chapterName: string;
+  isCustomChapter?: boolean;
+  topicName: string;
+  topicId?: string;
+  durationMinutes: number;
+  sessionName: string;
+  sessionStartTime: string;
+  sessionEndTime: string;
+  priority: DailyTaskPriority;
+  status: DailyTaskStatus;
+  source: "SELF_CREATED" | "MYPREPMASTER_SUGGESTED";
+  notes?: string;
+  idempotencyKey?: string;
+  completedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface DatabaseSchema {
   users: User[];
   otpVerifications: OtpVerification[];
@@ -1261,6 +1320,9 @@ export interface DatabaseSchema {
   studentAvailabilities?: StudentAvailability[];
   studentCommitments?: StudentCommitment[];
   dailyTimeEntries?: DailyTimeEntry[];
+  customSubjects?: CustomStudySubject[];
+  customChapters?: CustomStudyChapter[];
+  dailyStudyTasks?: DailyStudyTask[];
   mistakeLogs?: MistakeLog[];
   topicProgress: TopicProgress[];
   revisionSchedules: RevisionSchedule[];

@@ -762,3 +762,72 @@ DailyTimeEntrySchema.index({ userId: 1, date: 1, status: 1 });
 
 export const DailyTimeEntryModel =
   mongoose.models.DailyTimeEntry || mongoose.model("DailyTimeEntry", DailyTimeEntrySchema);
+
+const CustomStudySubjectSchema = new Schema(
+  {
+    subjectId: { type: String, required: true, unique: true, index: true },
+    userId: { type: String, required: true, index: true },
+    nameEn: { type: String, required: true, trim: true },
+    nameMr: { type: String, trim: true },
+    slug: { type: String, required: true },
+    color: { type: String, default: "#7a0d27" },
+  },
+  { timestamps: true }
+);
+CustomStudySubjectSchema.index({ userId: 1, nameEn: 1 });
+
+const CustomStudyChapterSchema = new Schema(
+  {
+    chapterId: { type: String, required: true, unique: true, index: true },
+    userId: { type: String, required: true, index: true },
+    subjectId: { type: String, required: true, index: true },
+    subjectName: { type: String, required: true },
+    titleEn: { type: String, required: true, trim: true },
+    titleMr: { type: String, trim: true },
+  },
+  { timestamps: true }
+);
+CustomStudyChapterSchema.index({ userId: 1, subjectId: 1 });
+
+const DailyStudyTaskSchema = new Schema(
+  {
+    taskId: { type: String, required: true, unique: true, index: true },
+    userId: { type: String, required: true, index: true },
+    examType: { type: String, default: "GROUP_B" },
+    studyDate: { type: String, required: true, index: true },
+    subjectId: { type: String, required: true, index: true },
+    subjectName: { type: String, required: true },
+    isCustomSubject: { type: Boolean, default: false },
+    chapterId: { type: String, required: true },
+    chapterName: { type: String, required: true },
+    isCustomChapter: { type: Boolean, default: false },
+    topicName: { type: String, required: true, trim: true },
+    topicId: String,
+    durationMinutes: { type: Number, required: true, min: 5, max: 600 },
+    sessionName: { type: String, required: true },
+    sessionStartTime: { type: String, required: true },
+    sessionEndTime: { type: String, required: true },
+    priority: { type: String, enum: ["LOW", "MEDIUM", "HIGH"], default: "MEDIUM" },
+    status: { type: String, enum: ["PENDING", "IN_PROGRESS", "COMPLETED"], default: "PENDING" },
+    source: {
+      type: String,
+      enum: ["SELF_CREATED", "MYPREPMASTER_SUGGESTED"],
+      default: "SELF_CREATED",
+    },
+    notes: String,
+    idempotencyKey: String,
+    completedAt: String,
+  },
+  { timestamps: true }
+);
+DailyStudyTaskSchema.index({ userId: 1, studyDate: 1 });
+DailyStudyTaskSchema.index({ userId: 1, status: 1 });
+DailyStudyTaskSchema.index({ userId: 1, subjectId: 1 });
+DailyStudyTaskSchema.index({ userId: 1, studyDate: 1, idempotencyKey: 1 }, { sparse: true });
+
+export const CustomStudySubjectModel =
+  mongoose.models.CustomStudySubject || mongoose.model("CustomStudySubject", CustomStudySubjectSchema);
+export const CustomStudyChapterModel =
+  mongoose.models.CustomStudyChapter || mongoose.model("CustomStudyChapter", CustomStudyChapterSchema);
+export const DailyStudyTaskModel =
+  mongoose.models.DailyStudyTask || mongoose.model("DailyStudyTask", DailyStudyTaskSchema);

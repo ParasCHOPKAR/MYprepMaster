@@ -35,6 +35,7 @@ import {
   type RoutineBuilderState,
 } from "@/components/planner/Routine24HourBuilder";
 import { Routine24HourPieChart } from "@/components/planner/Routine24HourPieChart";
+import { DailyStudyTaskPlanner } from "@/components/planner/DailyStudyTaskPlanner";
 import type { StudentCommandCentrePayload } from "@/services/command-centre.service";
 import type { EveningCheckin, PlanProposal, StudySession, UserGoal } from "@/types/domain";
 
@@ -613,6 +614,9 @@ export default function DashboardPage() {
             ))}
           </div>
         )}
+
+        {/* C3. My Daily Study Tasks (Self-Created + Suggested + Progress Analytics) */}
+        <DailyStudyTaskPlanner variant="dashboard" />
 
         {/* D. Unified Today's Study & Guidance Grid */}
         <div className="grid lg:grid-cols-3 gap-6">

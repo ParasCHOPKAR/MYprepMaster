@@ -214,6 +214,18 @@ function hydrateSchemaDefaults(
     db.dailyTimeEntries = [];
     changed = true;
   }
+  if (!Array.isArray(db.customSubjects)) {
+    db.customSubjects = [];
+    changed = true;
+  }
+  if (!Array.isArray(db.customChapters)) {
+    db.customChapters = [];
+    changed = true;
+  }
+  if (!Array.isArray(db.dailyStudyTasks)) {
+    db.dailyStudyTasks = [];
+    changed = true;
+  }
   if (!Array.isArray(db.mistakeLogs)) {
     db.mistakeLogs = [];
     changed = true;
@@ -319,6 +331,9 @@ function hydrateSchemaDefaults(
       db.aiMemory = db.aiMemory.filter((m) => !demoUserIds.has(m.userId));
       db.aiFeedbacks = db.aiFeedbacks.filter((f) => !demoUserIds.has(f.userId));
       db.planProposals = db.planProposals.filter((p) => !demoUserIds.has(p.userId));
+      db.customSubjects = (db.customSubjects || []).filter((s) => !demoUserIds.has(s.userId));
+      db.customChapters = (db.customChapters || []).filter((c) => !demoUserIds.has(c.userId));
+      db.dailyStudyTasks = (db.dailyStudyTasks || []).filter((t) => !demoUserIds.has(t.userId));
       changed = true;
     }
 
