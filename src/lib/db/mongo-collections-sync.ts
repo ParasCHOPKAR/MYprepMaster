@@ -514,6 +514,7 @@ const ADAPTERS: CollectionSyncAdapter<any>[] = [
       topicName: t.topicName,
       topicId: t.topicId,
       durationMinutes: t.durationMinutes,
+      actualMinutes: t.actualMinutes ?? 0,
       sessionName: t.sessionName,
       sessionStartTime: t.sessionStartTime,
       sessionEndTime: t.sessionEndTime,

@@ -232,7 +232,13 @@ export function getStudentCommandCentre(
   // Today's sessions & fallback tasks if none generated yet
   const dailyTemplate = activePlan?.architectReport?.plan5DailyTemplate ?? [];
   const todaySessions = db.studySessions
-    .filter((s) => s.userId === userId && s.date === today)
+    .filter(
+      (s) =>
+        s.userId === userId &&
+        s.date === today &&
+        !s.clientSessionToken?.startsWith("dte_") &&
+        !s.clientSessionToken?.startsWith("dtk_done_")
+    )
     .sort((a, b) => (b.priorityScore ?? 50) - (a.priorityScore ?? 50));
 
   const customResNote = arch?.customResources?.length
@@ -333,12 +339,23 @@ export function getStudentCommandCentre(
     };
   });
 
-  const tasksCompletedCount = todayTasks.filter(
+  const todayDailyTasks = (db.dailyStudyTasks || []).filter(
+    (t) => t.userId === userId && t.studyDate === today
+  );
+  const dailyTasksCompletedCount = todayDailyTasks.filter((t) => t.status === "COMPLETED").length;
+
+  const guidedCompletedCount = todayTasks.filter(
     (t) =>
       t.status === "LEARNING_COMPLETED" ||
       t.status === "PRACTICE_COMPLETED" ||
       t.status === "MASTERED"
   ).length;
+  const tasksCompletedCount = guidedCompletedCount + dailyTasksCompletedCount;
+  const tasksTotalCombinedCount = todayTasks.length + todayDailyTasks.length;
+
+  const activeDailyTask =
+    todayDailyTasks.find((t) => t.status === "IN_PROGRESS") ||
+    todayDailyTasks.find((t) => t.status === "PENDING");
   const nextTask =
     todayTasks.find((t) => t.status === "NOT_STARTED" || t.status === "IN_PROGRESS") ||
     todayTasks.find((t) => t.status === "LEARNING_COMPLETED") ||
@@ -554,17 +571,26 @@ export function getStudentCommandCentre(
       studyTimeTodayMinutes,
       studyPlannedTodayMinutes,
       tasksCompletedCount,
-      tasksTotalCount: todayTasks.length,
+      tasksTotalCount: tasksTotalCombinedCount,
       practiceAccuracyPct: analytics.tests.averageAccuracy,
       studyStreakDays: analytics.study.streakDays,
       dueRevisionsCount,
       missedBacklogCount,
       dailyMcqTarget: analytics.dailySummary.targetMcqs ?? 30,
       mcqsTodayCount: analytics.dailySummary.mcqsAttempted,
-      nextTaskTitle: nextTask?.topicTitle || "Review Weekly Syllabus",
-      nextTaskSubject: nextTask?.subjectName || "General Studies",
-      nextTaskMinutes: nextTask?.plannedMinutes || 45,
-      nextTaskHref: nextTask?.nextHref || "/today",
+      nextTaskTitle:
+        activeDailyTask && (activeDailyTask.status === "IN_PROGRESS" || !nextTask || activeGoal?.dailyPlanningMode === "CUSTOM_SELF")
+          ? activeDailyTask.topicName
+          : nextTask?.topicTitle || activeDailyTask?.topicName || "Review Weekly Syllabus",
+      nextTaskSubject:
+        activeDailyTask && (activeDailyTask.status === "IN_PROGRESS" || !nextTask || activeGoal?.dailyPlanningMode === "CUSTOM_SELF")
+          ? activeDailyTask.subjectName
+          : nextTask?.subjectName || activeDailyTask?.subjectName || "General Studies",
+      nextTaskMinutes:
+        activeDailyTask && (activeDailyTask.status === "IN_PROGRESS" || !nextTask || activeGoal?.dailyPlanningMode === "CUSTOM_SELF")
+          ? activeDailyTask.durationMinutes
+          : nextTask?.plannedMinutes || activeDailyTask?.durationMinutes || 45,
+      nextTaskHref: activeDailyTask ? "/today" : nextTask?.nextHref || "/today",
       nextWeeklyMilestone:
         activePlan?.architectReport?.plan2ExamRoadmap?.[0]?.milestone ||
         "Complete this week's priority syllabus & Sunday mock",

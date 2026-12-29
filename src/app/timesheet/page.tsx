@@ -25,6 +25,12 @@ import {
   getIstDateKey,
 } from "@/lib/utils/ist-time";
 import { formatDurationHuman, getFriendlyCategory } from "@/lib/utils/routine-ui";
+import {
+  clearGlobalStudyTimerIfMatches,
+  launchGlobalStudyTimer,
+  notifyStudyHistoryUpdated,
+  STUDY_HISTORY_SYNC_EVENT,
+} from "@/lib/utils/timer";
 import type { DailyTimesheetPayload, TimesheetPresetTask } from "@/services/timesheet.service";
 import type { DailyTimeEntry, RoutineActivityCategory } from "@/types/domain";
 
@@ -49,6 +55,7 @@ export default function DailyTimesheetPage() {
   const [feedback, setFeedback] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
   const [stopNotes, setStopNotes] = useState("");
+  const [markTaskCompletedOnStop, setMarkTaskCompletedOnStop] = useState(false);
 
   // Quick Task / Manual Log Form
   const [logMode, setLogMode] = useState<"LIVE" | "MANUAL">("LIVE");
@@ -73,10 +80,11 @@ export default function DailyTimesheetPage() {
 
   useEffect(() => {
     let active = true;
-    fetch(`/api/timesheet?date=${encodeURIComponent(selectedDate)}`, {
-      cache: "no-store",
-    })
-      .then(async (res) => {
+    async function loadTs() {
+      try {
+        const res = await fetch(`/api/timesheet?date=${encodeURIComponent(selectedDate)}`, {
+          cache: "no-store",
+        });
         if (!active) return;
         if (res.ok) {
           const json = await res.json();
@@ -87,15 +95,20 @@ export default function DailyTimesheetPage() {
         } else {
           setErrorMsg("Could not load your daily timesheet.");
         }
-      })
-      .catch(() => {
+      } catch {
         if (active) setErrorMsg("Network error loading daily timesheet.");
-      })
-      .finally(() => {
+      } finally {
         if (active) setLoading(false);
-      });
+      }
+    }
+    void loadTs();
+    function handleExternalSync() {
+      if (active) void loadTs();
+    }
+    window.addEventListener(STUDY_HISTORY_SYNC_EVENT, handleExternalSync);
     return () => {
       active = false;
+      window.removeEventListener(STUDY_HISTORY_SYNC_EVENT, handleExternalSync);
     };
   }, [selectedDate]);
 
@@ -131,9 +144,24 @@ export default function DailyTimesheetPage() {
         return;
       }
       setStopNotes("");
+      setMarkTaskCompletedOnStop(false);
       const todayIst = getIstDateKey();
       if (selectedDate !== todayIst) setSelectedDate(todayIst);
       setData(json.timesheet);
+
+      if (task.category === "STUDY_LEARNING" || task.sourceType === "STUDY_PLAN") {
+        launchGlobalStudyTimer({
+          title: json.startedEntry.taskTitle,
+          dailyTaskId: task.sourceRefId?.startsWith("dtk_") ? task.sourceRefId : undefined,
+          sessionId:
+            task.sourceRefId && !task.sourceRefId.startsWith("dtk_") ? task.sourceRefId : undefined,
+          timesheetEntryId: json.startedEntry.id,
+          plannedMinutes: task.plannedMinutes,
+          source: "TIMESHEET",
+        });
+      }
+      notifyStudyHistoryUpdated();
+
       setFeedback(
         json.autoStoppedEntry
           ? `Stopped "${json.autoStoppedEntry.taskTitle}" (${formatTrackedDurationHuman(
@@ -158,13 +186,15 @@ export default function DailyTimesheetPage() {
     setErrorMsg("");
     setFeedback("");
     try {
+      const stoppedId = data.activeRunningEntry.id;
       const res = await fetch("/api/timesheet", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "stop",
-          entryId: data.activeRunningEntry.id,
+          entryId: stoppedId,
           notes: stopNotes,
+          markTaskCompleted: markTaskCompletedOnStop,
         }),
       });
       const json = await res.json();
@@ -173,13 +203,16 @@ export default function DailyTimesheetPage() {
         return;
       }
       setStopNotes("");
+      setMarkTaskCompletedOnStop(false);
       setData(json.timesheet);
+      clearGlobalStudyTimerIfMatches({ timesheetEntryId: stoppedId });
+      notifyStudyHistoryUpdated();
       setFeedback(
         `Saved "${json.stoppedEntry.taskTitle}" — ${formatTrackedDurationHuman(
           json.stoppedEntry.durationSeconds
         )} logged (${formatIstTimeFromIso(json.stoppedEntry.startedAtIso)} – ${formatIstTimeFromIso(
           json.stoppedEntry.endedAtIso
-        )} IST).`
+        )} IST) & synced to Calendar History + Overview.`
       );
     } catch {
       setErrorMsg("Network error while stopping timer.");
@@ -202,6 +235,8 @@ export default function DailyTimesheetPage() {
         return;
       }
       setData(json.timesheet);
+      clearGlobalStudyTimerIfMatches({ timesheetEntryId: entryId });
+      notifyStudyHistoryUpdated();
       if (label) setFeedback(`Removed "${label}" from timesheet.`);
     } catch {
       setErrorMsg("Failed to delete entry.");
@@ -264,12 +299,21 @@ export default function DailyTimesheetPage() {
       if (logMode === "LIVE") {
         const todayIst = getIstDateKey();
         if (selectedDate !== todayIst) setSelectedDate(todayIst);
+        if (json.startedEntry?.category === "STUDY_LEARNING") {
+          launchGlobalStudyTimer({
+            title: json.startedEntry.taskTitle,
+            timesheetEntryId: json.startedEntry.id,
+            source: "TIMESHEET",
+          });
+        }
+        notifyStudyHistoryUpdated();
         setFeedback(
           json.autoStoppedEntry
             ? `Stopped "${json.autoStoppedEntry.taskTitle}" and started "${json.startedEntry.taskTitle}" live.`
             : `Started "${json.startedEntry.taskTitle}" live in IST.`
         );
       } else {
+        notifyStudyHistoryUpdated();
         setFeedback(
           `Logged "${json.createdEntry.taskTitle}" (${formatTrackedDurationHuman(
             json.createdEntry.durationSeconds
@@ -458,6 +502,30 @@ export default function DailyTimesheetPage() {
               <div className="text-xs text-emerald-100">
                 Switch anytime by tapping Start on your next activity (e.g. Gym or Study), or click Stop when finished.
               </div>
+              {activeEntry.category === "STUDY_LEARNING" && (
+                <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px]">
+                  {activeEntry.sourceRefId?.startsWith("dtk_") && (
+                    <label className="inline-flex items-center gap-1.5 font-semibold text-amber-200 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={markTaskCompletedOnStop}
+                        onChange={(e) => setMarkTaskCompletedOnStop(e.target.checked)}
+                        className="rounded border-white/40"
+                      />
+                      Mark Today&apos;s Task Completed on Stop
+                    </label>
+                  )}
+                  <Link href="/calendar" className="underline text-white font-bold">
+                    Open Calendar Timer →
+                  </Link>
+                  <Link href="/today" className="underline text-white font-bold">
+                    Today&apos;s Tasks →
+                  </Link>
+                  <Link href="/dashboard" className="underline text-white font-bold">
+                    Overview →
+                  </Link>
+                </div>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full lg:w-auto">

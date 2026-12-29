@@ -48,19 +48,48 @@ export function computeStudentAnalytics(db: DatabaseSchema, userId: string) {
     })
     .filter((s) => s.totalTopics > 0);
 
-  const completedSessions = db.studySessions.filter(
-    (s) => s.userId === userId && s.status === "COMPLETED"
+  const userSessionsAll = db.studySessions.filter((s) => s.userId === userId);
+  const completedSessions = userSessionsAll.filter((s) => s.status === "COMPLETED");
+  const sessionTokens = new Set(
+    userSessionsAll.map((s) => s.clientSessionToken).filter((t): t is string => Boolean(t))
   );
-  const totalStudyMinutes = completedSessions.reduce(
-    (acc, s) => acc + (s.actualMinutes || s.scheduledMinutes),
-    0
+  const sessionIds = new Set(userSessionsAll.map((s) => s.id));
+  // Legacy completed STUDY_LEARNING entries not already mirrored as a StudySession
+  const extraStudyTimeEntries = (db.dailyTimeEntries || []).filter(
+    (e) =>
+      e.userId === userId &&
+      e.status === "COMPLETED" &&
+      e.category === "STUDY_LEARNING" &&
+      !sessionTokens.has(`dte_${e.id}`) &&
+      !(e.sourceRefId && sessionIds.has(e.sourceRefId))
   );
+
+  const minutesForDate = (day: string) => {
+    const sesMins = userSessionsAll
+      .filter((s) => s.date === day)
+      .reduce((acc, s) => {
+        if (s.status === "COMPLETED") return acc + (s.actualMinutes || s.scheduledMinutes);
+        return acc + (s.actualMinutes > 0 ? s.actualMinutes : 0);
+      }, 0);
+    const entryMins = extraStudyTimeEntries
+      .filter((e) => e.date === day)
+      .reduce((acc, e) => acc + Math.max(1, Math.round((e.durationSeconds || 0) / 60)), 0);
+    return sesMins + entryMins;
+  };
+
+  const totalStudyMinutes =
+    userSessionsAll.reduce((acc, s) => {
+      if (s.status === "COMPLETED") return acc + (s.actualMinutes || s.scheduledMinutes);
+      return acc + (s.actualMinutes > 0 ? s.actualMinutes : 0);
+    }, 0) +
+    extraStudyTimeEntries.reduce(
+      (acc, e) => acc + Math.max(1, Math.round((e.durationSeconds || 0) / 60)),
+      0
+    );
 
   const weeklyHoursChart = Array.from({ length: 7 }, (_, idx) => {
     const day = addDaysIso(today, idx - 6);
-    const mins = completedSessions
-      .filter((s) => s.date === day)
-      .reduce((acc, s) => acc + (s.actualMinutes || s.scheduledMinutes), 0);
+    const mins = minutesForDate(day);
     return {
       date: day,
       label: day.slice(5),
@@ -69,13 +98,21 @@ export function computeStudentAnalytics(db: DatabaseSchema, userId: string) {
     };
   });
 
-  // WMPD (Weekly Meaningful Preparation Days): distinct days in last 7 days with >= 1 completed session, revision, or test
+  // WMPD (Weekly Meaningful Preparation Days): distinct days in last 7 days with >= 1 completed session, daily task, revision, or test
   const last7DaysSet = new Set(
     Array.from({ length: 7 }, (_, idx) => addDaysIso(today, idx - 6))
   );
   const meaningfulDates = new Set<string>();
   for (const s of completedSessions) {
     if (last7DaysSet.has(s.date)) meaningfulDates.add(s.date);
+  }
+  for (const dt of db.dailyStudyTasks || []) {
+    if (dt.userId === userId && dt.status === "COMPLETED" && last7DaysSet.has(dt.studyDate)) {
+      meaningfulDates.add(dt.studyDate);
+    }
+  }
+  for (const e of extraStudyTimeEntries) {
+    if (last7DaysSet.has(e.date)) meaningfulDates.add(e.date);
   }
   for (const r of db.revisionSchedules) {
     if (r.userId === userId && r.lastReviewedAt) {
@@ -91,8 +128,16 @@ export function computeStudentAnalytics(db: DatabaseSchema, userId: string) {
   }
   const wmpd = meaningfulDates.size;
 
-  // Streak calculation
+  // Streak calculation across StudySessions, DailyStudyTasks & DailyTimeEntries
   const studyDates = new Set(completedSessions.map((s) => s.date));
+  for (const dt of db.dailyStudyTasks || []) {
+    if (dt.userId === userId && dt.status === "COMPLETED") {
+      studyDates.add(dt.studyDate);
+    }
+  }
+  for (const e of extraStudyTimeEntries) {
+    studyDates.add(e.date);
+  }
   let streakDays = 0;
   for (let i = 0; i < 60; i++) {
     const checkDate = addDaysIso(today, -i);
@@ -209,13 +254,23 @@ export function computeStudentAnalytics(db: DatabaseSchema, userId: string) {
       0.15 * consistencyPct
   );
 
-  // Daily MCQs & Completion Ratio from studySessions
-  const allSessionsForUser = db.studySessions.filter((s) => s.userId === userId);
+  // Daily MCQs & Completion Ratio from studySessions + dailyStudyTasks + extra timesheet entries
+  const allSessionsForUser = userSessionsAll;
   const plannedToday = allSessionsForUser.filter((s) => s.date === today);
-  const dailyPlannedMinutes = plannedToday.reduce((acc, s) => acc + s.scheduledMinutes, 0);
-  const dailyActualMinutes = plannedToday
-    .filter((s) => s.status === "COMPLETED")
-    .reduce((acc, s) => acc + (s.actualMinutes || s.scheduledMinutes), 0);
+  const dailyTasksToday = (db.dailyStudyTasks || []).filter(
+    (t) => t.userId === userId && t.studyDate === today
+  );
+  const dailyPlannedMinutes =
+    plannedToday
+      .filter(
+        (s) =>
+          !s.dailyTaskId &&
+          !s.clientSessionToken?.startsWith("dte_") &&
+          !s.clientSessionToken?.startsWith("dtk_done_")
+      )
+      .reduce((acc, s) => acc + s.scheduledMinutes, 0) +
+    dailyTasksToday.reduce((acc, t) => acc + t.durationMinutes, 0);
+  const dailyActualMinutes = minutesForDate(today);
   const dailyMcqsAttempted = plannedToday.reduce((acc, s) => acc + (s.questionsAttempted ?? 0), 0);
   const dailyMcqsCorrect = plannedToday.reduce((acc, s) => acc + (s.correctAnswers ?? 0), 0);
   const dailyReviewNeededCount = plannedToday.filter((s) => s.revisionRequired).length;

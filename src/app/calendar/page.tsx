@@ -15,6 +15,15 @@ import {
 import { StudentShell } from "@/components/layout/StudentShell";
 import { Badge } from "@/components/ui/Badge";
 import { formatMinutes, todayIsoDate } from "@/lib/utils/format";
+import {
+  FOCUS_TIMER_STORAGE_KEY,
+  notifyStudyHistoryUpdated,
+  readGlobalStudyTimer,
+  STUDY_HISTORY_SYNC_EVENT,
+  TIMER_SYNC_EVENT,
+  type StoredFocusTimerState,
+} from "@/lib/utils/timer";
+import { getIstDateKey } from "@/lib/utils/ist-time";
 import type { StudySession } from "@/types/domain";
 
 const TIMER_STORAGE_KEY = "mpsc_architect_focus_timer_v1";
@@ -59,6 +68,10 @@ interface StoredTimerState {
   subjectId: string;
   chapterLabel: string;
   token: string;
+  dailyTaskId?: string;
+  sessionId?: string;
+  timesheetEntryId?: string;
+  plannedMinutes?: number;
 }
 
 export default function CalendarTimerPage() {
@@ -100,7 +113,17 @@ export default function CalendarTimerPage() {
   const [calendarView, setCalendarView] = useState<"MONTH" | "WEEK">("MONTH");
   const [timerMode, setTimerMode] = useState<"STOPWATCH" | "POMODORO" | "BREAK">("STOPWATCH");
   const [dragSessionId, setDragSessionId] = useState<string | null>(null);
+  const [linkedTaskMeta, setLinkedTaskMeta] = useState<{
+    dailyTaskId?: string;
+    sessionId?: string;
+    timesheetEntryId?: string;
+    plannedMinutes?: number;
+  }>({});
   const tokenRef = useRef<string>("");
+  const dailyTaskIdRef = useRef<string | undefined>(undefined);
+  const sessionIdRef = useRef<string | undefined>(undefined);
+  const timesheetEntryIdRef = useRef<string | undefined>(undefined);
+  const plannedMinutesRef = useRef<number | undefined>(undefined);
 
   async function refreshData() {
     const [sessRes, anaRes] = await Promise.all([fetch("/api/sessions"), fetch("/api/analytics")]);
@@ -148,35 +171,75 @@ export default function CalendarTimerPage() {
       })
       .catch(() => {});
 
-    // Hydrate persisted focus timer & initial date asynchronously to avoid SSR hydration mismatches
+    // Hydrate persisted focus timer & stay live-synced with Today's Study / Dashboard / IST Timesheet
+    function applyStoredTimer() {
+      const parsed = readGlobalStudyTimer() as StoredTimerState | null;
+      if (!parsed) {
+        setRunning(false);
+        setAccumulatedSec(0);
+        setStartedAtMs(null);
+        setSeconds(0);
+        tokenRef.current = "";
+        dailyTaskIdRef.current = undefined;
+        sessionIdRef.current = undefined;
+        timesheetEntryIdRef.current = undefined;
+        plannedMinutesRef.current = undefined;
+        setLinkedTaskMeta({});
+        return;
+      }
+      if (parsed.token) tokenRef.current = parsed.token;
+      if (parsed.title) setTimerTitle(parsed.title);
+      if (parsed.subjectId) setSubjectId(parsed.subjectId);
+      if (parsed.chapterLabel) setChapterLabel(parsed.chapterLabel);
+      dailyTaskIdRef.current = parsed.dailyTaskId;
+      sessionIdRef.current = parsed.sessionId;
+      timesheetEntryIdRef.current = parsed.timesheetEntryId;
+      plannedMinutesRef.current = parsed.plannedMinutes;
+      setLinkedTaskMeta({
+        dailyTaskId: parsed.dailyTaskId,
+        sessionId: parsed.sessionId,
+        timesheetEntryId: parsed.timesheetEntryId,
+        plannedMinutes: parsed.plannedMinutes,
+      });
+      const baseSec = parsed.accumulatedSec || 0;
+      setAccumulatedSec(baseSec);
+      if (parsed.running && parsed.startedAtMs) {
+        const elapsed = Math.max(0, Math.floor((Date.now() - parsed.startedAtMs) / 1000));
+        setStartedAtMs(parsed.startedAtMs);
+        setRunning(true);
+        setSeconds(baseSec + elapsed);
+      } else {
+        setStartedAtMs(null);
+        setRunning(false);
+        setSeconds(baseSec);
+      }
+    }
+
     Promise.resolve().then(() => {
       if (!active) return;
       setSelectedDate((prev) => prev || todayIsoDate());
-      try {
-        const raw = window.localStorage.getItem(TIMER_STORAGE_KEY);
-        if (!raw) return;
-        const parsed = JSON.parse(raw) as StoredTimerState;
-        if (parsed.token) tokenRef.current = parsed.token;
-        if (parsed.title) setTimerTitle(parsed.title);
-        if (parsed.subjectId) setSubjectId(parsed.subjectId);
-        if (parsed.chapterLabel) setChapterLabel(parsed.chapterLabel);
-        const baseSec = parsed.accumulatedSec || 0;
-        setAccumulatedSec(baseSec);
-        if (parsed.running && parsed.startedAtMs) {
-          const elapsed = Math.max(0, Math.floor((Date.now() - parsed.startedAtMs) / 1000));
-          setStartedAtMs(parsed.startedAtMs);
-          setRunning(true);
-          setSeconds(baseSec + elapsed);
-        } else {
-          setSeconds(baseSec);
-        }
-      } catch {
-        // Ignore invalid persisted JSON
-      }
+      applyStoredTimer();
     });
+
+    function handleTimerEvent() {
+      if (active) applyStoredTimer();
+    }
+    function handleHistoryEvent() {
+      if (active) {
+        applyStoredTimer();
+        refreshData();
+      }
+    }
+
+    window.addEventListener(TIMER_SYNC_EVENT, handleTimerEvent);
+    window.addEventListener("storage", handleTimerEvent);
+    window.addEventListener(STUDY_HISTORY_SYNC_EVENT, handleHistoryEvent);
 
     return () => {
       active = false;
+      window.removeEventListener(TIMER_SYNC_EVENT, handleTimerEvent);
+      window.removeEventListener("storage", handleTimerEvent);
+      window.removeEventListener(STUDY_HISTORY_SYNC_EVENT, handleHistoryEvent);
     };
   }, []);
 
@@ -204,7 +267,44 @@ export default function CalendarTimerPage() {
       subjectId,
       chapterLabel,
       token: tokenRef.current,
+      dailyTaskId: dailyTaskIdRef.current,
+      sessionId: sessionIdRef.current,
+      timesheetEntryId: timesheetEntryIdRef.current,
+      plannedMinutes: plannedMinutesRef.current,
     });
+
+    // Also start a linked IST Daily Timesheet entry if none is linked yet
+    if (!timesheetEntryIdRef.current) {
+      fetch("/api/timesheet", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "start",
+          taskTitle: timerTitle || "Focused Study Session",
+          category: "STUDY_LEARNING",
+          sourceType: dailyTaskIdRef.current || sessionIdRef.current ? "STUDY_PLAN" : "CUSTOM",
+          sourceRefId: dailyTaskIdRef.current || sessionIdRef.current,
+          plannedMinutes: plannedMinutesRef.current || 45,
+          date: getIstDateKey(),
+        }),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((json) => {
+          const entryId = json?.startedEntry?.id as string | undefined;
+          if (!entryId) return;
+          timesheetEntryIdRef.current = entryId;
+          setLinkedTaskMeta((prev) => ({ ...prev, timesheetEntryId: entryId }));
+          const cur = readGlobalStudyTimer() as StoredFocusTimerState | null;
+          if (cur) {
+            cur.timesheetEntryId = entryId;
+            cur.token = `dte_${entryId}`;
+            tokenRef.current = cur.token;
+            window.localStorage.setItem(FOCUS_TIMER_STORAGE_KEY, JSON.stringify(cur));
+            window.dispatchEvent(new Event(TIMER_SYNC_EVENT));
+          }
+        })
+        .catch(() => {});
+    }
   }
 
   function pauseTimer() {
@@ -222,6 +322,10 @@ export default function CalendarTimerPage() {
       subjectId,
       chapterLabel,
       token: tokenRef.current,
+      dailyTaskId: dailyTaskIdRef.current,
+      sessionId: sessionIdRef.current,
+      timesheetEntryId: timesheetEntryIdRef.current,
+      plannedMinutes: plannedMinutesRef.current,
     });
   }
 
@@ -231,6 +335,11 @@ export default function CalendarTimerPage() {
     setStartedAtMs(null);
     setSeconds(0);
     tokenRef.current = "";
+    dailyTaskIdRef.current = undefined;
+    sessionIdRef.current = undefined;
+    timesheetEntryIdRef.current = undefined;
+    plannedMinutesRef.current = undefined;
+    setLinkedTaskMeta({});
     clearPersistedTimer();
   }
 
@@ -266,6 +375,9 @@ export default function CalendarTimerPage() {
           revisionRequired: needsRevision,
           difficultyNotes: difficultyNotes || undefined,
           nextStudyFocus: nextStudyFocus || undefined,
+          dailyTaskId: dailyTaskIdRef.current,
+          sessionId: sessionIdRef.current,
+          timesheetEntryId: timesheetEntryIdRef.current,
           clientSessionToken: tokenRef.current || `timer_${Date.now()}`,
         }),
       });
@@ -277,9 +389,10 @@ export default function CalendarTimerPage() {
       setFeedback(
         `Saved ${mins} minute(s) • Outcome: ${completionOutcome} • Understanding: ${understandingRating}/5${
           needsRevision ? " • Added to tomorrow's Revision Queue" : ""
-        }.`
+        } • Updated History, Daily Timesheet & Dashboard Overview.`
       );
       resetTimer();
+      notifyStudyHistoryUpdated();
       setTimerNotes("");
       setChapterLabel("");
       setQuestionsAttempted(0);
@@ -693,6 +806,32 @@ export default function CalendarTimerPage() {
             <div className="text-4xl sm:text-5xl font-mono font-bold tracking-tight">
               {hh}:{mm}:{ss}
             </div>
+            {(linkedTaskMeta.dailyTaskId || linkedTaskMeta.sessionId || linkedTaskMeta.timesheetEntryId) && (
+              <div className="p-2.5 rounded-xl bg-emerald-950/70 border border-emerald-700/70 text-[11px] text-emerald-200 flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  Synced Live:{" "}
+                  <b>
+                    {linkedTaskMeta.dailyTaskId
+                      ? "Today's Daily Task"
+                      : linkedTaskMeta.sessionId
+                      ? "Today's Guided Plan"
+                      : "IST Daily Timesheet"}
+                  </b>
+                  {linkedTaskMeta.plannedMinutes ? ` (${linkedTaskMeta.plannedMinutes} min target)` : ""}
+                </span>
+                <div className="flex gap-2">
+                  <Link href="/today" className="underline hover:text-white font-semibold">
+                    Today
+                  </Link>
+                  <Link href="/timesheet" className="underline hover:text-white font-semibold">
+                    Timesheet
+                  </Link>
+                  <Link href="/dashboard" className="underline hover:text-white font-semibold">
+                    Overview
+                  </Link>
+                </div>
+              </div>
+            )}
 
             <div className="grid sm:grid-cols-2 gap-2.5">
               <select

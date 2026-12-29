@@ -687,6 +687,7 @@ export interface StudySession {
   planId: string;
   userId: string;
   date: string; // YYYY-MM-DD
+  dailyTaskId?: string;
   topicId?: string;
   subjectId?: string;
   chapterLabel?: string;
@@ -1284,6 +1285,7 @@ export interface DailyStudyTask {
   topicName: string;
   topicId?: string;
   durationMinutes: number;
+  actualMinutes?: number;
   sessionName: string;
   sessionStartTime: string;
   sessionEndTime: string;

@@ -5,6 +5,10 @@ import { generateId } from "@/lib/auth/crypto";
 import { getStudentCommandCentre } from "@/services/command-centre.service";
 import { adaptPlanOnEarlyCompletion } from "@/services/planner.service";
 import { scheduleInitialRevision } from "@/services/revision.service";
+import {
+  markLinkedTaskInProgress,
+  stopRunningTimeEntriesForTask,
+} from "@/services/study-sync.service";
 
 export async function GET() {
   const auth = await requireAuth();
@@ -68,6 +72,7 @@ export async function POST(req: Request) {
         }
         if (action === "start-task") {
           ses.taskStatus = "IN_PROGRESS";
+          markLinkedTaskInProgress(db, auth.user.id, ses.id);
         } else if (action === "complete-learning") {
           ses.taskStatus = "LEARNING_COMPLETED";
           ses.actualMinutes = Math.max(ses.actualMinutes || 0, Math.round(ses.scheduledMinutes * 0.6));
@@ -77,12 +82,20 @@ export async function POST(req: Request) {
           ses.completionOutcome = "YES";
           ses.actualMinutes = Math.max(ses.actualMinutes || 0, ses.scheduledMinutes);
           ses.completedAt = nowIso;
+          stopRunningTimeEntriesForTask(db, auth.user.id, {
+            sessionId: ses.id,
+            skipHistoryInsert: true,
+          });
         } else if (action === "mark-mastered") {
           ses.taskStatus = "MASTERED";
           ses.status = "COMPLETED";
           ses.completionOutcome = "YES";
           ses.actualMinutes = Math.max(ses.actualMinutes || 0, ses.scheduledMinutes);
           ses.completedAt = nowIso;
+          stopRunningTimeEntriesForTask(db, auth.user.id, {
+            sessionId: ses.id,
+            skipHistoryInsert: true,
+          });
         }
       }
 

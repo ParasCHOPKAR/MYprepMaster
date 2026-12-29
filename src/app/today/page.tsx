@@ -16,7 +16,13 @@ import {
 import { StudentShell } from "@/components/layout/StudentShell";
 import { Badge } from "@/components/ui/Badge";
 import { DailyStudyTaskPlanner } from "@/components/planner/DailyStudyTaskPlanner";
-import { launchGlobalStudyTimer } from "@/lib/utils/timer";
+import {
+  clearGlobalStudyTimerIfMatches,
+  launchGlobalStudyTimer,
+  notifyStudyHistoryUpdated,
+  STUDY_HISTORY_SYNC_EVENT,
+} from "@/lib/utils/timer";
+import { getIstDateKey } from "@/lib/utils/ist-time";
 import { formatTimeSlotRange } from "@/lib/utils/routine-ui";
 import type { StudentCommandCentrePayload, TodayTaskItem } from "@/services/command-centre.service";
 
@@ -59,8 +65,13 @@ export default function TodayStudyPage() {
       .then((json) => {
         if (active && json?.commandCentre) setData(json.commandCentre);
       });
+    function handleSync() {
+      void loadToday();
+    }
+    window.addEventListener(STUDY_HISTORY_SYNC_EVENT, handleSync);
     return () => {
       active = false;
+      window.removeEventListener(STUDY_HISTORY_SYNC_EVENT, handleSync);
     };
   }, []);
 
@@ -68,14 +79,43 @@ export default function TodayStudyPage() {
     action: "start-task" | "complete-learning" | "complete-practice" | "mark-mastered",
     task: TodayTaskItem
   ) {
-    if (action === "start-task") {
-      launchGlobalStudyTimer({
-        title: task.topicTitle,
-        chapterLabel: task.chapterName,
-      });
-    }
     setBusyId(task.sessionId);
     setMessage("");
+
+    if (action === "start-task") {
+      let startedEntryId: string | undefined;
+      try {
+        const tsRes = await fetch("/api/timesheet", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "start",
+            taskTitle: `${task.subjectName}: ${task.topicTitle}`,
+            category: "STUDY_LEARNING",
+            sourceType: "STUDY_PLAN",
+            sourceRefId: task.sessionId,
+            plannedMinutes: task.plannedMinutes,
+            date: getIstDateKey(),
+          }),
+        });
+        if (tsRes.ok) {
+          const tsJson = await tsRes.json().catch(() => null);
+          startedEntryId = tsJson?.startedEntry?.id;
+        }
+      } catch {
+        // Non-blocking fallback: still start browser timer
+      }
+      launchGlobalStudyTimer({
+        title: task.topicTitle,
+        subjectId: task.subjectId,
+        chapterLabel: task.chapterName,
+        sessionId: task.sessionId,
+        timesheetEntryId: startedEntryId,
+        plannedMinutes: task.plannedMinutes,
+        source: "TODAY_GUIDED",
+      });
+    }
+
     const res = await fetch("/api/today", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -99,14 +139,18 @@ export default function TodayStudyPage() {
     if (res.ok) {
       const json = await res.json();
       setData(json.commandCentre);
+      if (action === "complete-practice" || action === "mark-mastered") {
+        clearGlobalStudyTimerIfMatches({ sessionId: task.sessionId });
+      }
+      notifyStudyHistoryUpdated();
       setMessage(
         action === "complete-learning"
           ? `Lesson completed for "${task.topicTitle}". Next step: solve ${task.practiceTargetMcqs} MCQs to complete practice criteria!`
           : action === "complete-practice"
           ? `Practice completed & spaced revision queued for "${task.topicTitle}"!`
           : action === "mark-mastered"
-          ? `Marked "${task.topicTitle}" as Mastered across Today, Syllabus Explorer, and My Plan!`
-          : `Started "${task.topicTitle}".`
+          ? `Marked "${task.topicTitle}" as Mastered across Today, Syllabus Explorer, Overview & History!`
+          : `Started "${task.topicTitle}" — synced to Global Focus Timer, IST Daily Timesheet & Calendar!`
       );
     } else {
       loadToday();
@@ -181,7 +225,7 @@ export default function TodayStudyPage() {
         </div>
 
         {plannerSectionTab === "CUSTOM_PLANNER" && (
-          <DailyStudyTaskPlanner variant="full" />
+          <DailyStudyTaskPlanner variant="full" onTasksChanged={() => void loadToday()} />
         )}
 
         {plannerSectionTab === "GUIDED_SYLLABUS" && (

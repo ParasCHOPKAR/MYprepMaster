@@ -888,17 +888,29 @@ export function computeDailyTaskProgress(
   const dailyCompletionPct =
     totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 1000) / 10 : 0;
 
-  // Actual study time tracked on Daily Timesheet for studyDate
-  const actualTrackedSeconds = (db.dailyTimeEntries || [])
+  // Actual study time tracked on Daily Timesheet OR Calendar Sessions for studyDate (deduplicated)
+  const timesheetStudyEntries = (db.dailyTimeEntries || []).filter(
+    (e) =>
+      e.userId === userId &&
+      e.date === studyDate &&
+      e.status === "COMPLETED" &&
+      e.category === "STUDY_LEARNING"
+  );
+  const actualTrackedSeconds = timesheetStudyEntries.reduce(
+    (sum, e) => sum + Math.max(0, e.durationSeconds),
+    0
+  );
+  const extraCalendarMinutes = db.studySessions
     .filter(
-      (e) =>
-        e.userId === userId &&
-        e.date === studyDate &&
-        e.status === "COMPLETED" &&
-        e.category === "STUDY_LEARNING"
+      (s) =>
+        s.userId === userId &&
+        s.date === studyDate &&
+        s.status === "COMPLETED" &&
+        Boolean(s.dailyTaskId) &&
+        !s.clientSessionToken?.startsWith("dte_")
     )
-    .reduce((sum, e) => sum + Math.max(0, e.durationSeconds), 0);
-  const actualTrackedMinutes = Math.round(actualTrackedSeconds / 60);
+    .reduce((sum, s) => sum + Math.max(0, s.actualMinutes || 0), 0);
+  const actualTrackedMinutes = Math.round(actualTrackedSeconds / 60) + extraCalendarMinutes;
 
   // Subject-wise breakdown for selected studyDate
   const subjectMap = new Map<string, SubjectTaskProgressGroup>();

@@ -11,6 +11,10 @@ import {
   stopDailyTaskTimer,
 } from "@/services/timesheet.service";
 import {
+  markLinkedTaskInProgress,
+  syncCompletedTimeEntryToTaskAndHistory,
+} from "@/services/study-sync.service";
+import {
   timesheetManualSchema,
   timesheetStartSchema,
   timesheetStopSchema,
@@ -69,6 +73,9 @@ export async function POST(req: Request) {
       const routineData = await loadStudentRoutineForUser(auth.user.id);
       const outcome = await mutateDbAsync((db) => {
         const res = startDailyTaskTimer(db, auth.user.id, parsed.data);
+        if (res.startedEntry.sourceType === "STUDY_PLAN") {
+          markLinkedTaskInProgress(db, auth.user.id, res.startedEntry.sourceRefId);
+        }
         const timesheet = buildDailyTimesheetView({
           db,
           userId: auth.user.id,
@@ -100,6 +107,23 @@ export async function POST(req: Request) {
           parsed.data.notes
         );
         if (!stopped) return null;
+        if (parsed.data.markTaskCompleted && stopped.sourceRefId?.startsWith("dtk_")) {
+          const linkedTask = (db.dailyStudyTasks || []).find(
+            (t) => t.id === stopped.sourceRefId && t.userId === auth.user.id
+          );
+          if (linkedTask) {
+            const nowIso = new Date().toISOString();
+            linkedTask.status = "COMPLETED";
+            linkedTask.completedAt = linkedTask.completedAt || nowIso;
+            linkedTask.updatedAt = nowIso;
+          }
+          const syncedSession = db.studySessions.find(
+            (s) => s.userId === auth.user.id && s.clientSessionToken === `dte_${stopped.id}`
+          );
+          if (syncedSession) {
+            syncedSession.completionOutcome = "YES";
+          }
+        }
         const timesheet = buildDailyTimesheetView({
           db,
           userId: auth.user.id,
@@ -128,6 +152,7 @@ export async function POST(req: Request) {
       const routineData = await loadStudentRoutineForUser(auth.user.id);
       const outcome = await mutateDbAsync((db) => {
         const createdEntry = logManualDailyTaskEntry(db, auth.user.id, parsed.data);
+        syncCompletedTimeEntryToTaskAndHistory(db, auth.user.id, createdEntry);
         const timesheet = buildDailyTimesheetView({
           db,
           userId: auth.user.id,

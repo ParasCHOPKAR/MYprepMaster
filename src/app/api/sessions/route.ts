@@ -4,6 +4,7 @@ import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { requireAuth } from "@/lib/auth/session";
 import { generateId } from "@/lib/auth/crypto";
 import { addDaysIso, todayIsoDate } from "@/lib/utils/format";
+import { stopRunningTimeEntriesForTask } from "@/services/study-sync.service";
 
 export async function GET(req: Request) {
   const auth = await requireAuth();
@@ -46,6 +47,9 @@ export async function POST(req: Request) {
     nextStudyFocus,
     isManual = false,
     clientSessionToken,
+    dailyTaskId,
+    sessionId,
+    timesheetEntryId,
     date,
   } = body;
 
@@ -104,39 +108,116 @@ export async function POST(req: Request) {
     const activePlan = db.studyPlans.find(
       (p) => p.userId === auth.user.id && p.status === "ACTIVE"
     );
+    const resolvedOutcome: "YES" | "PARTIAL" | "NO" = ["YES", "PARTIAL", "NO"].includes(
+      String(completionOutcome)
+    )
+      ? (completionOutcome as "YES" | "PARTIAL" | "NO")
+      : "YES";
+    const resolvedDailyTaskId = typeof dailyTaskId === "string" && dailyTaskId ? dailyTaskId : undefined;
+    const resolvedSessionId = typeof sessionId === "string" && sessionId ? sessionId : undefined;
+    const resolvedEntryId =
+      typeof timesheetEntryId === "string" && timesheetEntryId ? timesheetEntryId : undefined;
+    const nowIso = new Date().toISOString();
 
-    const session = {
-      id: generateId("ses"),
-      planId: activePlan?.id || "manual",
-      userId: auth.user.id,
-      date: targetDate,
-      topicId: typeof topicId === "string" ? topicId : undefined,
-      subjectId: typeof subjectId === "string" ? subjectId : undefined,
-      chapterLabel: chapterLabel ? String(chapterLabel) : undefined,
-      title: safeTitle,
-      sessionType: safeType,
-      scheduledMinutes: safeMinutes,
-      actualMinutes: safeMinutes,
-      completionOutcome: ["YES", "PARTIAL", "NO"].includes(String(completionOutcome))
-        ? (completionOutcome as "YES" | "PARTIAL" | "NO")
-        : "YES",
-      understandingRating:
+    const existingPlannedSession = resolvedSessionId
+      ? db.studySessions.find(
+          (s) => s.id === resolvedSessionId && s.userId === auth.user.id
+        )
+      : undefined;
+
+    let session;
+    if (existingPlannedSession) {
+      existingPlannedSession.actualMinutes =
+        (existingPlannedSession.actualMinutes || 0) + safeMinutes;
+      existingPlannedSession.completionOutcome = resolvedOutcome;
+      existingPlannedSession.understandingRating =
         typeof understandingRating === "number"
           ? Math.max(1, Math.min(5, understandingRating))
-          : undefined,
-      questionsAttempted: safeAttempted,
-      correctAnswers: safeCorrect,
-      incorrectAnswers: safeIncorrect,
-      revisionRequired: Boolean(revisionRequired),
-      difficultyNotes: difficultyNotes ? String(difficultyNotes) : undefined,
-      nextStudyFocus: nextStudyFocus ? String(nextStudyFocus) : undefined,
-      isManual: Boolean(isManual),
-      status: "COMPLETED" as const,
-      notes: typeof notes === "string" ? notes : "",
-      clientSessionToken: typeof clientSessionToken === "string" ? clientSessionToken : undefined,
-      completedAt: new Date().toISOString(),
-    };
-    db.studySessions.push(session);
+          : existingPlannedSession.understandingRating;
+      existingPlannedSession.questionsAttempted =
+        (existingPlannedSession.questionsAttempted ?? 0) + safeAttempted;
+      existingPlannedSession.correctAnswers =
+        (existingPlannedSession.correctAnswers ?? 0) + safeCorrect;
+      existingPlannedSession.incorrectAnswers =
+        (existingPlannedSession.incorrectAnswers ?? 0) + safeIncorrect;
+      existingPlannedSession.revisionRequired = Boolean(revisionRequired);
+      if (difficultyNotes) existingPlannedSession.difficultyNotes = String(difficultyNotes);
+      if (nextStudyFocus) existingPlannedSession.nextStudyFocus = String(nextStudyFocus);
+      if (typeof notes === "string" && notes.trim()) {
+        existingPlannedSession.notes = existingPlannedSession.notes
+          ? `${existingPlannedSession.notes}\n${notes.trim()}`
+          : notes.trim();
+      }
+      if (typeof clientSessionToken === "string") {
+        existingPlannedSession.clientSessionToken = clientSessionToken;
+      }
+      if (resolvedOutcome !== "NO") {
+        existingPlannedSession.status = "COMPLETED";
+        existingPlannedSession.taskStatus =
+          resolvedOutcome === "YES" ? "PRACTICE_COMPLETED" : "IN_PROGRESS";
+        existingPlannedSession.completedAt = nowIso;
+      }
+      session = existingPlannedSession;
+    } else {
+      session = {
+        id: generateId("ses"),
+        planId: activePlan?.id || "manual",
+        userId: auth.user.id,
+        date: targetDate,
+        dailyTaskId: resolvedDailyTaskId,
+        topicId: typeof topicId === "string" ? topicId : undefined,
+        subjectId: typeof subjectId === "string" ? subjectId : undefined,
+        chapterLabel: chapterLabel ? String(chapterLabel) : undefined,
+        title: safeTitle,
+        sessionType: safeType,
+        scheduledMinutes: safeMinutes,
+        actualMinutes: safeMinutes,
+        completionOutcome: resolvedOutcome,
+        understandingRating:
+          typeof understandingRating === "number"
+            ? Math.max(1, Math.min(5, understandingRating))
+            : undefined,
+        questionsAttempted: safeAttempted,
+        correctAnswers: safeCorrect,
+        incorrectAnswers: safeIncorrect,
+        revisionRequired: Boolean(revisionRequired),
+        difficultyNotes: difficultyNotes ? String(difficultyNotes) : undefined,
+        nextStudyFocus: nextStudyFocus ? String(nextStudyFocus) : undefined,
+        isManual: Boolean(isManual),
+        status: "COMPLETED" as const,
+        notes: typeof notes === "string" ? notes : "",
+        clientSessionToken: typeof clientSessionToken === "string" ? clientSessionToken : undefined,
+        completedAt: nowIso,
+      };
+      db.studySessions.push(session);
+    }
+
+    // Stop any matching active IST Timesheet timer without duplicating the StudySession row
+    stopRunningTimeEntriesForTask(db, auth.user.id, {
+      dailyTaskId: resolvedDailyTaskId,
+      sessionId: resolvedSessionId,
+      timesheetEntryId: resolvedEntryId,
+      overrideDurationMinutes: safeMinutes,
+      skipHistoryInsert: true,
+      notes: typeof notes === "string" ? notes : undefined,
+    });
+
+    // Credit tracked time & explicit completion onto any linked DailyStudyTask
+    if (resolvedDailyTaskId) {
+      const linkedTask = (db.dailyStudyTasks || []).find(
+        (t) => t.id === resolvedDailyTaskId && t.userId === auth.user.id
+      );
+      if (linkedTask) {
+        linkedTask.actualMinutes = (linkedTask.actualMinutes || 0) + safeMinutes;
+        if (resolvedOutcome === "YES") {
+          linkedTask.status = "COMPLETED";
+          linkedTask.completedAt = linkedTask.completedAt || nowIso;
+        } else if (linkedTask.status === "PENDING") {
+          linkedTask.status = "IN_PROGRESS";
+        }
+        linkedTask.updatedAt = nowIso;
+      }
+    }
 
     // Automatically enqueue a revision item if topicId provided and review requested or low understanding
     const safeTopicId = typeof topicId === "string" ? topicId : undefined;

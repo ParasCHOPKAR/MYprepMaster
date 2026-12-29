@@ -90,6 +90,11 @@ import {
 } from "../src/services/revision.service";
 import { computeStudentAnalytics } from "../src/services/analytics.service";
 import {
+  markLinkedTaskInProgress,
+  stopRunningTimeEntriesForTask,
+  syncDailyTaskCompletionToHistory,
+} from "../src/services/study-sync.service";
+import {
   getDailyQuestionLimit,
   getEffectiveAiMonthlyQuota,
   getRequiredPlanForRoute,
@@ -3151,4 +3156,119 @@ test("56. Personalized Daily Study Task Planner supports self-created topics, cu
     completedAt: task1.completedAt,
   });
   await taskDoc.validate();
+});
+
+test("57. Cross-Sync Engine links Today Daily Tasks, IST Timesheet, Calendar Study History & Overview without double-counting", () => {
+  const db = createSeedData();
+  const studentA = db.users.find((u) => u.role === "student")!;
+  const todayStr = getIstDateKey();
+
+  // Clear today's seeded study records for deterministic verification
+  db.studySessions = db.studySessions.filter((s) => !(s.userId === studentA.id && s.date === todayStr));
+  db.dailyTimeEntries = (db.dailyTimeEntries || []).filter((e) => e.userId !== studentA.id);
+  db.dailyStudyTasks = [];
+
+  // 1. Create two Today Daily Study Tasks (one will run live timer; one completed directly)
+  const created = createDailyStudyTasksForUser(db, studentA.id, {
+    studyDate: todayStr,
+    subjectId: "sub_pol",
+    subjectName: "Indian Polity",
+    chapterId: "ch_pol_fr",
+    chapterName: "Fundamental Rights",
+    sessionName: "Morning",
+    sessionStartTime: "06:00",
+    sessionEndTime: "08:00",
+    topics: [
+      { topicName: "Article 19 Freedoms", durationMinutes: 40, priority: "HIGH" },
+      { topicName: "Article 21 Due Process", durationMinutes: 30, priority: "MEDIUM" },
+    ],
+  });
+  assert.equal(created.createdTasks.length, 2);
+  const [taskA, taskB] = created.createdTasks;
+
+  // 2. Timesheet view surfaces both DailyStudyTasks under Study Plan Tasks
+  const tsBefore = buildDailyTimesheetView({ db, userId: studentA.id, date: todayStr });
+  assert.ok(
+    tsBefore.studyPlanTasks.some((p) => p.sourceRefId === taskA.id && p.key === `dtk_${taskA.id}`),
+    "DailyStudyTask must appear inside Timesheet Study Plan Tasks"
+  );
+
+  // 3. Starting taskA from Today / Timesheet marks task IN_PROGRESS & launches live IST entry
+  const started = startDailyTaskTimer(db, studentA.id, {
+    taskTitle: `${taskA.subjectName}: ${taskA.topicName}`,
+    category: "STUDY_LEARNING",
+    sourceType: "STUDY_PLAN",
+    sourceRefId: taskA.id,
+    plannedMinutes: taskA.durationMinutes,
+    date: todayStr,
+  });
+  markLinkedTaskInProgress(db, studentA.id, started.startedEntry.sourceRefId);
+  assert.equal(taskA.status, "IN_PROGRESS");
+
+  // Backdate startedAtIso by 15 minutes so stopwatch records 15 real studied minutes
+  started.startedEntry.startedAtIso = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+
+  // 4. Stopping timer from Timesheet credits actualMinutes, keeps task IN_PROGRESS (explicit rule!),
+  // creates 1 StudySession history record (`dte_...`), and updates Overview + Analytics immediately
+  const stopped = stopDailyTaskTimer(db, studentA.id, started.startedEntry.id, "Reviewed Article 19(1)(a)");
+  assert.ok(stopped);
+  assert.equal(taskA.status, "IN_PROGRESS", "Timer stop must NOT mark DailyStudyTask complete automatically");
+  assert.ok((taskA.actualMinutes || 0) >= 14 && (taskA.actualMinutes || 0) <= 16);
+
+  const historyRowsAfterStop = db.studySessions.filter(
+    (s) => s.userId === studentA.id && s.dailyTaskId === taskA.id && s.status === "COMPLETED"
+  );
+  assert.equal(historyRowsAfterStop.length, 1);
+  assert.equal(historyRowsAfterStop[0].clientSessionToken, `dte_${stopped!.id}`);
+  assert.equal(historyRowsAfterStop[0].completionOutcome, "PARTIAL");
+
+  const cmdAfterStop = getStudentCommandCentre(db, studentA.id);
+  const anaAfterStop = computeStudentAnalytics(db, studentA.id);
+  assert.ok(cmdAfterStop.fiveQuestions.studyTimeTodayMinutes >= 15);
+  assert.equal(cmdAfterStop.fiveQuestions.tasksCompletedCount, 0);
+  assert.equal(cmdAfterStop.fiveQuestions.tasksTotalCount, 2);
+  assert.equal(anaAfterStop.dailySummary.actualMinutes, cmdAfterStop.fiveQuestions.studyTimeTodayMinutes);
+
+  // Timesheet Study Plan Tasks must NOT list auto-created `dte_` history rows as extra preset tasks
+  const tsAfterStop = buildDailyTimesheetView({ db, userId: studentA.id, date: todayStr });
+  assert.equal(tsAfterStop.studyPlanTasks.length, 2);
+
+  // 5. Explicitly marking taskA COMPLETED upgrades its synced session outcome without double-counting minutes
+  const minsBeforeComplete = computeStudentAnalytics(db, studentA.id).dailySummary.actualMinutes;
+  const completedTaskA = updateDailyStudyTaskForUser(db, studentA.id, taskA.id, { status: "COMPLETED" })!;
+  syncDailyTaskCompletionToHistory(db, studentA.id, completedTaskA, "IN_PROGRESS");
+
+  const minsAfterComplete = computeStudentAnalytics(db, studentA.id).dailySummary.actualMinutes;
+  assert.equal(minsAfterComplete, minsBeforeComplete, "Completing an already-timed task must not double-count minutes");
+  assert.equal(historyRowsAfterStop[0].completionOutcome, "YES");
+
+  const cmdAfterComplete = getStudentCommandCentre(db, studentA.id);
+  assert.equal(cmdAfterComplete.fiveQuestions.tasksCompletedCount, 1);
+
+  // 6. Calendar stop flow (`stopRunningTimeEntriesForTask` with skipHistoryInsert) closes running timer cleanly
+  const startedB = startDailyTaskTimer(db, studentA.id, {
+    taskTitle: `${taskB.subjectName}: ${taskB.topicName}`,
+    category: "STUDY_LEARNING",
+    sourceType: "STUDY_PLAN",
+    sourceRefId: taskB.id,
+    plannedMinutes: taskB.durationMinutes,
+    date: todayStr,
+  });
+  const closedEntries = stopRunningTimeEntriesForTask(db, studentA.id, {
+    dailyTaskId: taskB.id,
+    timesheetEntryId: startedB.startedEntry.id,
+    overrideDurationMinutes: 25,
+    markTaskCompleted: true,
+    skipHistoryInsert: true,
+  });
+  assert.equal(closedEntries.length, 1);
+  assert.equal(closedEntries[0].status, "COMPLETED");
+  assert.equal(closedEntries[0].durationSeconds, 25 * 60);
+  assert.equal(taskB.status, "COMPLETED");
+  assert.equal(taskB.actualMinutes, 25);
+  assert.equal(
+    db.studySessions.some((s) => s.clientSessionToken === `dte_${startedB.startedEntry.id}`),
+    false,
+    "Calendar skipHistoryInsert must prevent duplicate dte_ StudySession creation"
+  );
 });

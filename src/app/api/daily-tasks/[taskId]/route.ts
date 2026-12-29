@@ -9,6 +9,7 @@ import {
   deleteDailyStudyTaskForUser,
   updateDailyStudyTaskForUser,
 } from "@/services/daily-task-planner.service";
+import { syncDailyTaskCompletionToHistory } from "@/services/study-sync.service";
 import { dailyStudyTaskUpdateSchema } from "@/validators/schemas";
 
 export async function PATCH(
@@ -36,6 +37,10 @@ export async function PATCH(
   try {
     const routineData = await loadStudentRoutineForUser(auth.user.id);
     const outcome = await mutateDbAsync((db) => {
+      const existing = (db.dailyStudyTasks || []).find(
+        (t) => t.id === taskId && t.userId === auth.user.id
+      );
+      const previousStatus = existing?.status || "PENDING";
       const updated = updateDailyStudyTaskForUser(
         db,
         auth.user.id,
@@ -43,6 +48,9 @@ export async function PATCH(
         parsed.data
       );
       if (!updated) return null;
+      if (parsed.data.status !== undefined) {
+        syncDailyTaskCompletionToHistory(db, auth.user.id, updated, previousStatus);
+      }
       return {
         task: updated,
         capacity: computeDayCapacitySummary(

@@ -145,10 +145,35 @@ export function buildDailyTimesheetView(params: {
     .sort((a, b) => a.sortMin - b.sortMin);
 
   const sessionsToday = (db.studySessions || []).filter(
-    (s) => s.userId === userId && s.date === targetDate
+    (s) =>
+      s.userId === userId &&
+      s.date === targetDate &&
+      !s.clientSessionToken?.startsWith("dte_") &&
+      !s.clientSessionToken?.startsWith("dtk_done_")
   );
 
-  const studyPlanTasks: TimesheetPresetTask[] = sessionsToday.map((s, idx) => {
+  const dailyTasksToday = (db.dailyStudyTasks || []).filter(
+    (t) => t.userId === userId && t.studyDate === targetDate
+  );
+
+  const dailyTaskPresets: TimesheetPresetTask[] = dailyTasksToday.map((t, idx) => {
+    const title = `${t.subjectName}: ${t.topicName}`;
+    const stats = getTimeRangeStats(entries, t.id, title);
+    const slotText = formatTimeSlotRange(`${t.sessionStartTime}–${t.sessionEndTime}`);
+    return {
+      key: `dtk_${t.id}`,
+      sourceType: "STUDY_PLAN" as const,
+      sourceRefId: t.id,
+      title,
+      category: "STUDY_LEARNING" as const,
+      plannedSlotLabel: `${slotText} • ${t.sessionName} • ${t.durationMinutes} min planned (${t.status})`,
+      plannedMinutes: t.durationMinutes,
+      sortMin: hmToMinutes(t.sessionStartTime, 400 + idx * 45),
+      ...stats,
+    };
+  });
+
+  const sessionPresets: TimesheetPresetTask[] = sessionsToday.map((s, idx) => {
     const stats = getTimeRangeStats(entries, s.id, s.title);
     const slotText = s.plannedTimeSlot ? formatTimeSlotRange(s.plannedTimeSlot) : "Flexible Slot";
     const startPart = (s.plannedTimeSlot || "07:00").split("–")[0]?.trim() || "07:00";
@@ -164,6 +189,10 @@ export function buildDailyTimesheetView(params: {
       ...stats,
     };
   });
+
+  const studyPlanTasks: TimesheetPresetTask[] = [...dailyTaskPresets, ...sessionPresets].sort(
+    (a, b) => a.sortMin - b.sortMin
+  );
 
   // Compute End-of-Day Summary
   const completedEntries = entries.filter((e) => e.status === "COMPLETED");
@@ -252,18 +281,67 @@ function finalizeRunningEntry(
   }
   entry.updatedAt = nowIso;
 
-  // Credit tracked study time directly onto the linked scheduled StudySession when stopped
+  // Credit tracked study time directly onto the linked StudySession or DailyStudyTask when stopped
+  const addMins = Math.max(1, Math.round(elapsedSec / 60));
+  let linkedSession: (typeof db.studySessions)[number] | undefined;
+  let linkedTask: NonNullable<typeof db.dailyStudyTasks>[number] | undefined;
+
   if (entry.sourceType === "STUDY_PLAN" && entry.sourceRefId) {
-    const linked = db.studySessions.find(
+    linkedSession = db.studySessions.find(
       (s) => s.id === entry.sourceRefId && s.userId === entry.userId
     );
-    if (linked) {
-      const addMins = Math.max(1, Math.round(elapsedSec / 60));
-      linked.actualMinutes = (linked.actualMinutes || 0) + addMins;
-      if (linked.actualMinutes >= Math.round(linked.scheduledMinutes * 0.8)) {
-        linked.status = "COMPLETED";
-        linked.completedAt = nowIso;
+    if (linkedSession) {
+      linkedSession.actualMinutes = (linkedSession.actualMinutes || 0) + addMins;
+      if (linkedSession.actualMinutes >= Math.round(linkedSession.scheduledMinutes * 0.8)) {
+        linkedSession.status = "COMPLETED";
+        linkedSession.completedAt = nowIso;
       }
+    } else if (entry.sourceRefId.startsWith("dtk_")) {
+      linkedTask = (db.dailyStudyTasks || []).find(
+        (t) => t.id === entry.sourceRefId && t.userId === entry.userId
+      );
+      if (linkedTask) {
+        linkedTask.actualMinutes = (linkedTask.actualMinutes || 0) + addMins;
+        if (linkedTask.status === "PENDING") {
+          linkedTask.status = "IN_PROGRESS";
+        }
+        linkedTask.updatedAt = nowIso;
+      }
+    }
+  }
+
+  // Record completed STUDY_LEARNING sessions into StudySession history for Calendar & Overview
+  if (entry.category === "STUDY_LEARNING" && !linkedSession) {
+    const historyToken = `dte_${entry.id}`;
+    const alreadyExists = db.studySessions.some(
+      (s) => s.userId === entry.userId && s.clientSessionToken === historyToken
+    );
+    if (!alreadyExists) {
+      const activePlan = db.studyPlans.find(
+        (p) => p.userId === entry.userId && p.status === "ACTIVE"
+      );
+      db.studySessions.push({
+        id: `ses_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+        planId: activePlan?.id || "manual",
+        userId: entry.userId,
+        date: entry.date,
+        dailyTaskId: linkedTask?.id,
+        topicId: linkedTask?.topicId,
+        subjectId: linkedTask?.subjectId,
+        chapterLabel: linkedTask?.chapterName,
+        title: linkedTask
+          ? `${linkedTask.subjectName}: ${linkedTask.topicName}`
+          : entry.taskTitle,
+        sessionType: "STUDY",
+        scheduledMinutes: linkedTask?.durationMinutes || entry.plannedMinutes || addMins,
+        actualMinutes: addMins,
+        completionOutcome: linkedTask?.status === "COMPLETED" ? "YES" : "PARTIAL",
+        isManual: false,
+        status: "COMPLETED",
+        notes: entry.notes || "",
+        clientSessionToken: historyToken,
+        completedAt: nowIso,
+      });
     }
   }
 

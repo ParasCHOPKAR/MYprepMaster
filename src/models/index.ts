@@ -804,6 +804,7 @@ const DailyStudyTaskSchema = new Schema(
     topicName: { type: String, required: true, trim: true },
     topicId: String,
     durationMinutes: { type: Number, required: true, min: 5, max: 600 },
+    actualMinutes: { type: Number, default: 0, min: 0 },
     sessionName: { type: String, required: true },
     sessionStartTime: { type: String, required: true },
     sessionEndTime: { type: String, required: true },

@@ -277,6 +277,7 @@ export const timesheetStopSchema = z.object({
   action: z.literal("stop"),
   entryId: z.string().min(1, "entryId required"),
   notes: z.string().max(300).optional(),
+  markTaskCompleted: z.boolean().optional(),
 });
 
 export const timesheetManualSchema = z.object({

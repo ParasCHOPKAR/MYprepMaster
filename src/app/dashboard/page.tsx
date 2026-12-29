@@ -27,7 +27,16 @@ import {
 import { useAppStore } from "@/stores/app-store";
 import { formatMinutes } from "@/lib/utils/format";
 import { formatHm12h, formatTimeSlotRange, getFriendlyCategory } from "@/lib/utils/routine-ui";
-import { launchGlobalStudyTimer } from "@/lib/utils/timer";
+import {
+  computeElapsedTimerSeconds,
+  formatElapsedClock,
+  launchGlobalStudyTimer,
+  notifyStudyHistoryUpdated,
+  readGlobalStudyTimer,
+  STUDY_HISTORY_SYNC_EVENT,
+  TIMER_SYNC_EVENT,
+  type StoredFocusTimerState,
+} from "@/lib/utils/timer";
 import { enqueueOfflineAction } from "@/lib/offline/sync";
 import { hasPlanFeature } from "@/lib/permissions/entitlements";
 import {
@@ -104,6 +113,8 @@ export default function DashboardPage() {
   const [blocker, setBlocker] = useState("");
   const [coachTips, setCoachTips] = useState<string[]>([]);
   const [actionMsg, setActionMsg] = useState("");
+  const [liveTimer, setLiveTimer] = useState<StoredFocusTimerState | null>(null);
+  const [liveTimerSec, setLiveTimerSec] = useState(0);
   const [routineModalOpen, setRoutineModalOpen] = useState(false);
   const [routineLoading, setRoutineLoading] = useState(false);
   const [routineSaving, setRoutineSaving] = useState(false);
@@ -223,8 +234,26 @@ export default function DashboardPage() {
       }
       if (g) setGoal(g.activeGoal);
     });
+    function syncLiveTimer() {
+      const cur = readGlobalStudyTimer();
+      setLiveTimer(cur);
+      setLiveTimerSec(computeElapsedTimerSeconds(cur));
+    }
+    function handleHistoryRefresh() {
+      syncLiveTimer();
+      void loadDashboard();
+    }
+    Promise.resolve().then(syncLiveTimer);
+    const interval = window.setInterval(syncLiveTimer, 1000);
+    window.addEventListener(TIMER_SYNC_EVENT, syncLiveTimer);
+    window.addEventListener("storage", syncLiveTimer);
+    window.addEventListener(STUDY_HISTORY_SYNC_EVENT, handleHistoryRefresh);
     return () => {
       active = false;
+      window.clearInterval(interval);
+      window.removeEventListener(TIMER_SYNC_EVENT, syncLiveTimer);
+      window.removeEventListener("storage", syncLiveTimer);
+      window.removeEventListener(STUDY_HISTORY_SYNC_EVENT, handleHistoryRefresh);
     };
   }, []);
 
@@ -255,6 +284,7 @@ export default function DashboardPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
+    notifyStudyHistoryUpdated();
     loadDashboard();
   }
 
@@ -385,6 +415,44 @@ export default function DashboardPage() {
             )}
           </div>
         </div>
+
+        {/* Active Live Task Sync Banner */}
+        {liveTimer && (liveTimer.running || liveTimerSec > 0) && (
+          <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-800 to-emerald-700 text-white shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="space-y-0.5 min-w-0">
+              <div className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-emerald-100">
+                <span className="w-2 h-2 rounded-full bg-amber-300 animate-ping" />
+                Live Active Study Task &bull; Synced Across Today&apos;s Study, Calendar &amp; IST Timesheet
+              </div>
+              <div className="text-sm sm:text-base font-extrabold truncate">
+                {liveTimer.title}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <span className="px-3 py-1.5 rounded-xl bg-black/25 font-mono text-base font-extrabold tabular-nums">
+                {formatElapsedClock(liveTimerSec)}
+              </span>
+              <Link
+                href="/today"
+                className="px-3 py-1.5 rounded-xl bg-white text-emerald-900 hover:bg-emerald-50 text-xs font-extrabold"
+              >
+                Today&apos;s Tasks
+              </Link>
+              <Link
+                href="/calendar"
+                className="px-3 py-1.5 rounded-xl bg-[#e5b339] hover:bg-[#d49a24] text-[#2b1016] text-xs font-extrabold"
+              >
+                Calendar Timer
+              </Link>
+              <Link
+                href="/timesheet"
+                className="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold"
+              >
+                IST Timesheet
+              </Link>
+            </div>
+          </div>
+        )}
 
         {/* B. 4 Unified Key Metrics (Zero Duplication) */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -616,7 +684,7 @@ export default function DashboardPage() {
         )}
 
         {/* C3. My Daily Study Tasks (Self-Created + Suggested + Progress Analytics) */}
-        <DailyStudyTaskPlanner variant="dashboard" />
+        <DailyStudyTaskPlanner variant="dashboard" onTasksChanged={() => void loadDashboard()} />
 
         {/* D. Unified Today's Study & Guidance Grid */}
         <div className="grid lg:grid-cols-3 gap-6">
