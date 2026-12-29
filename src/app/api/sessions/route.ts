@@ -4,7 +4,10 @@ import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import { requireAuth } from "@/lib/auth/session";
 import { generateId } from "@/lib/auth/crypto";
 import { addDaysIso, todayIsoDate } from "@/lib/utils/format";
-import { stopRunningTimeEntriesForTask } from "@/services/study-sync.service";
+import {
+  reconcileActivePlanMetrics,
+  stopRunningTimeEntriesForTask,
+} from "@/services/study-sync.service";
 
 export async function GET(req: Request) {
   const auth = await requireAuth();
@@ -219,6 +222,8 @@ export async function POST(req: Request) {
       }
     }
 
+    reconcileActivePlanMetrics(db, auth.user.id);
+
     // Automatically enqueue a revision item if topicId provided and review requested or low understanding
     const safeTopicId = typeof topicId === "string" ? topicId : undefined;
     if (safeTopicId && (Boolean(revisionRequired) || (typeof understandingRating === "number" && understandingRating <= 3))) {
@@ -303,6 +308,7 @@ export async function PATCH(req: Request) {
     if (typeof revisionRequired === "boolean") s.revisionRequired = revisionRequired;
     if (difficultyNotes !== undefined) s.difficultyNotes = String(difficultyNotes);
     if (nextStudyFocus !== undefined) s.nextStudyFocus = String(nextStudyFocus);
+    reconcileActivePlanMetrics(db, auth.user.id);
     return s;
   });
 

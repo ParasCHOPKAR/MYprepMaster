@@ -7,6 +7,7 @@ import { adaptPlanOnEarlyCompletion } from "@/services/planner.service";
 import { scheduleInitialRevision } from "@/services/revision.service";
 import {
   markLinkedTaskInProgress,
+  reconcileActivePlanMetrics,
   stopRunningTimeEntriesForTask,
 } from "@/services/study-sync.service";
 
@@ -148,6 +149,7 @@ export async function POST(req: Request) {
           adaptPlanOnEarlyCompletion(db, auth.user.id, topic.id);
         }
       }
+      reconcileActivePlanMetrics(db, auth.user.id);
     });
 
     const updatedDb = await readDbAsync();

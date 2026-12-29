@@ -90,10 +90,13 @@ import {
 } from "../src/services/revision.service";
 import { computeStudentAnalytics } from "../src/services/analytics.service";
 import {
+  buildUnifiedStudyHistoryAndPlanProgress,
   markLinkedTaskInProgress,
   stopRunningTimeEntriesForTask,
   syncDailyTaskCompletionToHistory,
+  syncStudyPlanWithLatestProgress,
 } from "../src/services/study-sync.service";
+import { addDaysIso } from "../src/lib/utils/format";
 import {
   getDailyQuestionLimit,
   getEffectiveAiMonthlyQuota,
@@ -3271,4 +3274,105 @@ test("57. Cross-Sync Engine links Today Daily Tasks, IST Timesheet, Calendar Stu
     false,
     "Calendar skipHistoryInsert must prevent duplicate dte_ StudySession creation"
   );
+});
+
+test("58. Overview & My Study Plan share cumulative hours till date, multi-day history, and auto-sync plan progression", () => {
+  const db = createSeedData();
+  const studentA = db.users.find((u) => u.role === "student")!;
+  const todayStr = getIstDateKey();
+  const yesterdayStr = addDaysIso(todayStr, -1);
+
+  db.studySessions = db.studySessions.filter((s) => s.userId !== studentA.id);
+  db.dailyTimeEntries = (db.dailyTimeEntries || []).filter((e) => e.userId !== studentA.id);
+  db.dailyStudyTasks = [];
+
+  const activeGoal = db.userGoals.find((g) => g.userId === studentA.id && g.isActive)!;
+  const generated = generateStudyPlanForGoal(db, studentA.id, activeGoal, []);
+  const firstTopicId = generated.sessions.find((s) => s.topicId)?.topicId;
+  assert.ok(firstTopicId, "Generated plan must include mapped topic sessions");
+
+  // Yesterday: 90m completed study session (Polity)
+  db.studySessions.push({
+    id: "ses_yday_hist",
+    planId: generated.plan.id,
+    userId: studentA.id,
+    date: yesterdayStr,
+    subjectId: "sub_pol",
+    title: "Laxmikanth Fundamental Rights Revision",
+    sessionType: "STUDY",
+    scheduledMinutes: 90,
+    actualMinutes: 90,
+    completionOutcome: "YES",
+    questionsAttempted: 20,
+    correctAnswers: 16,
+    incorrectAnswers: 4,
+    status: "COMPLETED",
+    completedAt: `${yesterdayStr}T14:00:00.000Z`,
+  });
+
+  // Today: create a custom Daily Study Task (45m) linked to topicId & complete it via Daily Task + Timer
+  const created = createDailyStudyTasksForUser(db, studentA.id, {
+    studyDate: todayStr,
+    subjectId: "sub_econ",
+    subjectName: "Economics",
+    chapterId: "ch_econ_1",
+    chapterName: "Fiscal Policy & Budget",
+    sessionName: "Morning",
+    sessionStartTime: "06:00",
+    sessionEndTime: "08:00",
+    topics: [{ topicName: "FRBM Act & Deficits", durationMinutes: 45, priority: "HIGH" }],
+  });
+  const todayTask = created.createdTasks[0];
+  todayTask.topicId = firstTopicId;
+
+  const started = startDailyTaskTimer(db, studentA.id, {
+    taskTitle: `${todayTask.subjectName}: ${todayTask.topicName}`,
+    category: "STUDY_LEARNING",
+    sourceType: "STUDY_PLAN",
+    sourceRefId: todayTask.id,
+    plannedMinutes: 45,
+    date: todayStr,
+  });
+  started.startedEntry.startedAtIso = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+  stopDailyTaskTimer(db, studentA.id, started.startedEntry.id, "Reviewed FRBM deficit targets");
+
+  const doneTask = updateDailyStudyTaskForUser(db, studentA.id, todayTask.id, { status: "COMPLETED" })!;
+  syncDailyTaskCompletionToHistory(db, studentA.id, doneTask, "IN_PROGRESS");
+
+  // Cumulative summary till current date: 90m (yesterday) + 30m (today) = 120m = 2.0h
+  const summary = buildUnifiedStudyHistoryAndPlanProgress(db, studentA.id);
+  assert.equal(summary.totalStudyMinutesTillDate, 120);
+  assert.equal(summary.totalStudyHoursTillDate, 2);
+  assert.equal(summary.todayStudyMinutes, 30);
+  assert.equal(summary.activeStudyDaysCount, 2);
+  assert.equal(summary.dailyTasksTillDate.completed, 1);
+  assert.equal(summary.dailyTasksTillDate.total, 1);
+  assert.ok(summary.dailyHistory[0].date === todayStr && summary.dailyHistory[0].isToday);
+  assert.ok(summary.dailyHistory.some((d) => d.date === yesterdayStr && d.totalMinutesStudied === 90));
+  assert.ok(summary.subjectHoursTillDate.some((sh) => sh.subjectId === "sub_pol" && sh.totalMinutes === 90));
+  assert.ok(summary.subjectHoursTillDate.some((sh) => sh.subjectId === "sub_econ" && sh.totalMinutes === 30));
+
+  // Add a past pending session + verify syncStudyPlanWithLatestProgress updates plan & adjustment logs
+  db.studySessions.push({
+    id: "ses_future_same_topic",
+    planId: generated.plan.id,
+    userId: studentA.id,
+    date: addDaysIso(todayStr, 2),
+    topicId: firstTopicId,
+    subjectId: "sub_pol",
+    title: "Duplicate Scheduled Topic Block",
+    sessionType: "STUDY",
+    scheduledMinutes: 60,
+    actualMinutes: 0,
+    status: "PENDING",
+  });
+
+  const syncResult = syncStudyPlanWithLatestProgress(db, studentA.id);
+  assert.ok(syncResult.promotedCount >= 1, "Completed DailyTask topicId must promote redundant future plan blocks");
+  assert.ok((db.planAdjustmentLogs || []).length >= 1, "Plan adjustment log must record sync event");
+
+  const cmd = getStudentCommandCentre(db, studentA.id);
+  assert.equal(cmd.studySummary.totalStudyHoursTillDate, 2);
+  assert.equal(cmd.planOverview.totalStudyHoursTillDate, 2);
+  assert.ok(cmd.planOverview.subjectAllocations.length > 0);
 });

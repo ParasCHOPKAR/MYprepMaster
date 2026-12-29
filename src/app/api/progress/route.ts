@@ -7,6 +7,7 @@ import { computeStudentAnalytics } from "@/services/analytics.service";
 import { getStudentCommandCentre } from "@/services/command-centre.service";
 import { adaptPlanOnEarlyCompletion } from "@/services/planner.service";
 import { scheduleInitialRevision } from "@/services/revision.service";
+import { reconcileActivePlanMetrics } from "@/services/study-sync.service";
 import type { TopicMasteryStatus } from "@/types/domain";
 
 const ALLOWED_STATUSES: TopicMasteryStatus[] = [
@@ -87,6 +88,7 @@ export async function PATCH(req: Request) {
     if (isDone) {
       adaptPlanOnEarlyCompletion(db, auth.user.id, topicId);
     }
+    reconcileActivePlanMetrics(db, auth.user.id);
 
     return { progress: prog };
   });

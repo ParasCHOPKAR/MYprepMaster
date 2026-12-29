@@ -11,6 +11,10 @@ import {
 } from "./availability.service";
 import { getMappedTopicsForGoal } from "./planner.service";
 import { ROUTINE_TEMPLATES } from "./routine-templates";
+import {
+  buildUnifiedStudyHistoryAndPlanProgress,
+  type UnifiedStudySummary,
+} from "./study-sync.service";
 import type {
   DatabaseSchema,
   DayKey,
@@ -91,6 +95,7 @@ export interface StudentCommandCentrePayload {
   planOverview: {
     planVersion: number;
     planStatus: string;
+    planTitle?: string;
     startDate: string;
     targetExamDate: string;
     totalTopics: number;
@@ -99,6 +104,9 @@ export interface StudentCommandCentrePayload {
     currentPhase: string;
     nextMilestone: string;
     estimatedCompletionDate: string;
+    estimatedRemainingHours: number;
+    totalStudyHoursTillDate: number;
+    planAdherencePct: number;
     assumptions: string[];
     subjectAllocations: Array<{
       subjectId: string;
@@ -106,6 +114,7 @@ export interface StudentCommandCentrePayload {
       weeklyHours: number;
       completionPct: number;
       topicsCount: number;
+      loggedHoursTillDate: number;
     }>;
     chapterDeadlines: Array<{
       chapterId: string;
@@ -115,6 +124,7 @@ export interface StudentCommandCentrePayload {
       status: string;
     }>;
   };
+  studySummary: UnifiedStudySummary;
   examGuideMatrix: Array<{
     subjectId: string;
     subjectName: string;
@@ -458,6 +468,11 @@ export function getStudentCommandCentre(
     phases[Math.min(phases.length - 1, Math.floor(pct * phases.length))]?.title ||
     "Phase 1 – Exam Pattern & Foundation";
 
+  const studySummary = buildUnifiedStudyHistoryAndPlanProgress(db, userId);
+  const subjectLoggedMap = new Map(
+    studySummary.subjectHoursTillDate.map((sh) => [sh.subjectId, sh.totalHours])
+  );
+
   const weeklyHrsTotal = activePlan?.weeklyHours ?? (activeGoal?.dailyHours ?? 5) * 7;
   const subjectAllocations = analytics.syllabus.subjectProgress.map((sp) => {
     const share = sp.totalTopics / Math.max(1, mappedTopics.length);
@@ -467,6 +482,7 @@ export function getStudentCommandCentre(
       weeklyHours: Number(Math.max(1.5, weeklyHrsTotal * share).toFixed(1)),
       completionPct: sp.progressPct,
       topicsCount: sp.totalTopics,
+      loggedHoursTillDate: subjectLoggedMap.get(sp.subjectId) ?? 0,
     };
   });
 
@@ -600,7 +616,8 @@ export function getStudentCommandCentre(
     planOverview: {
       planVersion: activePlan?.version ?? 1,
       planStatus: activePlan?.status ?? "ACTIVE",
-      startDate: activePlan?.startDate || today,
+      planTitle: activePlan?.planTitle || "Adaptive Study Plan",
+      startDate: activePlan?.startDate || studySummary.planStartDate || today,
       targetExamDate: activeGoal?.targetExamDate || roadmap?.estimatedCompletionDate || addDaysIso(today, 180),
       totalTopics: mappedTopics.length,
       completedTopics: completedMappedCount,
@@ -611,12 +628,16 @@ export function getStudentCommandCentre(
           ? `${activePlan.architectReport.plan3MonthlyTargets[0].label}: ${activePlan.architectReport.plan3MonthlyTargets[0].targetChapters} chapters + ${activePlan.architectReport.plan3MonthlyTargets[0].mockCount} mocks`
           : "Complete foundational priority modules + weekly mocks",
       estimatedCompletionDate: roadmap?.estimatedCompletionDate || addDaysIso(today, 120),
+      estimatedRemainingHours: studySummary.planStats.remainingHoursTillTarget,
+      totalStudyHoursTillDate: studySummary.totalStudyHoursTillDate,
+      planAdherencePct: studySummary.planStats.planAdherencePct,
       assumptions: activePlan?.assumptions ?? [
         "Calculated from active daily availability, topic difficulty, and revision spacing.",
       ],
       subjectAllocations,
       chapterDeadlines,
     },
+    studySummary,
     examGuideMatrix,
     performanceDeepDive: {
       totalStudyHours: analytics.study.totalStudyHours,

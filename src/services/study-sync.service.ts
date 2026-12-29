@@ -1,11 +1,94 @@
 import { generateId } from "@/lib/auth/crypto";
-import { todayIsoDate } from "@/lib/utils/format";
+import { addDaysIso, todayIsoDate } from "@/lib/utils/format";
+import { getIstDateKey } from "@/lib/utils/ist-time";
+import {
+  adaptPlanOnEarlyCompletion,
+  getMappedTopicsForGoal,
+  rescheduleMissedSessions,
+} from "@/services/planner.service";
 import type {
   DailyStudyTask,
   DailyTimeEntry,
   DatabaseSchema,
   StudySession,
 } from "@/types/domain";
+
+export interface DailyStudyHistoryItem {
+  id: string;
+  title: string;
+  subjectName: string;
+  kind: "DAILY_TASK" | "STUDY_PLAN" | "TIMESHEET" | "CALENDAR";
+  minutes: number;
+  plannedMinutes: number;
+  status: string;
+  mcqsAttempted: number;
+  notes?: string;
+  completedAt?: string;
+}
+
+export interface DailyStudyHistoryDay {
+  date: string;
+  isToday: boolean;
+  totalMinutesStudied: number;
+  plannedMinutes: number;
+  goalCompletionPct: number;
+  tasksCompletedCount: number;
+  tasksTotalCount: number;
+  mcqsAttempted: number;
+  mcqsCorrect: number;
+  subjects: string[];
+  items: DailyStudyHistoryItem[];
+}
+
+export interface SubjectHoursBreakdown {
+  subjectId: string;
+  subjectName: string;
+  totalMinutes: number;
+  totalHours: number;
+  sessionsCount: number;
+  tasksCompletedCount: number;
+}
+
+export interface UnifiedStudySummary {
+  asOfDate: string;
+  planStartDate: string;
+  totalStudyMinutesTillDate: number;
+  totalStudyHoursTillDate: number;
+  todayStudyMinutes: number;
+  weekStudyMinutes: number;
+  monthStudyMinutes: number;
+  activeStudyDaysCount: number;
+  avgMinutesPerActiveDay: number;
+  totalMcqsAttemptedTillDate: number;
+  totalMcqsCorrectTillDate: number;
+  overallAccuracyPct: number;
+  dailyTasksTillDate: {
+    total: number;
+    completed: number;
+    inProgress: number;
+    pending: number;
+    completionPct: number;
+    todayTotal: number;
+    todayCompleted: number;
+  };
+  planStats: {
+    planId: string | null;
+    planTitle: string;
+    planVersion: number;
+    planStatus: string;
+    dailyTargetMinutes: number;
+    plannedMinutesTillDate: number;
+    completedScheduledSessions: number;
+    totalScheduledSessions: number;
+    upcomingScheduledSessions: number;
+    missedBacklogSessions: number;
+    estimatedRequiredHours: number;
+    remainingHoursTillTarget: number;
+    planAdherencePct: number;
+  };
+  subjectHoursTillDate: SubjectHoursBreakdown[];
+  dailyHistory: DailyStudyHistoryDay[];
+}
 
 /**
  * Ensures a StudySession or DailyStudyTask transitions to IN_PROGRESS cleanly
@@ -126,6 +209,7 @@ export function syncCompletedTimeEntryToTaskAndHistory(
     completedAt: entry.endedAtIso || nowIso,
   };
   db.studySessions.push(created);
+  reconcileActivePlanMetrics(db, userId);
   return created;
 }
 
@@ -250,6 +334,7 @@ export function syncDailyTaskCompletionToHistory(
         completedAt: task.completedAt || nowIso,
       });
     }
+    reconcileActivePlanMetrics(db, userId);
     return;
   }
 
@@ -265,5 +350,629 @@ export function syncDailyTaskCompletionToHistory(
           s.clientSessionToken.startsWith(completionPrefix)
         )
     );
+    reconcileActivePlanMetrics(db, userId);
   }
 }
+
+function getEffectiveAsOfDate(): string {
+  const utcToday = todayIsoDate();
+  const istToday = getIstDateKey();
+  return istToday > utcToday ? istToday : utcToday;
+}
+
+function buildSubjectNameMap(db: DatabaseSchema, userId: string): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const s of db.subjects) map.set(s.id, s.nameEn);
+  for (const cs of db.customSubjects || []) {
+    if (cs.userId === userId) map.set(cs.id, cs.nameEn);
+  }
+  return map;
+}
+
+function isSyntheticHistoryToken(token?: string): boolean {
+  return Boolean(
+    token && (token.startsWith("dte_") || token.startsWith("dtk_done_"))
+  );
+}
+
+/**
+ * Computes live cumulative study hours till current date, per-subject breakdown,
+ * active plan progress metrics, and day-by-day Daily Study History from shared records.
+ */
+export function buildUnifiedStudyHistoryAndPlanProgress(
+  db: DatabaseSchema,
+  userId: string
+): UnifiedStudySummary {
+  const asOfDate = getEffectiveAsOfDate();
+  const weekStart = addDaysIso(asOfDate, -6);
+  const monthStart = addDaysIso(asOfDate, -29);
+  const subjectNames = buildSubjectNameMap(db, userId);
+  const topicSubjectMap = new Map<string, string>();
+  for (const t of db.topics) topicSubjectMap.set(t.id, t.subjectId);
+
+  const userPlans = db.studyPlans
+    .filter((p) => p.userId === userId)
+    .sort((a, b) => b.version - a.version);
+  const activePlan =
+    userPlans.find((p) => p.status === "ACTIVE") ??
+    userPlans.find((p) => p.status === "PAUSED") ??
+    null;
+  const activeGoal =
+    db.userGoals.find((g) => g.userId === userId && g.isActive) ?? null;
+
+  const userSessionsAll = db.studySessions.filter((s) => s.userId === userId);
+  const userDailyTasks = (db.dailyStudyTasks || []).filter(
+    (t) => t.userId === userId
+  );
+
+  const sessionTokens = new Set(
+    userSessionsAll
+      .map((s) => s.clientSessionToken)
+      .filter((t): t is string => Boolean(t))
+  );
+  const sessionIds = new Set(userSessionsAll.map((s) => s.id));
+
+  // Completed STUDY_LEARNING timesheet records not already backed by a StudySession row
+  const extraStudyEntries = (db.dailyTimeEntries || []).filter(
+    (e) =>
+      e.userId === userId &&
+      e.status === "COMPLETED" &&
+      e.category === "STUDY_LEARNING" &&
+      !sessionTokens.has(`dte_${e.id}`) &&
+      !(e.sourceRefId && sessionIds.has(e.sourceRefId))
+  );
+
+  const getSessionStudiedMins = (s: StudySession): number => {
+    if (s.status === "COMPLETED") return Math.max(0, s.actualMinutes || s.scheduledMinutes);
+    return s.actualMinutes > 0 ? s.actualMinutes : 0;
+  };
+
+  let totalStudyMinutesTillDate = 0;
+  let todayStudyMinutes = 0;
+  let weekStudyMinutes = 0;
+  let monthStudyMinutes = 0;
+  let sessionMcqsAttempted = 0;
+  let sessionMcqsCorrect = 0;
+
+  const subjectAggMap = new Map<
+    string,
+    {
+      subjectId: string;
+      subjectName: string;
+      totalMinutes: number;
+      sessionsCount: number;
+      tasksCompletedCount: number;
+    }
+  >();
+
+  const bumpSubjectAgg = (
+    subId: string,
+    subName: string,
+    addMins: number,
+    incSession: boolean,
+    incTask: boolean
+  ) => {
+    const key = subId || "sub_general";
+    const row = subjectAggMap.get(key) || {
+      subjectId: key,
+      subjectName: subName || subjectNames.get(key) || "General Studies",
+      totalMinutes: 0,
+      sessionsCount: 0,
+      tasksCompletedCount: 0,
+    };
+    row.totalMinutes += addMins;
+    if (incSession && addMins > 0) row.sessionsCount += 1;
+    if (incTask) row.tasksCompletedCount += 1;
+    subjectAggMap.set(key, row);
+  };
+
+  const resolveSessionSubject = (s: StudySession): { id: string; name: string } => {
+    const id =
+      s.subjectId ||
+      (s.topicId ? topicSubjectMap.get(s.topicId) : undefined) ||
+      "sub_general";
+    const name = subjectNames.get(id) || s.chapterLabel || "General Studies";
+    return { id, name };
+  };
+
+  for (const s of userSessionsAll) {
+    if (s.date > asOfDate) continue;
+    const mins = getSessionStudiedMins(s);
+    totalStudyMinutesTillDate += mins;
+    if (s.date === asOfDate) todayStudyMinutes += mins;
+    if (s.date >= weekStart) weekStudyMinutes += mins;
+    if (s.date >= monthStart) monthStudyMinutes += mins;
+
+    sessionMcqsAttempted += Math.max(0, s.questionsAttempted ?? 0);
+    sessionMcqsCorrect += Math.max(0, s.correctAnswers ?? 0);
+
+    if (mins > 0) {
+      const sub = resolveSessionSubject(s);
+      bumpSubjectAgg(sub.id, sub.name, mins, true, false);
+    }
+  }
+
+  for (const e of extraStudyEntries) {
+    if (e.date > asOfDate) continue;
+    const mins = Math.max(1, Math.round((e.durationSeconds || 0) / 60));
+    totalStudyMinutesTillDate += mins;
+    if (e.date === asOfDate) todayStudyMinutes += mins;
+    if (e.date >= weekStart) weekStudyMinutes += mins;
+    if (e.date >= monthStart) monthStudyMinutes += mins;
+
+    const linkedTask = e.sourceRefId?.startsWith("dtk_")
+      ? userDailyTasks.find((t) => t.id === e.sourceRefId)
+      : undefined;
+    bumpSubjectAgg(
+      linkedTask?.subjectId || "sub_general",
+      linkedTask?.subjectName || "Focused Study",
+      mins,
+      true,
+      false
+    );
+  }
+
+  for (const dt of userDailyTasks) {
+    if (dt.studyDate <= asOfDate && dt.status === "COMPLETED") {
+      bumpSubjectAgg(dt.subjectId, dt.subjectName, 0, false, true);
+    }
+  }
+
+  // Test MCQ stats
+  const finishedTests = db.testAttempts.filter(
+    (a) =>
+      a.userId === userId &&
+      a.status !== "IN_PROGRESS" &&
+      (a.submittedAt || a.startedAt).slice(0, 10) <= asOfDate
+  );
+  const testMcqsAttempted = finishedTests.reduce(
+    (sum, a) => sum + a.correctCount + a.incorrectCount,
+    0
+  );
+  const testMcqsCorrect = finishedTests.reduce((sum, a) => sum + a.correctCount, 0);
+  const totalMcqsAttemptedTillDate = sessionMcqsAttempted + testMcqsAttempted;
+  const totalMcqsCorrectTillDate = sessionMcqsCorrect + testMcqsCorrect;
+  const overallAccuracyPct =
+    totalMcqsAttemptedTillDate > 0
+      ? Math.round((totalMcqsCorrectTillDate / totalMcqsAttemptedTillDate) * 100)
+      : 0;
+
+  // Daily study tasks summary till current date
+  const tasksTillDate = userDailyTasks.filter((t) => t.studyDate <= asOfDate);
+  const tasksToday = userDailyTasks.filter((t) => t.studyDate === asOfDate);
+  const completedTasksCount = tasksTillDate.filter(
+    (t) => t.status === "COMPLETED"
+  ).length;
+  const inProgressTasksCount = tasksTillDate.filter(
+    (t) => t.status === "IN_PROGRESS"
+  ).length;
+  const pendingTasksCount = tasksTillDate.filter(
+    (t) => t.status === "PENDING"
+  ).length;
+
+  // Active plan session metrics
+  const scheduledPlanSessions = userSessionsAll.filter(
+    (s) => !isSyntheticHistoryToken(s.clientSessionToken)
+  );
+  const completedScheduledSessions = scheduledPlanSessions.filter(
+    (s) => s.status === "COMPLETED"
+  ).length;
+  const upcomingScheduledSessions = scheduledPlanSessions.filter(
+    (s) => s.status === "PENDING" && s.date >= asOfDate
+  ).length;
+  const missedBacklogSessions = scheduledPlanSessions.filter(
+    (s) => s.status === "MISSED" || (s.status === "PENDING" && s.date < asOfDate)
+  ).length;
+
+  const plannedMinutesTillDate =
+    scheduledPlanSessions
+      .filter((s) => s.date <= asOfDate && !s.dailyTaskId)
+      .reduce((sum, s) => sum + Math.max(0, s.scheduledMinutes), 0) +
+    tasksTillDate.reduce((sum, t) => sum + Math.max(0, t.durationMinutes), 0);
+
+  const totalStudyHoursTillDate = Number(
+    (totalStudyMinutesTillDate / 60).toFixed(1)
+  );
+  const estimatedRequiredHours =
+    activePlan?.timeBreakdown?.totalEstimatedHours ??
+    activePlan?.architectReport?.plan1CourseRoadmap?.estimatedRemainingHours ??
+    0;
+  const remainingHoursTillTarget =
+    estimatedRequiredHours > 0
+      ? Math.max(
+          0,
+          Number((estimatedRequiredHours - totalStudyHoursTillDate).toFixed(1))
+        )
+      : 0;
+  const planAdherencePct =
+    plannedMinutesTillDate > 0
+      ? Math.min(
+          100,
+          Math.round((totalStudyMinutesTillDate / plannedMinutesTillDate) * 100)
+        )
+      : totalStudyMinutesTillDate > 0
+      ? 100
+      : 0;
+
+  // Collect all unique dates <= asOfDate for Daily Study History ledger
+  const candidateDates = new Set<string>([asOfDate]);
+  for (const s of userSessionsAll) {
+    if (s.date <= asOfDate) candidateDates.add(s.date);
+  }
+  for (const dt of tasksTillDate) candidateDates.add(dt.studyDate);
+  for (const e of extraStudyEntries) {
+    if (e.date <= asOfDate) candidateDates.add(e.date);
+  }
+
+  const activeDaySet = new Set<string>();
+  const dailyHistory: DailyStudyHistoryDay[] = [];
+  const sortedDatesDesc = Array.from(candidateDates).sort((a, b) =>
+    b.localeCompare(a)
+  );
+
+  for (const dateStr of sortedDatesDesc.slice(0, 45)) {
+    const daySessions = userSessionsAll.filter((s) => s.date === dateStr);
+    const dayTasks = tasksTillDate.filter((t) => t.studyDate === dateStr);
+    const dayExtraEntries = extraStudyEntries.filter((e) => e.date === dateStr);
+
+    const items: DailyStudyHistoryItem[] = [];
+    const subjectSet = new Set<string>();
+    const coveredDailyTaskIds = new Set<string>();
+
+    let dayStudiedMins = 0;
+    let dayPlannedMins = 0;
+    let dayTasksDone = 0;
+    let dayTasksTotal = 0;
+    let dayMcqs = 0;
+    let dayCorrect = 0;
+
+    for (const s of daySessions) {
+      const sub = resolveSessionSubject(s);
+      const mins = getSessionStudiedMins(s);
+      const isSynth = isSyntheticHistoryToken(s.clientSessionToken);
+      if (s.dailyTaskId) coveredDailyTaskIds.add(s.dailyTaskId);
+
+      dayStudiedMins += mins;
+      if (!isSynth && !s.dailyTaskId) {
+        dayPlannedMins += s.scheduledMinutes;
+        dayTasksTotal += 1;
+        if (s.status === "COMPLETED") dayTasksDone += 1;
+      }
+      dayMcqs += Math.max(0, s.questionsAttempted ?? 0);
+      dayCorrect += Math.max(0, s.correctAnswers ?? 0);
+      if (mins > 0 || s.status === "COMPLETED") subjectSet.add(sub.name);
+
+      const linkedTask = s.dailyTaskId
+        ? dayTasks.find((t) => t.id === s.dailyTaskId)
+        : undefined;
+      const kind: DailyStudyHistoryItem["kind"] = s.dailyTaskId
+        ? "DAILY_TASK"
+        : s.clientSessionToken?.startsWith("dte_")
+        ? "TIMESHEET"
+        : s.planId === "manual"
+        ? "CALENDAR"
+        : "STUDY_PLAN";
+
+      items.push({
+        id: s.id,
+        title: s.title,
+        subjectName: linkedTask?.subjectName || sub.name,
+        kind,
+        minutes: mins,
+        plannedMinutes: s.scheduledMinutes,
+        status: s.status,
+        mcqsAttempted: s.questionsAttempted ?? 0,
+        notes: s.notes || linkedTask?.notes,
+        completedAt: s.completedAt,
+      });
+    }
+
+    // Add day's DailyStudyTasks not yet represented by a completed session,
+    // and credit planned time + task completion accurately for all day tasks
+    for (const dt of dayTasks) {
+      dayPlannedMins += dt.durationMinutes;
+      dayTasksTotal += 1;
+      if (dt.status === "COMPLETED") {
+        dayTasksDone += 1;
+        subjectSet.add(dt.subjectName);
+      }
+      if (!coveredDailyTaskIds.has(dt.id)) {
+        if (dt.status === "IN_PROGRESS") subjectSet.add(dt.subjectName);
+        items.push({
+          id: dt.id,
+          title: dt.topicName,
+          subjectName: dt.subjectName,
+          kind: "DAILY_TASK",
+          minutes: dt.actualMinutes || 0,
+          plannedMinutes: dt.durationMinutes,
+          status: dt.status,
+          mcqsAttempted: 0,
+          notes: dt.notes,
+          completedAt: dt.completedAt,
+        });
+      }
+    }
+
+    for (const e of dayExtraEntries) {
+      const mins = Math.max(1, Math.round((e.durationSeconds || 0) / 60));
+      dayStudiedMins += mins;
+      subjectSet.add("Timesheet Study");
+      items.push({
+        id: e.id,
+        title: e.taskTitle,
+        subjectName: "Timesheet Study",
+        kind: "TIMESHEET",
+        minutes: mins,
+        plannedMinutes: e.plannedMinutes || mins,
+        status: "COMPLETED",
+        mcqsAttempted: 0,
+        notes: e.notes,
+        completedAt: e.endedAtIso,
+      });
+    }
+
+    if (dayStudiedMins > 0 || dayTasksDone > 0) {
+      activeDaySet.add(dateStr);
+    }
+
+    if (items.length > 0 || dateStr === asOfDate) {
+      items.sort((a, b) => {
+        if (a.status === "COMPLETED" && b.status !== "COMPLETED") return -1;
+        if (b.status === "COMPLETED" && a.status !== "COMPLETED") return 1;
+        return (b.completedAt || "").localeCompare(a.completedAt || "");
+      });
+
+      dailyHistory.push({
+        date: dateStr,
+        isToday: dateStr === asOfDate,
+        totalMinutesStudied: dayStudiedMins,
+        plannedMinutes: dayPlannedMins,
+        goalCompletionPct:
+          dayPlannedMins > 0
+            ? Math.min(100, Math.round((dayStudiedMins / dayPlannedMins) * 100))
+            : dayStudiedMins > 0
+            ? 100
+            : 0,
+        tasksCompletedCount: dayTasksDone,
+        tasksTotalCount: dayTasksTotal,
+        mcqsAttempted: dayMcqs,
+        mcqsCorrect: dayCorrect,
+        subjects: Array.from(subjectSet),
+        items,
+      });
+    }
+  }
+
+  const allKnownDates = [
+    ...(activePlan?.startDate ? [activePlan.startDate] : []),
+    ...(activeGoal?.createdAt ? [activeGoal.createdAt.slice(0, 10)] : []),
+    ...sortedDatesDesc,
+  ].filter(Boolean);
+  const planStartDate =
+    allKnownDates.length > 0 ? allKnownDates.sort()[0] : asOfDate;
+
+  const subjectHoursTillDate: SubjectHoursBreakdown[] = Array.from(
+    subjectAggMap.values()
+  )
+    .map((row) => ({
+      ...row,
+      totalHours: Number((row.totalMinutes / 60).toFixed(1)),
+    }))
+    .sort((a, b) => b.totalMinutes - a.totalMinutes);
+
+  const activeStudyDaysCount = activeDaySet.size;
+  return {
+    asOfDate,
+    planStartDate,
+    totalStudyMinutesTillDate,
+    totalStudyHoursTillDate,
+    todayStudyMinutes,
+    weekStudyMinutes,
+    monthStudyMinutes,
+    activeStudyDaysCount,
+    avgMinutesPerActiveDay:
+      activeStudyDaysCount > 0
+        ? Math.round(totalStudyMinutesTillDate / activeStudyDaysCount)
+        : 0,
+    totalMcqsAttemptedTillDate,
+    totalMcqsCorrectTillDate,
+    overallAccuracyPct,
+    dailyTasksTillDate: {
+      total: tasksTillDate.length,
+      completed: completedTasksCount,
+      inProgress: inProgressTasksCount,
+      pending: pendingTasksCount,
+      completionPct:
+        tasksTillDate.length > 0
+          ? Math.round((completedTasksCount / tasksTillDate.length) * 100)
+          : 0,
+      todayTotal: tasksToday.length,
+      todayCompleted: tasksToday.filter((t) => t.status === "COMPLETED").length,
+    },
+    planStats: {
+      planId: activePlan?.id ?? null,
+      planTitle: activePlan?.planTitle || "Adaptive Study Plan",
+      planVersion: activePlan?.version ?? 1,
+      planStatus: activePlan?.status ?? "ACTIVE",
+      dailyTargetMinutes: activePlan?.dailyTargetMinutes ?? 240,
+      plannedMinutesTillDate,
+      completedScheduledSessions,
+      totalScheduledSessions: scheduledPlanSessions.length,
+      upcomingScheduledSessions,
+      missedBacklogSessions,
+      estimatedRequiredHours,
+      remainingHoursTillTarget,
+      planAdherencePct,
+    },
+    subjectHoursTillDate,
+    dailyHistory,
+  };
+}
+
+/**
+ * Updates the active StudyPlan's roadmap progress & remaining hours whenever
+ * study sessions, daily tasks, or syllabus topics progress.
+ */
+export function reconcileActivePlanMetrics(
+  db: DatabaseSchema,
+  userId: string
+): void {
+  const activePlan =
+    db.studyPlans.find((p) => p.userId === userId && p.status === "ACTIVE") ??
+    db.studyPlans.find((p) => p.userId === userId && p.status === "PAUSED");
+  if (!activePlan?.architectReport?.plan1CourseRoadmap) return;
+
+  const activeGoal = db.userGoals.find((g) => g.userId === userId && g.isActive);
+  const mappedTopics = activeGoal
+    ? getMappedTopicsForGoal(db, activeGoal)
+    : db.topics.filter((t) => t.status === "PUBLISHED");
+
+  const doneSet = new Set(
+    db.topicProgress
+      .filter(
+        (tp) =>
+          tp.userId === userId &&
+          ["COMPLETED", "PRACTICE_COMPLETED", "REVISED", "MASTERED"].includes(
+            tp.status
+          )
+      )
+      .map((tp) => tp.topicId)
+  );
+  for (const dt of db.dailyStudyTasks || []) {
+    if (dt.userId === userId && dt.status === "COMPLETED" && dt.topicId) {
+      doneSet.add(dt.topicId);
+    }
+  }
+
+  const completedTopics = mappedTopics.filter((t) => doneSet.has(t.id)).length;
+  const roadmap = activePlan.architectReport.plan1CourseRoadmap;
+  roadmap.totalMappedTopics = mappedTopics.length || roadmap.totalMappedTopics;
+  roadmap.completedTopics = completedTopics;
+  roadmap.remainingTopics = Math.max(
+    0,
+    roadmap.totalMappedTopics - completedTopics
+  );
+
+  const summary = buildUnifiedStudyHistoryAndPlanProgress(db, userId);
+  const baselineTotalHrs =
+    activePlan.timeBreakdown?.totalEstimatedHours ||
+    roadmap.estimatedRemainingHours;
+  if (summary.totalStudyHoursTillDate > 0 && baselineTotalHrs > 0) {
+    roadmap.estimatedRemainingHours = Math.max(
+      0,
+      Math.round(baselineTotalHrs - summary.totalStudyHoursTillDate)
+    );
+  }
+}
+
+/**
+ * Explicitly synchronizes My Study Plan with all completed syllabus topics,
+ * Daily Study Tasks, and Timesheet / Calendar logs, promoting upcoming slots safely.
+ */
+export function syncStudyPlanWithLatestProgress(
+  db: DatabaseSchema,
+  userId: string,
+  options?: { rescheduleMissed?: boolean }
+): {
+  promotedCount: number;
+  completedSessionsSynced: number;
+  rescheduledMissedCount: number;
+  summaryMessage: string;
+} {
+  const nowIso = new Date().toISOString();
+  const asOfDate = getEffectiveAsOfDate();
+
+  // 1. Collect all completed topic IDs from Syllabus Progress + completed Daily Study Tasks
+  const completedTopicIds = new Set(
+    db.topicProgress
+      .filter(
+        (tp) =>
+          tp.userId === userId &&
+          ["COMPLETED", "PRACTICE_COMPLETED", "REVISED", "MASTERED"].includes(
+            tp.status
+          )
+      )
+      .map((tp) => tp.topicId)
+  );
+  for (const dt of db.dailyStudyTasks || []) {
+    if (dt.userId === userId && dt.status === "COMPLETED" && dt.topicId) {
+      completedTopicIds.add(dt.topicId);
+    }
+  }
+
+  let promotedCount = 0;
+  for (const topicId of completedTopicIds) {
+    promotedCount += adaptPlanOnEarlyCompletion(db, userId, topicId);
+  }
+
+  // 2. Sync any pending StudySession whose linked DailyTask or past-due topic is already completed
+  const completedTaskTopics = new Set(
+    (db.dailyStudyTasks || [])
+      .filter((dt) => dt.userId === userId && dt.status === "COMPLETED")
+      .map((dt) => `${dt.subjectId}::${dt.topicName.toLowerCase()}`)
+  );
+
+  let completedSessionsSynced = 0;
+  for (const s of db.studySessions) {
+    if (s.userId !== userId || s.status !== "PENDING") continue;
+    const isMatchedCompleted =
+      (s.topicId && completedTopicIds.has(s.topicId) && s.date <= asOfDate) ||
+      (s.subjectId &&
+        completedTaskTopics.has(`${s.subjectId}::${s.title.toLowerCase()}`));
+    if (isMatchedCompleted) {
+      s.status = "COMPLETED";
+      s.taskStatus = "PRACTICE_COMPLETED";
+      s.completedAt = nowIso;
+      completedSessionsSynced += 1;
+    }
+  }
+
+  let rescheduledMissedCount = 0;
+  if (options?.rescheduleMissed) {
+    rescheduledMissedCount = rescheduleMissedSessions(db, userId);
+  }
+
+  reconcileActivePlanMetrics(db, userId);
+
+  const activePlan = db.studyPlans.find(
+    (p) => p.userId === userId && p.status === "ACTIVE"
+  );
+  const summaryStats = buildUnifiedStudyHistoryAndPlanProgress(db, userId);
+
+  const summaryMessage = `Synced My Study Plan with ${summaryStats.totalStudyHoursTillDate}h total studied till ${summaryStats.asOfDate}, ${completedTopicIds.size} mastered topics${
+    promotedCount > 0 ? `, promoted ${promotedCount} upcoming slot(s)` : ""
+  }${
+    completedSessionsSynced > 0
+      ? `, marked ${completedSessionsSynced} matching session(s) done`
+      : ""
+  }${
+    rescheduledMissedCount > 0
+      ? `, and rescheduled ${rescheduledMissedCount} missed block(s)`
+      : ""
+  }.`;
+
+  if (
+    promotedCount > 0 ||
+    completedSessionsSynced > 0 ||
+    rescheduledMissedCount > 0
+  ) {
+    if (!Array.isArray(db.planAdjustmentLogs)) db.planAdjustmentLogs = [];
+    db.planAdjustmentLogs.unshift({
+      id: generateId("plog"),
+      userId,
+      planId: activePlan?.id || "plan",
+      planVersion: activePlan?.version ?? 1,
+      triggerReason: "Overview & Daily Progress Sync",
+      summary: summaryMessage,
+      createdAt: nowIso,
+    });
+  }
+
+  return {
+    promotedCount,
+    completedSessionsSynced,
+    rescheduledMissedCount,
+    summaryMessage,
+  };
+}
+

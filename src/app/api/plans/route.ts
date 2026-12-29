@@ -18,6 +18,12 @@ import { todayIsoDate } from "@/lib/utils/format";
 import { apiError, parseJsonBody } from "@/lib/api/response";
 import { hasPlanFeature } from "@/lib/permissions/entitlements";
 import { getStudentCommandCentre } from "@/services/command-centre.service";
+import { computeStudentAnalytics } from "@/services/analytics.service";
+import {
+  buildUnifiedStudyHistoryAndPlanProgress,
+  reconcileActivePlanMetrics,
+  syncStudyPlanWithLatestProgress,
+} from "@/services/study-sync.service";
 
 export async function GET() {
   const auth = await requireAuth();
@@ -72,6 +78,10 @@ export async function GET() {
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? null;
 
   const commandCentre = getStudentCommandCentre(db, auth.user.id);
+  const analytics = computeStudentAnalytics(db, auth.user.id);
+  const dailyStudyTasks = (db.dailyStudyTasks || [])
+    .filter((t) => t.userId === auth.user.id)
+    .sort((a, b) => b.studyDate.localeCompare(a.studyDate) || a.sessionStartTime.localeCompare(b.sessionStartTime));
 
   return NextResponse.json({
     plan: enrichedPlan,
@@ -80,12 +90,15 @@ export async function GET() {
     today,
     todaySessions,
     sessions,
+    dailyStudyTasks,
     missedCount,
     pendingProposals,
     todayCheckin,
     adjustmentLogs,
     latestAssessment,
     planOverview: commandCentre.planOverview,
+    studySummary: commandCentre.studySummary,
+    analytics,
   });
 }
 
@@ -105,6 +118,26 @@ export async function POST(req: Request) {
       .filter((p) => p.userId === auth.user.id)
       .sort((a, b) => b.version - a.version);
     return NextResponse.json({ adjustmentLogs, planVersions });
+  }
+
+  if (action === "sync-progress") {
+    const syncOutcome = await mutateDbAsync((db) =>
+      syncStudyPlanWithLatestProgress(db, auth.user.id, {
+        rescheduleMissed: Boolean(body.rescheduleMissed),
+      })
+    );
+    const updatedDb = await readDbAsync();
+    const updatedCommandCentre = getStudentCommandCentre(updatedDb, auth.user.id);
+    const activePlan =
+      updatedDb.studyPlans.find((p) => p.userId === auth.user.id && p.status === "ACTIVE") ??
+      null;
+    return NextResponse.json({
+      ...syncOutcome,
+      plan: activePlan,
+      planOverview: updatedCommandCentre.planOverview,
+      studySummary: updatedCommandCentre.studySummary,
+      message: syncOutcome.summaryMessage,
+    });
   }
 
   if (action === "propose-recovery") {
@@ -149,9 +182,13 @@ export async function POST(req: Request) {
     if (!proposalId || !["APPROVED", "DECLINED"].includes(decision)) {
       return NextResponse.json({ error: "proposalId and decision required" }, { status: 400 });
     }
-    const result = await mutateDbAsync((db) =>
-      resolvePlanProposal(db, auth.user.id, proposalId, decision)
-    );
+    const result = await mutateDbAsync((db) => {
+      const outcome = resolvePlanProposal(db, auth.user.id, proposalId, decision);
+      if (outcome && decision === "APPROVED") {
+        reconcileActivePlanMetrics(db, auth.user.id);
+      }
+      return outcome;
+    });
     if (!result) return NextResponse.json({ error: "Proposal not found" }, { status: 404 });
     return NextResponse.json({
       proposal: result.proposal,
@@ -342,7 +379,9 @@ export async function POST(req: Request) {
         goal.unavailableDates || [],
         override
       );
-      return { plan, goal, analysis, sessionsCount: sessions.length };
+      reconcileActivePlanMetrics(db, auth.user.id);
+      const studySummary = buildUnifiedStudyHistoryAndPlanProgress(db, auth.user.id);
+      return { plan, goal, analysis, sessionsCount: sessions.length, studySummary };
     });
     if ("error" in outcome) {
       return NextResponse.json({ error: outcome.error }, { status: outcome.status });
@@ -405,7 +444,9 @@ export async function POST(req: Request) {
       goal,
       unavailableDates
     );
-    return { plan, sessionsCount: sessions.length };
+    reconcileActivePlanMetrics(db, auth.user.id);
+    const studySummary = buildUnifiedStudyHistoryAndPlanProgress(db, auth.user.id);
+    return { plan, sessionsCount: sessions.length, studySummary };
   });
 
   if ("error" in outcome) {

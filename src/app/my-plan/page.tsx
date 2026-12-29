@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
+  ArrowRight,
   CalendarDays,
   CheckCircle2,
   Clock,
@@ -21,13 +22,24 @@ import {
 import { StudentShell } from "@/components/layout/StudentShell";
 import { Badge } from "@/components/ui/Badge";
 import { FeasibilityBreakdownPanel } from "@/components/planner/FeasibilityBreakdownPanel";
+import { StudyHistoryOverviewCard } from "@/components/planner/StudyHistoryOverviewCard";
 import { formatMinutes, todayIsoDate } from "@/lib/utils/format";
-import { formatTimeSlotRange } from "@/lib/utils/routine-ui";
+import { getIstDateKey } from "@/lib/utils/ist-time";
+import { formatHm12h, formatTimeSlotRange } from "@/lib/utils/routine-ui";
+import {
+  clearGlobalStudyTimerIfMatches,
+  launchGlobalStudyTimer,
+  notifyStudyHistoryUpdated,
+  STUDY_HISTORY_SYNC_EVENT,
+  TIMER_SYNC_EVENT,
+} from "@/lib/utils/timer";
 import { useAppStore } from "@/stores/app-store";
 import { hasPlanFeature } from "@/lib/permissions/entitlements";
 import type { StudentCommandCentrePayload } from "@/services/command-centre.service";
+import type { UnifiedStudySummary } from "@/services/study-sync.service";
 import type {
   ArchitectPlanReport,
+  DailyStudyTask,
   GoalAnalysisSummary,
   GoalFilterType,
   GoalPlanOptionStrategy,
@@ -40,7 +52,7 @@ import type {
   UserGoal,
 } from "@/types/domain";
 
-type ArchitectTab = "DAILY" | "WEEKLY" | "MONTHLY" | "ROADMAP" | "COACH";
+type ArchitectTab = "DAILY" | "WEEKLY" | "MONTHLY" | "HISTORY" | "ROADMAP" | "COACH";
 
 export default function MyPlanPage() {
   const { user } = useAppStore();
@@ -49,6 +61,8 @@ export default function MyPlanPage() {
   const [planVersions, setPlanVersions] = useState<StudyPlan[]>([]);
   const [goal, setGoal] = useState<UserGoal | null>(null);
   const [sessions, setSessions] = useState<StudySession[]>([]);
+  const [dailyStudyTasks, setDailyStudyTasks] = useState<DailyStudyTask[]>([]);
+  const [studySummary, setStudySummary] = useState<UnifiedStudySummary | null>(null);
   const [missedCount, setMissedCount] = useState(0);
   const [pendingProposals, setPendingProposals] = useState<PlanProposal[]>([]);
   const [adjustmentLogs, setAdjustmentLogs] = useState<PlanAdjustmentLog[]>([]);
@@ -70,14 +84,16 @@ export default function MyPlanPage() {
   const [planOptions, setPlanOptions] = useState<RecommendedPlanOption[]>([]);
   const [optionsLoading, setOptionsLoading] = useState(false);
 
-  async function loadPlan() {
-    const res = await fetch("/api/plans");
+  const loadPlan = useCallback(async () => {
+    const res = await fetch("/api/plans", { cache: "no-store" });
     if (res.ok) {
       const data = await res.json();
       setPlan(data.plan);
       setPlanVersions(data.planVersions || []);
       setGoal(data.goal);
       setSessions(data.sessions || []);
+      setDailyStudyTasks(data.dailyStudyTasks || []);
+      setStudySummary(data.studySummary || null);
       setMissedCount(data.missedCount || 0);
       setPendingProposals(data.pendingProposals || []);
       setAdjustmentLogs(data.adjustmentLogs || []);
@@ -90,14 +106,14 @@ export default function MyPlanPage() {
         if (typeof data.goal.targetAccuracyPct === "number") setTargetAccuracyPct(data.goal.targetAccuracyPct);
       }
     }
-  }
+  }, []);
 
   useEffect(() => {
     let active = true;
     Promise.resolve().then(() => {
       if (active) setManualDate((prev) => prev || todayIsoDate());
     });
-    fetch("/api/plans")
+    fetch("/api/plans", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (!active || !data) return;
@@ -105,6 +121,8 @@ export default function MyPlanPage() {
         setPlanVersions(data.planVersions || []);
         setGoal(data.goal);
         setSessions(data.sessions || []);
+        setDailyStudyTasks(data.dailyStudyTasks || []);
+        setStudySummary(data.studySummary || null);
         setMissedCount(data.missedCount || 0);
         setPendingProposals(data.pendingProposals || []);
         setAdjustmentLogs(data.adjustmentLogs || []);
@@ -117,10 +135,20 @@ export default function MyPlanPage() {
           if (typeof data.goal.targetAccuracyPct === "number") setTargetAccuracyPct(data.goal.targetAccuracyPct);
         }
       });
+
+    function handleExternalSync() {
+      if (active) void loadPlan();
+    }
+    window.addEventListener(STUDY_HISTORY_SYNC_EVENT, handleExternalSync);
+    window.addEventListener(TIMER_SYNC_EVENT, handleExternalSync);
+    window.addEventListener("storage", handleExternalSync);
     return () => {
       active = false;
+      window.removeEventListener(STUDY_HISTORY_SYNC_EVENT, handleExternalSync);
+      window.removeEventListener(TIMER_SYNC_EVENT, handleExternalSync);
+      window.removeEventListener("storage", handleExternalSync);
     };
-  }, []);
+  }, [loadPlan]);
 
   async function recommendPlanOptions(overrideFilter?: GoalFilterType, overrideAcc?: number) {
     setOptionsLoading(true);
@@ -168,6 +196,87 @@ export default function MyPlanPage() {
     setMessage(
       `Activated ${data.plan?.planTitle || optionKey} (${data.goal?.dailyHours ?? dailyHours}h/day recommended by system analysis, ${data.sessionsCount} upcoming sessions).`
     );
+    notifyStudyHistoryUpdated();
+    await loadPlan();
+  }
+
+  async function syncStudyPlanWithProgress(rescheduleMissed = false) {
+    setBusy(true);
+    setMessage("");
+    const res = await fetch("/api/plans", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "sync-progress", rescheduleMissed }),
+    });
+    const d = await res.json().catch(() => null);
+    setBusy(false);
+    setMessage(d?.message || d?.error || "Synchronized My Study Plan with latest study history.");
+    notifyStudyHistoryUpdated();
+    await loadPlan();
+  }
+
+  async function startDailyTaskFromPlan(task: DailyStudyTask) {
+    setBusy(true);
+    await fetch(`/api/daily-tasks/${task.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "IN_PROGRESS" }),
+    });
+    let startedEntryId: string | undefined;
+    try {
+      const tsRes = await fetch("/api/timesheet", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "start",
+          taskTitle: `${task.subjectName}: ${task.topicName}`,
+          category: "STUDY_LEARNING",
+          sourceType: "STUDY_PLAN",
+          sourceRefId: task.id,
+          plannedMinutes: task.durationMinutes,
+          date: getIstDateKey(),
+        }),
+      });
+      if (tsRes.ok) {
+        const tsJson = await tsRes.json().catch(() => null);
+        startedEntryId = tsJson?.startedEntry?.id;
+      }
+    } catch {
+      // Fallback gracefully
+    }
+    launchGlobalStudyTimer({
+      title: `${task.subjectName}: ${task.topicName}`,
+      subjectId: task.subjectId,
+      chapterLabel: task.chapterName,
+      dailyTaskId: task.id,
+      timesheetEntryId: startedEntryId,
+      plannedMinutes: task.durationMinutes,
+      source: "TODAY_DAILY_TASK",
+    });
+    setBusy(false);
+    setMessage(`Started "${task.topicName}" — synced live with Overview, IST Timesheet & Calendar Timer.`);
+    notifyStudyHistoryUpdated();
+    await loadPlan();
+  }
+
+  async function toggleDailyTaskCompleteInPlan(task: DailyStudyTask) {
+    setBusy(true);
+    const nextStatus = task.status === "COMPLETED" ? "PENDING" : "COMPLETED";
+    await fetch(`/api/daily-tasks/${task.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: nextStatus }),
+    });
+    if (nextStatus === "COMPLETED") {
+      clearGlobalStudyTimerIfMatches({ dailyTaskId: task.id });
+    }
+    setBusy(false);
+    setMessage(
+      nextStatus === "COMPLETED"
+        ? `Marked "${task.topicName}" complete — updated Daily Study History & Overview!`
+        : `Reopened "${task.topicName}".`
+    );
+    notifyStudyHistoryUpdated();
     await loadPlan();
   }
 
@@ -190,6 +299,7 @@ export default function MyPlanPage() {
       setMessage(
         `Generated AI Study Architect Plan v${data.plan.version} with ${data.sessionsCount} scheduled sessions. Completed history preserved.`
       );
+      notifyStudyHistoryUpdated();
       loadPlan();
     } else {
       setMessage(data.error || "Could not regenerate plan");
@@ -210,6 +320,7 @@ export default function MyPlanPage() {
     } else {
       setMessage(data.message || "No missed sessions found.");
     }
+    notifyStudyHistoryUpdated();
     loadPlan();
   }
 
@@ -221,6 +332,7 @@ export default function MyPlanPage() {
     });
     const data = await res.json();
     setMessage(data.message || "Proposal updated.");
+    notifyStudyHistoryUpdated();
     loadPlan();
   }
 
@@ -246,6 +358,7 @@ export default function MyPlanPage() {
           ? `Added manual block. ${data.overloadWarning}`
           : "Manual study block added."
       );
+      notifyStudyHistoryUpdated();
       loadPlan();
     } else {
       setMessage(data.error || "Could not add manual block");
@@ -260,6 +373,7 @@ export default function MyPlanPage() {
       body: JSON.stringify({ sessionId, newDate }),
     });
     setMessage(`Session moved to ${newDate}.`);
+    notifyStudyHistoryUpdated();
     loadPlan();
   }
 
@@ -271,17 +385,34 @@ export default function MyPlanPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status: next }),
     });
+    notifyStudyHistoryUpdated();
     loadPlan();
   }
 
-  const groupedByDate = sessions.reduce<Record<string, StudySession[]>>((acc, s) => {
+  const todayKeyStr = studySummary?.asOfDate || todayIsoDate();
+  const scheduledSessionsOnly = sessions.filter(
+    (s) =>
+      !s.clientSessionToken?.startsWith("dte_") &&
+      !s.clientSessionToken?.startsWith("dtk_done_")
+  );
+  const groupedByDate = scheduledSessionsOnly.reduce<Record<string, StudySession[]>>((acc, s) => {
     if (!acc[s.date]) acc[s.date] = [];
     acc[s.date].push(s);
     return acc;
   }, {});
-  const dates = Object.keys(groupedByDate).sort();
+  for (const dt of dailyStudyTasks) {
+    if (!groupedByDate[dt.studyDate]) groupedByDate[dt.studyDate] = [];
+  }
+  const allDatesSorted = Object.keys(groupedByDate).sort();
+  const futureAndTodayDates = allDatesSorted.filter((d) => d >= todayKeyStr);
+  const scheduleDatesSource =
+    futureAndTodayDates.length > 0 ? futureAndTodayDates : allDatesSorted;
   const visibleDates =
-    view === "DAILY" ? dates.slice(0, 3) : view === "WEEKLY" ? dates.slice(0, 7) : dates;
+    view === "DAILY"
+      ? scheduleDatesSource.slice(0, 3)
+      : view === "WEEKLY"
+      ? scheduleDatesSource.slice(0, 7)
+      : scheduleDatesSource;
 
   const report: ArchitectPlanReport | undefined = plan?.architectReport;
   const roadmap = report?.plan1CourseRoadmap;
@@ -311,6 +442,20 @@ export default function MyPlanPage() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => syncStudyPlanWithProgress(false)}
+              disabled={busy}
+              className="px-3.5 py-2 rounded-xl bg-white text-[#7a0d27] hover:bg-[#fdf2f4] text-xs font-extrabold inline-flex items-center gap-1.5"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${busy ? "animate-spin" : ""}`} /> Sync Plan with Progress
+            </button>
+            <Link
+              href="/dashboard"
+              className="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+            >
+              Overview <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
             <Link
               href="/today"
               className="px-3.5 py-2 rounded-xl bg-[#e5b339] hover:bg-[#d49a24] text-[#2b1016] text-xs font-extrabold inline-flex items-center gap-1.5"
@@ -345,6 +490,7 @@ export default function MyPlanPage() {
                     const d = await res.json();
                     setBusy(false);
                     setMessage(d.message || d.error || "Checked plan adjustments.");
+                    notifyStudyHistoryUpdated();
                     loadPlan();
                   }}
                   disabled={busy}
@@ -377,17 +523,34 @@ export default function MyPlanPage() {
           <div className="bg-white rounded-2xl border border-[#eadcdf] p-5 shadow-sm space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-extrabold text-[#1f1216]">
-                Plan Overview &amp; Preparation Trajectory
+                Plan Overview, Study Hours Till Date &amp; Trajectory (Synced with Dashboard Overview)
               </h2>
-              <Link href="/today" className="text-xs font-bold text-[#7a0d27] hover:underline">
-                Open Today&apos;s Tasks →
-              </Link>
+              <div className="flex flex-wrap gap-3 text-xs">
+                <Link href="/dashboard#study-history" className="font-bold text-[#7a0d27] hover:underline">
+                  View on Dashboard Overview →
+                </Link>
+                <Link href="/today" className="font-bold text-[#7a0d27] hover:underline">
+                  Open Today&apos;s Tasks →
+                </Link>
+              </div>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
+              <div className="p-3 rounded-xl bg-gradient-to-br from-[#7a0d27] to-[#4c0717] text-white">
+                <div className="text-[10px] font-bold text-[#f8d77d] uppercase">Studied Till Date</div>
+                <div className="text-lg font-extrabold mt-0.5">
+                  {studySummary?.totalStudyHoursTillDate ?? planOverview.totalStudyHoursTillDate ?? 0}h
+                </div>
+                <div className="text-[10px] text-[#f5dce2]">
+                  {formatMinutes(studySummary?.todayStudyMinutes ?? 0)} today &bull; {studySummary?.activeStudyDaysCount ?? 0}d active
+                </div>
+              </div>
               <div className="p-3 rounded-xl bg-[#faf6f2] border border-[#eadcdf]">
                 <div className="text-[10px] font-bold text-[#6e5a60] uppercase">Start / Target Date</div>
                 <div className="font-bold text-[#1f1216] mt-0.5">
                   {planOverview.startDate} → {planOverview.targetExamDate}
+                </div>
+                <div className="text-[10px] text-[#5d4249]">
+                  Est. finish: {planOverview.estimatedCompletionDate}
                 </div>
               </div>
               <div className="p-3 rounded-xl bg-[#faf6f2] border border-[#eadcdf]">
@@ -398,25 +561,43 @@ export default function MyPlanPage() {
                 </div>
               </div>
               <div className="p-3 rounded-xl bg-[#faf6f2] border border-[#eadcdf]">
-                <div className="text-[10px] font-bold text-[#6e5a60] uppercase">Current Phase</div>
-                <div className="font-bold text-[#7a0d27] mt-0.5">{planOverview.currentPhase}</div>
+                <div className="text-[10px] font-bold text-[#6e5a60] uppercase">Daily Tasks Till Date</div>
+                <div className="font-bold text-emerald-800 mt-0.5">
+                  {studySummary?.dailyTasksTillDate.completed ?? 0}/
+                  {studySummary?.dailyTasksTillDate.total ?? 0} done
+                </div>
+                <div className="text-[10px] text-[#5d4249]">
+                  Today: {studySummary?.dailyTasksTillDate.todayCompleted ?? 0}/
+                  {studySummary?.dailyTasksTillDate.todayTotal ?? 0}
+                </div>
               </div>
               <div className="p-3 rounded-xl bg-[#faf6f2] border border-[#eadcdf]">
-                <div className="text-[10px] font-bold text-[#6e5a60] uppercase">Est. Finish &amp; Milestone</div>
-                <div className="font-bold text-[#1f1216] mt-0.5">
-                  {planOverview.estimatedCompletionDate}
+                <div className="text-[10px] font-bold text-[#6e5a60] uppercase">Plan Pace &amp; Remaining</div>
+                <div className="font-bold text-[#7a0d27] mt-0.5">
+                  {planOverview.planAdherencePct ?? 0}% pace
+                </div>
+                <div className="text-[10px] text-[#5d4249]">
+                  {planOverview.estimatedRemainingHours}h left &bull; {studySummary?.planStats.completedScheduledSessions ?? 0}/{studySummary?.planStats.totalScheduledSessions ?? 0} blocks
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-[#faf6f2] border border-[#eadcdf]">
+                <div className="text-[10px] font-bold text-[#6e5a60] uppercase">Current Phase</div>
+                <div className="font-bold text-[#7a0d27] mt-0.5 truncate" title={planOverview.currentPhase}>
+                  {planOverview.currentPhase}
                 </div>
                 <div className="text-[10px] text-[#5d4249] truncate">{planOverview.nextMilestone}</div>
               </div>
             </div>
             <div className="grid sm:grid-cols-2 gap-4 pt-2 border-t border-[#f3e8eb]">
               <div className="space-y-1.5">
-                <div className="text-xs font-bold text-[#1f1216]">Subject Time Allocation (Weekly)</div>
+                <div className="text-xs font-bold text-[#1f1216]">Subject Time Allocation (Planned Weekly vs Logged Till Date)</div>
                 <div className="grid grid-cols-2 gap-1.5 text-[11px]">
                   {planOverview.subjectAllocations.slice(0, 6).map((sa) => (
-                    <div key={sa.subjectId} className="flex justify-between p-2 rounded-lg bg-slate-50 border border-slate-200">
-                      <span className="font-semibold truncate pr-2">{sa.subjectName}</span>
-                      <span className="font-bold text-[#7a0d27] shrink-0">{sa.weeklyHours}h/wk</span>
+                    <div key={sa.subjectId} className="flex justify-between p-2 rounded-lg bg-slate-50 border border-slate-200 gap-2">
+                      <span className="font-semibold truncate">{sa.subjectName}</span>
+                      <span className="font-bold text-[#7a0d27] shrink-0">
+                        {sa.weeklyHours}h/wk • {sa.loggedHoursTillDate ?? 0}h
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -830,9 +1011,10 @@ export default function MyPlanPage() {
           <div className="flex flex-wrap items-center gap-2">
             {(
               [
-                { id: "DAILY", label: "Daily Schedule" },
+                { id: "DAILY", label: "Daily Schedule & Tasks" },
                 { id: "WEEKLY", label: "Weekly Timetable" },
                 { id: "MONTHLY", label: "Monthly Goals" },
+                { id: "HISTORY", label: "Daily Study History (Till Date)" },
                 { id: "ROADMAP", label: "Course & Exam Roadmap" },
                 { id: "COACH", label: "Tips & Plan History" },
               ] as const
@@ -1168,29 +1350,124 @@ export default function MyPlanPage() {
           </div>
         )}
 
-        {/* Scheduled Study Sessions Timeline (for DAILY / WEEKLY / MONTHLY tabs) */}
+        {/* DAILY STUDY HISTORY TAB (Synced with Overview) */}
+        {view === "HISTORY" && (
+          <StudyHistoryOverviewCard
+            studySummary={studySummary}
+            planOverview={planOverview}
+            currentView="my-plan"
+            onSyncPlanClick={() => syncStudyPlanWithProgress(false)}
+            syncingPlan={busy}
+          />
+        )}
+
+        {/* Scheduled Study Sessions & Personal Daily Study Tasks (for DAILY / WEEKLY / MONTHLY tabs) */}
         {(view === "DAILY" || view === "WEEKLY" || view === "MONTHLY") && (
           <div className="space-y-4">
-            <h2 className="text-sm font-bold text-slate-900 px-1">
-              Scheduled Study Blocks ({visibleDates.length} day{visibleDates.length === 1 ? "" : "s"} shown)
-            </h2>
-            {visibleDates.map((dt) => (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+              <h2 className="text-sm font-bold text-slate-900">
+                Today &amp; Upcoming Schedule ({visibleDates.length} day{visibleDates.length === 1 ? "" : "s"} shown)
+              </h2>
+              <button
+                type="button"
+                onClick={() => setView("HISTORY")}
+                className="text-xs font-bold text-[#7a0d27] hover:underline inline-flex items-center gap-1"
+              >
+                <History className="w-3.5 h-3.5" /> View Completed Daily Study History ({studySummary?.totalStudyHoursTillDate ?? 0}h logged) →
+              </button>
+            </div>
+            {visibleDates.map((dt) => {
+              const dayTasks = dailyStudyTasks.filter((t) => t.studyDate === dt);
+              const dayPlanTotal = groupedByDate[dt].reduce((a, b) => a + b.scheduledMinutes, 0);
+              const dayTaskTotal = dayTasks.reduce((a, b) => a + b.durationMinutes, 0);
+              return (
               <div
                 key={dt}
                 className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3"
               >
                 <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                   <div className="font-bold text-sm text-slate-900 flex items-center gap-2">
-                    <CalendarDays className="w-4 h-4 text-blue-700" />
-                    {dt}
+                    <CalendarDays className="w-4 h-4 text-[#7a0d27]" />
+                    <span>{dt}</span>
+                    {dt === todayKeyStr && <Badge tone="maroon">Today</Badge>}
                   </div>
                   <span className="text-xs text-slate-500">
-                    Total:{" "}
-                    {formatMinutes(
-                      groupedByDate[dt].reduce((a, b) => a + b.scheduledMinutes, 0)
-                    )}
+                    Total Planned: <b>{formatMinutes(dayPlanTotal + dayTaskTotal)}</b>
                   </span>
                 </div>
+
+                {/* Personal & Suggested Daily Study Tasks for this date */}
+                {dayTasks.length > 0 && (
+                  <div className="space-y-2 pb-1">
+                    <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#7a0d27]">
+                      My Daily Study Tasks ({dayTasks.filter((t) => t.status === "COMPLETED").length}/{dayTasks.length} Done)
+                    </div>
+                    <div className="grid md:grid-cols-2 gap-2.5">
+                      {dayTasks.map((task) => (
+                        <div
+                          key={task.id}
+                          className={`p-3 rounded-xl border space-y-2 ${
+                            task.status === "COMPLETED"
+                              ? "border-emerald-200 bg-emerald-50/40"
+                              : "border-[#eadcdf] bg-[#faf6f2]/70"
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-xs font-extrabold text-[#1f1216] truncate">
+                                {task.subjectName}: {task.topicName}
+                              </div>
+                              <div className="text-[11px] text-[#5d4249]">
+                                {task.chapterName} &bull; {task.sessionName} ({formatHm12h(task.sessionStartTime)}–{formatHm12h(task.sessionEndTime)}) &bull; {task.durationMinutes}m
+                                {(task.actualMinutes ?? 0) > 0 && (
+                                  <span className="ml-1 font-bold text-emerald-700">&bull; {task.actualMinutes}m tracked</span>
+                                )}
+                              </div>
+                            </div>
+                            <Badge
+                              tone={
+                                task.status === "COMPLETED"
+                                  ? "green"
+                                  : task.status === "IN_PROGRESS"
+                                  ? "blue"
+                                  : "amber"
+                              }
+                            >
+                              {task.status === "COMPLETED" ? "Done" : task.status === "IN_PROGRESS" ? "Running" : "Pending"}
+                            </Badge>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[#eadcdf]">
+                            {task.status !== "COMPLETED" && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => startDailyTaskFromPlan(task)}
+                                className="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 text-[11px] font-bold inline-flex items-center gap-1"
+                              >
+                                <PlayCircle className="w-3 h-3" /> Start Timer
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => toggleDailyTaskCompleteInPlan(task)}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 ${
+                                task.status === "COMPLETED"
+                                  ? "bg-white border border-slate-300 text-slate-700"
+                                  : "bg-emerald-700 hover:bg-emerald-800 text-white"
+                              }`}
+                            >
+                              <CheckCircle2 className="w-3 h-3" />{" "}
+                              {task.status === "COMPLETED" ? "Reopen" : "Mark Complete"}
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {groupedByDate[dt].length > 0 && (
                 <div className="grid md:grid-cols-2 gap-3">
                   {groupedByDate[dt].map((s) => (
                     <div
@@ -1254,8 +1531,10 @@ export default function MyPlanPage() {
                     </div>
                   ))}
                 </div>
+                )}
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
