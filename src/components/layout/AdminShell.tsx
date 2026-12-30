@@ -19,6 +19,7 @@ import {
   LifeBuoy,
   Menu,
   X,
+  Eye,
 } from "lucide-react";
 import { cn } from "@/lib/utils/format";
 import { BrandLogo } from "@/components/ui/BrandLogo";
@@ -37,6 +38,7 @@ const ADMIN_SECTIONS = [
     title: "Users & Revenue",
     items: [
       { href: "/admin/users", label: "Users & Registrations", icon: Users },
+      { href: "/admin/student-dashboard", label: "Student Dashboard View", icon: Eye },
       { href: "/admin/subscriptions", label: "Plans & Razorpay", icon: CreditCard },
       { href: "/admin/support", label: "Support Queue", icon: LifeBuoy },
     ],

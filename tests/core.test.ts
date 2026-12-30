@@ -215,6 +215,7 @@ import {
   getAyushiStudyHistory,
   updateAyushiSessionLog,
 } from "../src/services/ayushi-aim-analytics.service";
+import { buildAdminStudentDashboardSnapshot } from "../src/services/admin-student-dashboard.service";
 import { buildCsvString } from "../src/lib/utils/csv";
 import { runAiTutor } from "../src/services/ai.service";
 import { runFreeChatbot } from "../src/services/chatbot.service";
@@ -4193,4 +4194,55 @@ test("65. Admin-controlled moduleAccess defaults to MPSC_ONLY, supports MPSC_ONL
   });
   await userDoc.validate();
   assert.equal(userDoc.get("moduleAccess"), "AYUSHI_ONLY");
+});
+
+test("66. Admin Student Dashboard Inspector loads any student's live MPSC & Ayushi Aim data with audit trail and 404 guard", () => {
+  const db = createSeedData({ includeDemoData: true });
+  const adminActor = {
+    id: "usr_super_admin",
+    fullName: "Admin",
+    email: "admin@mpscmaster.in",
+    role: "super_admin" as const,
+  };
+  const targetId = "usr_student_demo";
+  const target = db.users.find((u) => u.id === targetId)!;
+  target.moduleAccess = "BOTH";
+
+  saveStudentAyushiExams(db, targetId, [{ examId: "ayex_norcet", isPrimary: true }]);
+  const recRes = createAyushiStudyRecord(db, targetId, {
+    studyDate: "2026-12-30",
+    examId: "ayex_norcet",
+    customSubjectName: "Medical Surgical",
+    customChapterName: "Respiratory Care",
+    topicName: "Mechanical Ventilation Settings",
+    plannedMinutes: 75,
+    studyMethod: "CONCEPT_STUDY",
+  });
+  assert.ok("record" in recRes);
+  executeAyushiTimerAction(db, targetId, {
+    action: "manual",
+    recordId: recRes.record.id,
+    actualMinutes: 60,
+  });
+
+  const snap = buildAdminStudentDashboardSnapshot(db, adminActor, targetId, {
+    date: "2026-12-30",
+    recordAudit: true,
+    includeDemoUsers: true,
+  });
+  assert.ok(!("error" in snap));
+  assert.equal(snap.user.id, targetId);
+  assert.equal(snap.user.moduleAccess, "BOTH");
+  assert.ok(snap.selectableUsers.some((u) => u.id === targetId));
+  assert.ok(snap.mpsc.commandCentre.planOverview.totalTopics > 0);
+  assert.equal(snap.ayushi.dailyDashboard.kpis.plannedMinutesToday, 75);
+  assert.equal(snap.ayushi.dailyDashboard.kpis.actualSecondsToday, 3600);
+  assert.equal(snap.ayushi.examsState.selectedExams.length, 1);
+  assert.ok(
+    db.auditLogs.some((a) => a.action === "ADMIN_VIEW_USER_DASHBOARD" && a.entityId === targetId)
+  );
+
+  // Unknown user returns cleanly with 404
+  const missing = buildAdminStudentDashboardSnapshot(db, adminActor, "usr_nonexistent");
+  assert.ok("error" in missing && missing.status === 404);
 });

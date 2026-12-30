@@ -133,6 +133,7 @@ const ROUTE_META: Record<string, RouteMeta> = {
   "/admin": { label: "Admin Console", labelHi: "एडमिन पैनल", labelMr: "प्रशासन पॅनेल" },
   "/admin/analytics": { label: "Product & AI Analytics", parent: "/admin" },
   "/admin/users": { label: "Users & Registrations", parent: "/admin" },
+  "/admin/student-dashboard": { label: "Student Dashboard Inspector", parent: "/admin/users" },
   "/admin/subscriptions": { label: "Plans & Razorpay", parent: "/admin" },
   "/admin/support": { label: "Support Queue", parent: "/admin" },
   "/admin/syllabus": { label: "Exams & Syllabus CMS", parent: "/admin" },
