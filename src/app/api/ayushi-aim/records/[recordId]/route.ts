@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { apiError, parseJsonBody } from "@/lib/api/response";
-import { requireAuth } from "@/lib/auth/session";
+import { requireAyushiAccess } from "@/lib/auth/session";
 import { mutateDbAsync } from "@/lib/db/store";
 import {
   deleteAyushiStudyRecord,
@@ -12,7 +12,7 @@ export async function PATCH(
   req: Request,
   context: { params: Promise<{ recordId: string }> }
 ) {
-  const auth = await requireAuth();
+  const auth = await requireAyushiAccess();
   if (auth.error) return auth.error;
 
   const { recordId } = await context.params;
@@ -43,7 +43,7 @@ export async function DELETE(
   _req: Request,
   context: { params: Promise<{ recordId: string }> }
 ) {
-  const auth = await requireAuth();
+  const auth = await requireAyushiAccess();
   if (auth.error) return auth.error;
 
   const { recordId } = await context.params;

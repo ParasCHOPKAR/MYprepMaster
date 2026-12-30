@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { BookOpen, CheckCircle2, FileUp, Plus, ToggleLeft, ToggleRight, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { BookOpen, CheckCircle2, FileUp, Plus, ShieldCheck, ToggleLeft, ToggleRight, Trash2 } from "lucide-react";
 import { AdminShell } from "@/components/layout/AdminShell";
 import type {
   AyushiChapter,
@@ -173,13 +174,22 @@ export default function AdminAyushiAimPage() {
   return (
     <AdminShell>
       <div className="space-y-6">
-        <div className="rounded-2xl bg-white border border-[#eadcdf] p-5 shadow-xs space-y-2">
-          <h1 className="text-xl sm:text-2xl font-extrabold text-[#1f1216]">
-            Ayushi Aim — Exams &amp; Verified Syllabus CMS
-          </h1>
-          <p className="text-xs sm:text-sm text-[#634f55]">
-            Manage NORCET, CHO, RRB, CRPF, ESIC recruitment variants, official verified syllabus hierarchy (Exam → Variant → Subject → Chapter → Topic), activation state, and syllabus version tags.
-          </p>
+        <div className="rounded-2xl bg-white border border-[#eadcdf] p-5 shadow-xs flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-1">
+            <h1 className="text-xl sm:text-2xl font-extrabold text-[#1f1216]">
+              Ayushi Aim — Exams &amp; Verified Syllabus CMS
+            </h1>
+            <p className="text-xs sm:text-sm text-[#634f55]">
+              Manage NORCET, CHO, RRB, CRPF, ESIC recruitment variants, official verified syllabus hierarchy (Exam → Variant → Subject → Chapter → Topic), activation state, and syllabus version tags.
+            </p>
+          </div>
+          <Link
+            href="/admin/users"
+            className="inline-flex items-center gap-1.5 bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-bold px-4 py-2 rounded-xl shrink-0"
+          >
+            <ShieldCheck className="w-4 h-4 text-[#e5b339]" />
+            Manage User Module Access →
+          </Link>
         </div>
 
         {errorMsg && (

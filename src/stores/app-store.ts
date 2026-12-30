@@ -1,7 +1,13 @@
 "use client";
 
 import { create } from "zustand";
-import type { LanguagePref, PlanCode, SubscriptionPlan, UserRole } from "@/types/domain";
+import type {
+  LanguagePref,
+  ModuleAccess,
+  PlanCode,
+  SubscriptionPlan,
+  UserRole,
+} from "@/types/domain";
 
 export const APP_LANG_STORAGE_KEY = "mpsc_app_lang_v1";
 
@@ -14,6 +20,7 @@ export interface ClientUser {
   onboardingCompleted?: boolean;
   preferredLanguage: LanguagePref;
   planCode: PlanCode;
+  moduleAccess?: ModuleAccess;
 }
 
 interface AppState {

@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth/session";
+import { requireAyushiAccess } from "@/lib/auth/session";
 import { readDbAsync } from "@/lib/db/store";
 import { getStudentAyushiExamsState } from "@/services/ayushi-aim.service";
 import { getAyushiDailyDashboard } from "@/services/ayushi-aim-analytics.service";
 
 export async function GET(req: Request) {
-  const auth = await requireAuth();
+  const auth = await requireAyushiAccess();
   if (auth.error) return auth.error;
 
   const url = new URL(req.url);

@@ -7,6 +7,7 @@ import { addDaysIso, todayIsoDate } from "@/lib/utils/format";
 import type {
   DatabaseSchema,
   LanguagePref,
+  ModuleAccess,
   NotificationItem,
   PlanCode,
   User,
@@ -28,6 +29,7 @@ const ALLOWED_PLANS: PlanCode[] = [
   "AI_PREMIUM",
 ];
 const ALLOWED_LANGS: LanguagePref[] = ["EN", "HI", "MR", "BOTH"];
+const ALLOWED_MODULE_ACCESS: ModuleAccess[] = ["MPSC_ONLY", "AYUSHI_ONLY", "BOTH"];
 
 export function buildAdminUserSummary(db: DatabaseSchema, u: User) {
   const onboardingCompleted = isUserOnboardingCompleted(db, u);
@@ -667,6 +669,7 @@ export function applyAdminUserMutationInDraft(
     planCode?: string;
     billingCycle?: string;
     preferredLanguage?: string;
+    moduleAccess?: string;
     emailVerified?: boolean;
     onboardingCompleted?: boolean;
     unlockAccount?: boolean;
@@ -712,6 +715,33 @@ export function applyAdminUserMutationInDraft(
   if (body.preferredLanguage && ALLOWED_LANGS.includes(body.preferredLanguage as LanguagePref)) {
     target.preferredLanguage = body.preferredLanguage as LanguagePref;
     changes.push(`lang=${target.preferredLanguage}`);
+  }
+
+  if (
+    body.moduleAccess &&
+    ALLOWED_MODULE_ACCESS.includes(body.moduleAccess as ModuleAccess)
+  ) {
+    const nextModule = body.moduleAccess as ModuleAccess;
+    if (target.moduleAccess !== nextModule) {
+      target.moduleAccess = nextModule;
+      const accessLabel =
+        nextModule === "BOTH"
+          ? "Both MPSC & Ayushi Aim"
+          : nextModule === "AYUSHI_ONLY"
+          ? "Ayushi Aim Only"
+          : "MPSC Only";
+      db.notifications.unshift({
+        id: generateId("notif"),
+        userId: target.id,
+        type: "CONTENT_UPDATE",
+        title: `Module Access Updated: ${accessLabel}`,
+        message: `An administrator updated your permitted study modules to ${accessLabel}.`,
+        href: nextModule === "AYUSHI_ONLY" ? "/ayushi-aim" : "/dashboard",
+        read: false,
+        createdAt: nowIso,
+      });
+      changes.push(`moduleAccess=${nextModule}`);
+    }
   }
 
   if (typeof body.emailVerified === "boolean") {
@@ -859,6 +889,13 @@ export function deleteUserPermanentlyInDraft(
   db.aiMemory = db.aiMemory.filter((m) => m.userId !== targetId);
   db.aiFeedbacks = db.aiFeedbacks.filter((f) => f.userId !== targetId);
   db.supportTickets = db.supportTickets.filter((t) => t.userId !== targetId);
+  db.ayushiUserExams = (db.ayushiUserExams ?? []).filter((e) => e.userId !== targetId);
+  db.ayushiStudyRecords = (db.ayushiStudyRecords ?? []).filter((r) => r.userId !== targetId);
+  db.ayushiStudySessionLogs = (db.ayushiStudySessionLogs ?? []).filter((l) => l.userId !== targetId);
+  db.ayushiTopicProgress = (db.ayushiTopicProgress ?? []).filter((p) => p.userId !== targetId);
+  db.ayushiSubjects = (db.ayushiSubjects ?? []).filter((s) => s.userId !== targetId);
+  db.ayushiChapters = (db.ayushiChapters ?? []).filter((c) => c.userId !== targetId);
+  db.ayushiTopics = (db.ayushiTopics ?? []).filter((t) => t.userId !== targetId);
 
   appendAuditLog(db, {
     actorId: actorUser.id,

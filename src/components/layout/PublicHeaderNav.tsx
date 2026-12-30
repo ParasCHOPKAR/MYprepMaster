@@ -22,6 +22,7 @@ import { LanguageSwitcher } from "@/components/i18n/SoftwareTranslator";
 import { PublicHeaderAccount } from "@/components/layout/PublicHeaderAccount";
 import { SiteBreadcrumb } from "@/components/layout/SiteBreadcrumb";
 import { toAuthGateHref } from "@/lib/auth/redirect-gate";
+import { hasAyushiModuleAccess, hasMpscModuleAccess } from "@/lib/permissions/entitlements";
 import { useAppStore, type ClientUser } from "@/stores/app-store";
 
 type DropdownKey = "exams" | "subjects" | "resources" | null;
@@ -89,6 +90,11 @@ export function PublicHeaderNav({
   const storeUser = useAppStore((s) => s.user);
   const effectiveUser = initialUser ?? storeUser;
   const isAuthed = Boolean(effectiveUser);
+  const canSeeAyushi = Boolean(effectiveUser && hasAyushiModuleAccess(effectiveUser));
+  const canSeeMpsc = !effectiveUser || hasMpscModuleAccess(effectiveUser);
+  const visibleExamLinks = EXAM_LINKS.filter((item) =>
+    item.href === "/ayushi-aim" ? canSeeAyushi : canSeeMpsc
+  );
   const [openMenu, setOpenMenu] = useState<DropdownKey>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const navRef = useRef<HTMLDivElement>(null);
@@ -165,7 +171,7 @@ export function PublicHeaderNav({
             </button>
             {openMenu === "exams" && (
               <div className="absolute left-0 mt-2 w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl bg-white border border-[#eadcdf] shadow-xl p-2 z-50 space-y-1">
-                {EXAM_LINKS.map((item) => {
+                {visibleExamLinks.map((item) => {
                   const Icon = item.icon;
                   return (
                     <Link
@@ -192,7 +198,8 @@ export function PublicHeaderNav({
             )}
           </div>
 
-          {/* Subjects Mega Dropdown */}
+          {/* Subjects Mega Dropdown (MPSC permitted / public) */}
+          {canSeeMpsc && (
           <div className="relative">
             <button
               type="button"
@@ -239,20 +246,34 @@ export function PublicHeaderNav({
               </div>
             )}
           </div>
+          )}
 
-          <Link
-            href={toAuthGateHref("/tests", isAuthed)}
-            className={navBtnClass(activeNav === "tests")}
-          >
-            Mock Tests
-          </Link>
+          {canSeeMpsc && (
+            <>
+              <Link
+                href={toAuthGateHref("/tests", isAuthed)}
+                className={navBtnClass(activeNav === "tests")}
+              >
+                Mock Tests
+              </Link>
 
-          <Link
-            href={toAuthGateHref(effectiveUser ? "/my-plan" : "/onboarding", isAuthed)}
-            className={navBtnClass(activeNav === "plan")}
-          >
-            Study Plan
-          </Link>
+              <Link
+                href={toAuthGateHref(effectiveUser ? "/my-plan" : "/onboarding", isAuthed)}
+                className={navBtnClass(activeNav === "plan")}
+              >
+                Study Plan
+              </Link>
+            </>
+          )}
+
+          {canSeeAyushi && (
+            <Link
+              href="/ayushi-aim"
+              className={navBtnClass(false)}
+            >
+              Ayushi Aim
+            </Link>
+          )}
 
           {/* Resources Dropdown */}
           <div className="relative">
@@ -342,16 +363,17 @@ export function PublicHeaderNav({
                   Explore Platform
                 </div>
                 {[
-                  { href: "/", label: "Home", icon: Award },
-                  { href: "/exams", label: "MPSC Exams & Pattern", icon: GraduationCap },
-                  { href: "/tests", label: "Mock Tests & Practice", icon: BookOpen },
-                  { href: initialUser ? "/my-plan" : "/onboarding", label: "24h Study Plan Builder", icon: CalendarDays },
-                  { href: "/pyq", label: "PYQ Archive", icon: Archive },
-                  { href: "/ai-tutor", label: "AI Study Coach", icon: Sparkles },
-                  { href: "/pricing", label: "Subscription Plans", icon: Award },
-                  { href: "/docs", label: "Platform Docs", icon: FileText },
-                  { href: "/contact", label: "Contact & Support", icon: ShieldCheck },
-                ].map((link) => {
+                  { href: "/", label: "Home", icon: Award, show: true },
+                  { href: "/ayushi-aim", label: "Ayushi Aim Tracker", icon: Sparkles, show: canSeeAyushi },
+                  { href: "/exams", label: "MPSC Exams & Pattern", icon: GraduationCap, show: canSeeMpsc },
+                  { href: "/tests", label: "Mock Tests & Practice", icon: BookOpen, show: canSeeMpsc },
+                  { href: initialUser ? "/my-plan" : "/onboarding", label: "24h Study Plan Builder", icon: CalendarDays, show: canSeeMpsc },
+                  { href: "/pyq", label: "PYQ Archive", icon: Archive, show: canSeeMpsc },
+                  { href: "/ai-tutor", label: "AI Study Coach", icon: Sparkles, show: canSeeMpsc },
+                  { href: "/pricing", label: "Subscription Plans", icon: Award, show: canSeeMpsc },
+                  { href: "/docs", label: "Platform Docs", icon: FileText, show: true },
+                  { href: "/contact", label: "Contact & Support", icon: ShieldCheck, show: true },
+                ].filter((l) => l.show).map((link) => {
                   const Icon = link.icon;
                   return (
                     <Link
@@ -367,6 +389,7 @@ export function PublicHeaderNav({
                 })}
               </div>
 
+              {canSeeMpsc && (
               <div className="space-y-2 border-t border-[#f0e4e7] pt-4">
                 <div className="flex items-center justify-between px-2">
                   <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#6e5a60]">
@@ -393,6 +416,7 @@ export function PublicHeaderNav({
                   ))}
                 </div>
               </div>
+              )}
 
               <div className="space-y-2 border-t border-[#f0e4e7] pt-4">
                 <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#6e5a60] px-1">

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
-import { requireAuth, sanitizeUser } from "@/lib/auth/session";
+import { requireMpscAccess, sanitizeUser } from "@/lib/auth/session";
 import { appendAuditLog } from "@/lib/auth/audit";
 import { generateId } from "@/lib/auth/crypto";
 import { goalSchema } from "@/validators/schemas";
@@ -15,7 +15,7 @@ import type { GoalPlanOptionStrategy, UserGoal } from "@/types/domain";
 import { apiError } from "@/lib/api/response";
 
 export async function GET() {
-  const auth = await requireAuth();
+  const auth = await requireMpscAccess();
   if (auth.error) return auth.error;
 
   const db = await readDbAsync();
@@ -24,7 +24,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const auth = await requireAuth();
+  const auth = await requireMpscAccess();
   if (auth.error) return auth.error;
 
   try {

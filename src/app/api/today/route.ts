@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
-import { requireAuth } from "@/lib/auth/session";
+import { requireMpscAccess } from "@/lib/auth/session";
 import { generateId } from "@/lib/auth/crypto";
 import { getStudentCommandCentre } from "@/services/command-centre.service";
 import { adaptPlanOnEarlyCompletion } from "@/services/planner.service";
@@ -12,7 +12,7 @@ import {
 } from "@/services/study-sync.service";
 
 export async function GET() {
-  const auth = await requireAuth();
+  const auth = await requireMpscAccess();
   if (auth.error) return auth.error;
 
   const db = await readDbAsync();
@@ -21,7 +21,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const auth = await requireAuth();
+  const auth = await requireMpscAccess();
   if (auth.error) return auth.error;
 
   try {

@@ -22,6 +22,11 @@ const UserSchema = new Schema(
       enum: ["FREE", "STARTER", "AI_COACH", "PRO", "PREMIUM", "AI_PREMIUM"],
       default: "FREE",
     },
+    moduleAccess: {
+      type: String,
+      enum: ["MPSC_ONLY", "AYUSHI_ONLY", "BOTH"],
+      default: "MPSC_ONLY",
+    },
     lastLoginAt: Date,
     failedLoginAttempts: { type: Number, default: 0 },
     lockedUntil: Date,

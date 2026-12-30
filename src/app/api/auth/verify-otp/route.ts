@@ -87,6 +87,7 @@ export async function POST(req: Request) {
           status: "active",
           preferredLanguage: "BOTH",
           planCode: initialActivePlan,
+          moduleAccess: "MPSC_ONLY",
           failedLoginAttempts: 0,
           lastLoginAt: nowIso,
           createdAt: nowIso,

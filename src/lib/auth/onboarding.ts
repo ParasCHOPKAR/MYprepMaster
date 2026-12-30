@@ -1,3 +1,4 @@
+import { normalizeModuleAccess } from "@/lib/permissions/entitlements";
 import type { DatabaseSchema, User } from "@/types/domain";
 
 export function isUserOnboardingCompleted(db: DatabaseSchema, user: User): boolean {
@@ -11,8 +12,9 @@ export function sanitizeUser(user: User, onboardingCompleted?: boolean) {
   void _pw;
   void _fa;
   void _lu;
+  const moduleAccess = normalizeModuleAccess(user);
   if (onboardingCompleted !== undefined) {
-    return { ...safe, onboardingCompleted };
+    return { ...safe, moduleAccess, onboardingCompleted };
   }
-  return safe;
+  return { ...safe, moduleAccess };
 }

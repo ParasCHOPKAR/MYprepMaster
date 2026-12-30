@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createSeedData } from "../src/lib/db/seed";
+import type { User } from "../src/types/domain";
 import {
   adaptPlanOnAvailabilityChange,
   adaptPlanOnEarlyCompletion,
@@ -108,9 +109,12 @@ import {
   getDailyQuestionLimit,
   getEffectiveAiMonthlyQuota,
   getRequiredPlanForRoute,
+  hasAyushiModuleAccess,
+  hasMpscModuleAccess,
   hasPlanAccess,
   hasPlanFeature,
   isRouteAllowedForPlan,
+  normalizeModuleAccess,
 } from "../src/lib/permissions/entitlements";
 import {
   MAINS_PATTERN_400_MARKS,
@@ -4061,4 +4065,132 @@ test("64. Ayushi Aim: Daily Dashboard, History edit/delete, Analytics 10 metrics
   assert.equal(trail.length, 3);
   assert.equal(pickBreadcrumbLabel(trail[2], "MR"), "दैनंदिन वेळापत्रक नोंद");
   assert.equal(getExactTranslation("Ayushi Aim", "MR"), "आयुषी एम");
+});
+
+test("65. Admin-controlled moduleAccess defaults to MPSC_ONLY, supports MPSC_ONLY/AYUSHI_ONLY/BOTH, and enforces login redirects & Mongoose schema", async () => {
+  const db = createSeedData({ includeDemoData: false });
+  const nowIso = new Date().toISOString();
+
+  const adminActor = {
+    id: "usr_super_admin_test",
+    fullName: "Super Admin",
+    email: "admin@test.local",
+    passwordHash: "hash",
+    role: "super_admin" as const,
+    emailVerified: true,
+    onboardingCompleted: true,
+    status: "active" as const,
+    preferredLanguage: "EN" as const,
+    planCode: "PRO" as const,
+    moduleAccess: "BOTH" as const,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+  const studentUser: User = {
+    id: "usr_mod_student",
+    fullName: "Default Student",
+    email: "student@test.local",
+    passwordHash: "hash",
+    role: "student" as const,
+    emailVerified: true,
+    onboardingCompleted: true,
+    status: "active" as const,
+    preferredLanguage: "EN" as const,
+    planCode: "FREE" as const,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+  db.users.push(adminActor, studentUser);
+
+  // 1. Default student account without moduleAccess field strictly resolves to MPSC_ONLY
+  assert.equal(normalizeModuleAccess(studentUser), "MPSC_ONLY");
+  assert.equal(hasMpscModuleAccess(studentUser), true);
+  assert.equal(hasAyushiModuleAccess(studentUser), false);
+
+  // Staff/Admin defaults to BOTH
+  assert.equal(normalizeModuleAccess({ role: "super_admin" }), "BOTH");
+  assert.equal(hasAyushiModuleAccess(adminActor), true);
+
+  // MPSC_ONLY student must NOT land on /ayushi-aim even if ?next=/ayushi-aim was requested
+  assert.equal(
+    resolvePostAuthRedirectHref({
+      role: "student",
+      onboardingCompleted: true,
+      moduleAccess: "MPSC_ONLY",
+      nextParam: "/ayushi-aim",
+    }),
+    "/dashboard"
+  );
+  assert.equal(
+    resolvePostAuthRedirectHref({
+      role: "student",
+      onboardingCompleted: false,
+      moduleAccess: "MPSC_ONLY",
+    }),
+    "/subscription?welcome=1&after=%2Fonboarding"
+  );
+
+  // 2. Admin grants AYUSHI_ONLY -> opens /ayushi-aim directly, blocks MPSC access
+  const grantAyushiOnly = applyAdminUserMutationInDraft(db, adminActor, {
+    userId: studentUser.id,
+    moduleAccess: "AYUSHI_ONLY",
+  });
+  assert.ok("user" in grantAyushiOnly);
+  assert.equal(studentUser.moduleAccess, "AYUSHI_ONLY");
+  assert.equal(hasAyushiModuleAccess(studentUser), true);
+  assert.equal(hasMpscModuleAccess(studentUser), false);
+  assert.equal(
+    resolvePostAuthRedirectHref({
+      role: "student",
+      onboardingCompleted: false,
+      moduleAccess: studentUser.moduleAccess,
+      nextParam: "/dashboard",
+    }),
+    "/ayushi-aim"
+  );
+
+  // 3. Admin grants BOTH -> user has access to both MPSC & Ayushi Aim
+  const grantBoth = applyAdminUserMutationInDraft(db, adminActor, {
+    userId: studentUser.id,
+    moduleAccess: "BOTH",
+  });
+  assert.ok("user" in grantBoth);
+  assert.equal(studentUser.moduleAccess, "BOTH");
+  assert.equal(hasAyushiModuleAccess(studentUser), true);
+  assert.equal(hasMpscModuleAccess(studentUser), true);
+  assert.equal(
+    resolvePostAuthRedirectHref({
+      role: "student",
+      onboardingCompleted: true,
+      moduleAccess: studentUser.moduleAccess,
+      nextParam: "/ayushi-aim",
+    }),
+    "/ayushi-aim"
+  );
+  assert.equal(
+    resolvePostAuthRedirectHref({
+      role: "student",
+      onboardingCompleted: true,
+      moduleAccess: studentUser.moduleAccess,
+    }),
+    "/dashboard"
+  );
+
+  // 4. Admin can revert to MPSC_ONLY cleanly & Mongoose UserModel validates moduleAccess enum
+  const revokeBack = applyAdminUserMutationInDraft(db, adminActor, {
+    userId: studentUser.id,
+    moduleAccess: "MPSC_ONLY",
+  });
+  assert.ok("user" in revokeBack);
+  assert.equal(hasAyushiModuleAccess(studentUser), false);
+
+  const userDoc = new UserModel({
+    userId: studentUser.id,
+    fullName: studentUser.fullName,
+    email: studentUser.email,
+    passwordHash: studentUser.passwordHash,
+    moduleAccess: "AYUSHI_ONLY",
+  });
+  await userDoc.validate();
+  assert.equal(userDoc.get("moduleAccess"), "AYUSHI_ONLY");
 });

@@ -1,4 +1,4 @@
-import type { PlanCode } from "@/types/domain";
+import type { ModuleAccess, PlanCode } from "@/types/domain";
 
 export const PROTECTED_ROUTE_PREFIXES = [
   "/ayushi-aim",
@@ -114,17 +114,37 @@ export function resolvePostAuthRedirectHref(input: {
   activePlanCode?: PlanCode | string | null;
   checkoutSelected?: boolean;
   directModuleHref?: string | null;
+  moduleAccess?: ModuleAccess | string | null;
 }): string {
-  const safeNext = resolveSafeInternalHref(input.nextParam);
+  const safeNextRaw = resolveSafeInternalHref(input.nextParam);
   const safePreferred = resolveSafeInternalHref(input.preferredDest);
   const safeDirect = resolveSafeInternalHref(input.directModuleHref);
 
+  const normModule: ModuleAccess | null =
+    input.moduleAccess === "AYUSHI_ONLY" ||
+    input.moduleAccess === "BOTH" ||
+    input.moduleAccess === "MPSC_ONLY"
+      ? input.moduleAccess
+      : null;
+
   if (input.role !== "student") {
     if (safePreferred) return safePreferred;
-    if (safeNext && (safeNext.startsWith("/admin") || safeNext.startsWith("/ayushi-aim"))) {
-      return safeNext;
+    if (safeNextRaw && (safeNextRaw.startsWith("/admin") || safeNextRaw.startsWith("/ayushi-aim"))) {
+      return safeNextRaw;
     }
     return "/admin";
+  }
+
+  // Strictly block MPSC_ONLY students from landing on /ayushi-aim
+  const safeNext =
+    normModule === "MPSC_ONLY" && safeNextRaw?.startsWith("/ayushi-aim")
+      ? null
+      : safeNextRaw;
+
+  if (normModule === "AYUSHI_ONLY") {
+    if (safePreferred?.startsWith("/ayushi-aim")) return safePreferred;
+    if (safeNextRaw?.startsWith("/ayushi-aim")) return safeNextRaw;
+    return "/ayushi-aim";
   }
 
   const normalizedSelected =

@@ -25,6 +25,7 @@ const createUserSchema = z.object({
   planCode: z.enum(["FREE", "STARTER", "AI_COACH", "PRO"]).default("FREE"),
   billingCycle: z.enum(["MONTHLY", "ANNUAL"]).default("MONTHLY"),
   preferredLanguage: z.enum(["EN", "HI", "MR", "BOTH"]).default("BOTH"),
+  moduleAccess: z.enum(["MPSC_ONLY", "AYUSHI_ONLY", "BOTH"]).optional(),
 });
 
 export async function GET(req: Request) {
@@ -153,6 +154,8 @@ export async function POST(req: Request) {
       status: "active",
       preferredLanguage: parsed.data.preferredLanguage,
       planCode,
+      moduleAccess:
+        parsed.data.moduleAccess ?? (parsed.data.role !== "student" ? "BOTH" : "MPSC_ONLY"),
       failedLoginAttempts: 0,
       createdAt: nowIso,
       updatedAt: nowIso,

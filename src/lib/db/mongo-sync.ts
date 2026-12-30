@@ -34,6 +34,7 @@ export interface NormalizedUserSnapshot {
   timezone?: string;
   mfaEnabled?: boolean;
   planCode?: User["planCode"];
+  moduleAccess?: User["moduleAccess"];
   lastLoginAt?: Date | string;
   failedLoginAttempts?: number;
   lockedUntil?: Date | string;
@@ -73,6 +74,9 @@ export function mergeNormalizedUsersIntoDb(
         timezone: doc.timezone || "Asia/Kolkata",
         mfaEnabled: Boolean(doc.mfaEnabled),
         planCode: doc.planCode || "FREE",
+        moduleAccess:
+          doc.moduleAccess ||
+          (doc.role && doc.role !== "student" ? "BOTH" : "MPSC_ONLY"),
         lastLoginAt: doc.lastLoginAt ? new Date(doc.lastLoginAt).toISOString() : undefined,
         failedLoginAttempts: doc.failedLoginAttempts ?? 0,
         lockedUntil: doc.lockedUntil ? new Date(doc.lockedUntil).toISOString() : undefined,
@@ -90,8 +94,9 @@ export function mergeNormalizedUsersIntoDb(
       !Number.isNaN(docUpdatedMs) && docUpdatedMs > psUpdatedMs + 1500;
     const hasRoleDiff = Boolean(doc.role && doc.role !== existing.role);
     const hasStatusDiff = Boolean(doc.status && doc.status !== existing.status);
+    const hasModuleDiff = Boolean(doc.moduleAccess && doc.moduleAccess !== existing.moduleAccess);
 
-    if (!isNewerDoc && !hasRoleDiff && !hasStatusDiff) continue;
+    if (!isNewerDoc && !hasRoleDiff && !hasStatusDiff && !hasModuleDiff) continue;
 
     let changed = false;
     if (doc.role && doc.role !== existing.role) {
@@ -100,6 +105,10 @@ export function mergeNormalizedUsersIntoDb(
     }
     if (doc.status && doc.status !== existing.status) {
       existing.status = doc.status;
+      changed = true;
+    }
+    if (doc.moduleAccess && doc.moduleAccess !== existing.moduleAccess) {
+      existing.moduleAccess = doc.moduleAccess;
       changed = true;
     }
     if (isNewerDoc) {
@@ -523,6 +532,7 @@ export async function hydrateDbFromMongo(baseDb: DatabaseSchema): Promise<Databa
           timezone: 1,
           mfaEnabled: 1,
           planCode: 1,
+          moduleAccess: 1,
           lastLoginAt: 1,
           failedLoginAttempts: 1,
           lockedUntil: 1,

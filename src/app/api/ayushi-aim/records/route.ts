@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { apiError, parseJsonBody } from "@/lib/api/response";
-import { requireAuth } from "@/lib/auth/session";
+import { requireAyushiAccess } from "@/lib/auth/session";
 import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import {
   createAyushiStudyRecord,
@@ -9,7 +9,7 @@ import {
 import { ayushiStudyRecordCreateSchema } from "@/validators/schemas";
 
 export async function GET(req: Request) {
-  const auth = await requireAuth();
+  const auth = await requireAyushiAccess();
   if (auth.error) return auth.error;
 
   const url = new URL(req.url);
@@ -21,7 +21,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const auth = await requireAuth();
+  const auth = await requireAyushiAccess();
   if (auth.error) return auth.error;
 
   const body = await parseJsonBody<Record<string, unknown>>(req);

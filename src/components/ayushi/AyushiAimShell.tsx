@@ -22,6 +22,7 @@ import {
 import { LanguageSwitcher } from "@/components/i18n/SoftwareTranslator";
 import { SiteBreadcrumb } from "@/components/layout/SiteBreadcrumb";
 import { BrandLogo } from "@/components/ui/BrandLogo";
+import { hasAyushiModuleAccess, hasMpscModuleAccess } from "@/lib/permissions/entitlements";
 import { cn } from "@/lib/utils/format";
 import { formatElapsedHms, getIstClockParts } from "@/lib/utils/ist-time";
 import { useAppStore } from "@/stores/app-store";
@@ -95,6 +96,7 @@ export function AyushiAimShell({ children }: { children: React.ReactNode }) {
   }, [pathname, router, setActivePlan, setLang, setUser]);
 
   useEffect(() => {
+    if (!user || !hasAyushiModuleAccess(user)) return;
     Promise.resolve().then(() => {
       loadActiveTimer();
     });
@@ -105,7 +107,7 @@ export function AyushiAimShell({ children }: { children: React.ReactNode }) {
     return () => {
       window.removeEventListener("ayushi_timer_sync", onSync);
     };
-  }, [loadActiveTimer]);
+  }, [loadActiveTimer, user]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -153,6 +155,36 @@ export function AyushiAimShell({ children }: { children: React.ReactNode }) {
         <div className="text-center space-y-2">
           <div className="w-8 h-8 border-4 border-[#7a0d27] border-t-transparent rounded-full animate-spin mx-auto" />
           <div className="text-sm font-semibold text-[#5a464c]">Loading Ayushi Aim Workspace...</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (user && !hasAyushiModuleAccess(user)) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#faf6f2] p-4">
+        <div className="max-w-md w-full rounded-2xl bg-white border border-[#eadcdf] p-6 text-center space-y-3 shadow-sm">
+          <div className="w-11 h-11 rounded-full bg-[#fdf2f4] border border-[#ebd0d6] flex items-center justify-center mx-auto text-[#7a0d27]">
+            <ShieldCheck className="w-5 h-5" />
+          </div>
+          <h1 className="text-lg font-extrabold text-[#1f1216]">Ayushi Aim Access Restricted</h1>
+          <p className="text-xs sm:text-sm text-[#634f55]">
+            Only accounts approved by an administrator can view and use the Ayushi Aim Study Tracking Module.
+          </p>
+          <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
+            <Link
+              href="/dashboard"
+              className="bg-[#7a0d27] hover:bg-[#5e091e] text-white font-bold px-4 py-2 rounded-xl text-xs"
+            >
+              Return to MPSC Dashboard →
+            </Link>
+            <Link
+              href="/"
+              className="border border-[#dcc3c8] hover:bg-[#faf6f2] text-[#523d43] font-bold px-4 py-2 rounded-xl text-xs"
+            >
+              Home
+            </Link>
+          </div>
         </div>
       </div>
     );
@@ -211,19 +243,22 @@ export function AyushiAimShell({ children }: { children: React.ReactNode }) {
           );
         })}
 
+        {((user && hasMpscModuleAccess(user)) || (user && user.role !== "student")) && (
         <div className="pt-4 mt-4 border-t border-[#5b0a1e] space-y-1">
           <div className="px-3 text-[10px] font-bold uppercase tracking-wider text-[#e5b339]/80">
             MyPrepMaster Platform
           </div>
-          <Link
-            href="/dashboard"
-            onClick={() => isMobile && setMobileOpen(false)}
-            className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-[#f5dce1] hover:bg-[#5b0a1e]"
-          >
-            <LayoutDashboard className="w-3.5 h-3.5" />
-            <span>MPSC Command Centre</span>
-          </Link>
-          {user && user.role !== "student" && (
+          {hasMpscModuleAccess(user) && (
+            <Link
+              href="/dashboard"
+              onClick={() => isMobile && setMobileOpen(false)}
+              className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-[#f5dce1] hover:bg-[#5b0a1e]"
+            >
+              <LayoutDashboard className="w-3.5 h-3.5" />
+              <span>MPSC Command Centre</span>
+            </Link>
+          )}
+          {user.role !== "student" && (
             <Link
               href="/admin/ayushi-aim"
               onClick={() => isMobile && setMobileOpen(false)}
@@ -234,6 +269,7 @@ export function AyushiAimShell({ children }: { children: React.ReactNode }) {
             </Link>
           )}
         </div>
+        )}
       </nav>
 
       <div className="p-3 border-t border-[#5b0a1e] space-y-2">

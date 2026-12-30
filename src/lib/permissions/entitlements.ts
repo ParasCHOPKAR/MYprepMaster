@@ -1,4 +1,4 @@
-import type { PlanCode, User } from "@/types/domain";
+import type { ModuleAccess, PlanCode, User } from "@/types/domain";
 
 export const PLAN_RANK: Record<PlanCode, number> = {
   FREE: 0,
@@ -158,4 +158,37 @@ export function canAccessMainsEvaluation(user: Pick<User, "role" | "planCode">):
 
 export function canDownloadOfflineAssets(user: Pick<User, "role" | "planCode">): boolean {
   return hasPlanAccess(user, "STARTER");
+}
+
+/**
+ * Resolves a user's permitted platform modules; students default strictly to MPSC_ONLY
+ * unless an administrator explicitly grants AYUSHI_ONLY or BOTH.
+ */
+export function normalizeModuleAccess(
+  user?: { role?: User["role"]; moduleAccess?: ModuleAccess | string | null } | null
+): ModuleAccess {
+  if (!user) return "MPSC_ONLY";
+  const raw = user.moduleAccess;
+  if (user.role && user.role !== "student") {
+    if (raw === "MPSC_ONLY" || raw === "AYUSHI_ONLY" || raw === "BOTH") return raw;
+    return "BOTH";
+  }
+  if (raw === "AYUSHI_ONLY" || raw === "BOTH" || raw === "MPSC_ONLY") return raw;
+  return "MPSC_ONLY";
+}
+
+export function hasAyushiModuleAccess(
+  user?: { role?: User["role"]; moduleAccess?: ModuleAccess | string | null } | null
+): boolean {
+  if (!user) return false;
+  const access = normalizeModuleAccess(user);
+  return access === "AYUSHI_ONLY" || access === "BOTH";
+}
+
+export function hasMpscModuleAccess(
+  user?: { role?: User["role"]; moduleAccess?: ModuleAccess | string | null } | null
+): boolean {
+  if (!user) return false;
+  const access = normalizeModuleAccess(user);
+  return access === "MPSC_ONLY" || access === "BOTH";
 }

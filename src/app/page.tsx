@@ -26,7 +26,7 @@ import {
 import { readDbAsync } from "@/lib/db/store";
 import { getSessionUserFromDb, isUserOnboardingCompleted, sanitizeUser } from "@/lib/auth/session";
 import { toAuthGateHref } from "@/lib/auth/redirect-gate";
-import { normalizePlanCode } from "@/lib/permissions/entitlements";
+import { hasAyushiModuleAccess, hasMpscModuleAccess, normalizePlanCode } from "@/lib/permissions/entitlements";
 import { PublicFooter, PublicHeader } from "@/components/layout/PublicHeaderFooter";
 import { MpscMasterSubjectsDirectory } from "@/components/exams/MpscMasterSubjectsDirectory";
 import { FreeChatbotWidget } from "@/components/chat/FreeChatbotWidget";
@@ -58,9 +58,13 @@ export default async function HomePage() {
   const sessionUser = rawUser ? sanitizeUser(rawUser) : null;
   const activeNormPlan = sessionUser ? normalizePlanCode(sessionUser.planCode) : null;
   const isStaff = sessionUser ? sessionUser.role !== "student" : false;
+  const canSeeAyushi = Boolean(sessionUser && hasAyushiModuleAccess(sessionUser));
+  const canSeeMpsc = !sessionUser || hasMpscModuleAccess(sessionUser);
   const onboardingDone = rawUser ? isUserOnboardingCompleted(db, rawUser) : false;
   const workspaceHref = isStaff
     ? "/admin"
+    : !canSeeMpsc && canSeeAyushi
+    ? "/ayushi-aim"
     : rawUser && !onboardingDone
     ? "/onboarding"
     : "/dashboard";
@@ -571,7 +575,8 @@ export default async function HomePage() {
           })}
         </div>
 
-        {/* Dedicated AYUSHI AIM Daily Study Tracking Highlight */}
+        {/* Dedicated AYUSHI AIM Daily Study Tracking Highlight (Visible only when Admin grants access) */}
+        {canSeeAyushi && (
         <div className="rounded-2xl bg-gradient-to-r from-[#57081c] via-[#7a0d27] to-[#460717] text-white p-5 sm:p-6 border border-[#e5b339]/40 shadow-md flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/10 border border-[#e5b339]/40 text-[11px] font-bold text-[#e5b339]">
@@ -593,6 +598,7 @@ export default async function HomePage() {
             <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
+        )}
 
         {/* 3 Clear Steps Workflow Strip */}
         <div className="bg-white rounded-2xl border border-[#eadcdf] p-5 sm:p-6 shadow-xs">

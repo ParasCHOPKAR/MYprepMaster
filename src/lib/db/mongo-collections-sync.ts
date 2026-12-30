@@ -116,6 +116,7 @@ const ADAPTERS: CollectionSyncAdapter<any>[] = [
       timezone: u.timezone,
       mfaEnabled: Boolean(u.mfaEnabled),
       planCode: u.planCode,
+      moduleAccess: u.moduleAccess ?? (u.role !== "student" ? "BOTH" : "MPSC_ONLY"),
       lastLoginAt: asDate(u.lastLoginAt),
       failedLoginAttempts: u.failedLoginAttempts ?? 0,
       lockedUntil: asDate(u.lockedUntil),

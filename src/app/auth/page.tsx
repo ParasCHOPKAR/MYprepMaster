@@ -15,7 +15,11 @@ import {
 } from "lucide-react";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { PublicHeaderNav } from "@/components/layout/PublicHeaderNav";
-import { normalizePlanCode } from "@/lib/permissions/entitlements";
+import {
+  hasAyushiModuleAccess,
+  hasMpscModuleAccess,
+  normalizePlanCode,
+} from "@/lib/permissions/entitlements";
 import { resolvePostAuthRedirectHref } from "@/lib/auth/redirect-gate";
 import { useAppStore, type ClientUser } from "@/stores/app-store";
 
@@ -205,8 +209,15 @@ function UnifiedAuthInner() {
           setUser(u);
           setActivePlan(d.activePlan ?? null);
           const reqPaidPlan = parsePlanParam(params.get("plan"));
+          const canAyushi = hasAyushiModuleAccess(u);
+          const canMpsc = hasMpscModuleAccess(u);
+          if (u.role === "student" && !canMpsc && canAyushi) {
+            router.replace(nextParam?.startsWith("/ayushi-aim") ? nextParam : "/ayushi-aim");
+            return;
+          }
           if (
             u.role === "student" &&
+            canMpsc &&
             reqPaidPlan !== "FREE" &&
             params.get("checkout") === "1" &&
             normalizePlanCode(u.planCode) !== reqPaidPlan
@@ -214,7 +225,7 @@ function UnifiedAuthInner() {
             router.replace(`/subscription?upgrade=${reqPaidPlan}&billing=${billingParam}&checkout=1`);
             return;
           }
-          if (nextParam) {
+          if (nextParam && (!nextParam.startsWith("/ayushi-aim") || canAyushi)) {
             router.replace(nextParam);
             return;
           }
@@ -288,7 +299,7 @@ function UnifiedAuthInner() {
       billing: selectedBilling,
       activePlanCode: activeNormPlan,
       checkoutSelected: false,
-      directModuleHref: "/ayushi-aim",
+      moduleAccess: data.user?.moduleAccess,
     });
     router.push(destination);
     router.refresh();
@@ -728,26 +739,44 @@ function UnifiedAuthInner() {
 
             <Link
               href={
-                nextParam ||
-                (alreadySignedInUser.role !== "student" ? "/admin" : "/ayushi-aim")
+                nextParam &&
+                (!nextParam.startsWith("/ayushi-aim") || hasAyushiModuleAccess(alreadySignedInUser))
+                  ? nextParam
+                  : alreadySignedInUser.role !== "student"
+                  ? "/admin"
+                  : !hasMpscModuleAccess(alreadySignedInUser) &&
+                    hasAyushiModuleAccess(alreadySignedInUser)
+                  ? "/ayushi-aim"
+                  : alreadyDoneOnboarding
+                  ? "/dashboard"
+                  : "/onboarding"
               }
               className="w-full bg-[#7a0d27] hover:bg-[#5e091e] text-white font-semibold py-2.5 px-4 rounded-xl text-sm transition-colors flex items-center justify-center"
             >
-              {nextParam
+              {nextParam &&
+              (!nextParam.startsWith("/ayushi-aim") || hasAyushiModuleAccess(alreadySignedInUser))
                 ? `Continue to ${getNextDestinationLabel(nextParam)}`
                 : alreadySignedInUser.role !== "student"
                 ? "Open Admin Console →"
-                : "Open Ayushi Aim Study Tracker →"}
+                : !hasMpscModuleAccess(alreadySignedInUser) &&
+                  hasAyushiModuleAccess(alreadySignedInUser)
+                ? "Open Ayushi Aim Study Tracker →"
+                : alreadyDoneOnboarding
+                ? "Open Student Dashboard →"
+                : "Continue Routine Setup →"}
             </Link>
 
-            {alreadySignedInUser.role === "student" && !nextParam && (
-              <Link
-                href={alreadyDoneOnboarding ? "/dashboard" : "/onboarding"}
-                className="w-full bg-white hover:bg-[#fdf2f4] border border-[#e3cfd4] text-[#7a0d27] font-semibold py-2 px-4 rounded-xl text-xs transition-colors flex items-center justify-center"
-              >
-                {alreadyDoneOnboarding ? "Open MPSC Dashboard →" : "Open 24h Routine Setup →"}
-              </Link>
-            )}
+            {alreadySignedInUser.role === "student" &&
+              hasAyushiModuleAccess(alreadySignedInUser) &&
+              hasMpscModuleAccess(alreadySignedInUser) &&
+              !nextParam && (
+                <Link
+                  href="/ayushi-aim"
+                  className="w-full bg-white hover:bg-[#fdf2f4] border border-[#e3cfd4] text-[#7a0d27] font-semibold py-2 px-4 rounded-xl text-xs transition-colors flex items-center justify-center"
+                >
+                  Open Ayushi Aim Study Tracker →
+                </Link>
+              )}
 
             {alreadySignedInUser.role === "student" && (
               <Link

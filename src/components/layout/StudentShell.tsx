@@ -56,6 +56,8 @@ import { LanguageSwitcher } from "@/components/i18n/SoftwareTranslator";
 import { SiteBreadcrumb } from "@/components/layout/SiteBreadcrumb";
 import {
   getRequiredPlanForRoute,
+  hasAyushiModuleAccess,
+  hasMpscModuleAccess,
   isRouteAllowedForPlan,
   normalizePlanCode,
 } from "@/lib/permissions/entitlements";
@@ -290,6 +292,14 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
         setUnreadNotifications(data.unreadNotifications ?? 0);
         if (
           data.user?.role === "student" &&
+          !hasMpscModuleAccess(data.user) &&
+          hasAyushiModuleAccess(data.user)
+        ) {
+          router.replace("/ayushi-aim");
+          return;
+        }
+        if (
+          data.user?.role === "student" &&
           data.onboardingCompleted === false &&
           pathname === "/dashboard"
         ) {
@@ -392,7 +402,31 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const visibleSections = NAV_SECTIONS;
+  if (user && user.role === "student" && !hasMpscModuleAccess(user) && hasAyushiModuleAccess(user)) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#faf6f2] p-4">
+        <div className="max-w-md w-full rounded-2xl bg-white border border-[#eadcdf] p-6 text-center space-y-3 shadow-sm">
+          <h1 className="text-lg font-extrabold text-[#1f1216]">Ayushi Aim Only Account</h1>
+          <p className="text-xs text-[#634f55]">
+            Your account is configured for Ayushi Aim study tracking only. Contact an administrator if you also need MPSC workspace access.
+          </p>
+          <Link
+            href="/ayushi-aim"
+            className="inline-flex items-center justify-center bg-[#7a0d27] hover:bg-[#5e091e] text-white font-bold px-4 py-2.5 rounded-xl text-xs"
+          >
+            Go to Ayushi Aim →
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const visibleSections = NAV_SECTIONS.map((sec) => ({
+    ...sec,
+    items: sec.items.filter(
+      (item) => item.href !== "/ayushi-aim" || Boolean(user && hasAyushiModuleAccess(user))
+    ),
+  }));
   const routeAllowed = user ? isRouteAllowedForPlan(user, pathname) : true;
   const requiredPlan = getRequiredPlanForRoute(pathname);
   const normalizedRequiredPlan = normalizePlanCode(requiredPlan);

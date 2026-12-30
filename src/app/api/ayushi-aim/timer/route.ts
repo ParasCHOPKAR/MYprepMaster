@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { apiError, parseJsonBody } from "@/lib/api/response";
-import { requireAuth } from "@/lib/auth/session";
+import { requireAyushiAccess } from "@/lib/auth/session";
 import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import {
   executeAyushiTimerAction,
@@ -9,7 +9,7 @@ import {
 import { ayushiTimerActionSchema } from "@/validators/schemas";
 
 export async function GET() {
-  const auth = await requireAuth();
+  const auth = await requireAyushiAccess();
   if (auth.error) return auth.error;
 
   const db = await readDbAsync(true);
@@ -19,7 +19,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const auth = await requireAuth();
+  const auth = await requireAyushiAccess();
   if (auth.error) return auth.error;
 
   const body = await parseJsonBody<Record<string, unknown>>(req);

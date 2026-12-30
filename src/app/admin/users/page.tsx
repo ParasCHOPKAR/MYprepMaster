@@ -15,9 +15,16 @@ import {
 } from "lucide-react";
 import { AdminShell } from "@/components/layout/AdminShell";
 import { Badge } from "@/components/ui/Badge";
-import { normalizePlanCode } from "@/lib/permissions/entitlements";
+import { normalizeModuleAccess, normalizePlanCode } from "@/lib/permissions/entitlements";
 import { downloadCsvFile } from "@/lib/utils/csv";
-import type { AuditLog, PaymentRecord, PlanCode, Subscription, UserRole } from "@/types/domain";
+import type {
+  AuditLog,
+  ModuleAccess,
+  PaymentRecord,
+  PlanCode,
+  Subscription,
+  UserRole,
+} from "@/types/domain";
 
 interface AdminUserRow {
   id: string;
@@ -26,6 +33,7 @@ interface AdminUserRow {
   role: UserRole;
   status: "active" | "suspended";
   planCode: PlanCode;
+  moduleAccess?: ModuleAccess;
   preferredLanguage: "EN" | "HI" | "MR" | "BOTH";
   emailVerified: boolean;
   onboardingCompleted: boolean;
@@ -97,6 +105,7 @@ type FilterTab =
   | "FREE"
   | "LOCKED"
   | "STAFF"
+  | "AYUSHI"
   | "PENDING_OTP";
 
 function AdminUsersInner() {
@@ -121,12 +130,14 @@ function AdminUsersInner() {
   const [newRole, setNewRole] = useState<UserRole>("student");
   const [newPlan, setNewPlan] = useState<"FREE" | "STARTER" | "AI_COACH" | "PRO">("FREE");
   const [newBilling, setNewBilling] = useState<"MONTHLY" | "ANNUAL">("MONTHLY");
+  const [newModuleAccess, setNewModuleAccess] = useState<ModuleAccess>("MPSC_ONLY");
 
   // Detail modal edit state
   const [editName, setEditName] = useState("");
   const [editLang, setEditLang] = useState<"EN" | "HI" | "MR" | "BOTH">("BOTH");
   const [editPlan, setEditPlan] = useState<"FREE" | "STARTER" | "AI_COACH" | "PRO">("FREE");
   const [editBilling, setEditBilling] = useState<"MONTHLY" | "ANNUAL">("MONTHLY");
+  const [editModuleAccess, setEditModuleAccess] = useState<ModuleAccess>("MPSC_ONLY");
   const [newUserPassword, setNewUserPassword] = useState("");
 
   const loadUsers = useCallback(async (inspectId?: string) => {
@@ -146,6 +157,7 @@ function AdminUsersInner() {
       setEditLang(d.detail.summary.preferredLanguage || "BOTH");
       setEditPlan(normalizePlanCode(d.detail.summary.planCode));
       setEditBilling(d.detail.summary.activeSubscription?.billingCycle || "MONTHLY");
+      setEditModuleAccess(normalizeModuleAccess(d.detail.summary));
       setNewUserPassword("");
     }
   }, []);
@@ -169,6 +181,7 @@ function AdminUsersInner() {
           setEditLang(d.detail.summary.preferredLanguage || "BOTH");
           setEditPlan(normalizePlanCode(d.detail.summary.planCode));
           setEditBilling(d.detail.summary.activeSubscription?.billingCycle || "MONTHLY");
+          setEditModuleAccess(normalizeModuleAccess(d.detail.summary));
         }
       });
     return () => {
@@ -213,6 +226,7 @@ function AdminUsersInner() {
         role: newRole,
         planCode: newPlan,
         billingCycle: newBilling,
+        moduleAccess: newModuleAccess,
       }),
     });
     const d = await res.json().catch(() => ({}));
@@ -286,6 +300,10 @@ function AdminUsersInner() {
         return u.status !== "active" || u.isLocked;
       case "STAFF":
         return u.role !== "student";
+      case "AYUSHI": {
+        const m = normalizeModuleAccess(u);
+        return m === "AYUSHI_ONLY" || m === "BOTH";
+      }
       default:
         return true;
     }
@@ -295,6 +313,10 @@ function AdminUsersInner() {
   const studentCount = users.filter((u) => u.role === "student").length;
   const paidCount = users.filter((u) => u.role === "student" && normalizePlanCode(u.planCode) !== "FREE").length;
   const lockedCount = users.filter((u) => u.status !== "active" || u.isLocked).length;
+  const ayushiCount = users.filter((u) => {
+    const m = normalizeModuleAccess(u);
+    return m === "AYUSHI_ONLY" || m === "BOTH";
+  }).length;
 
   function exportUsersCsv() {
     downloadCsvFile(
@@ -304,6 +326,7 @@ function AdminUsersInner() {
         "Full Name",
         "Email",
         "Role",
+        "Module Access",
         "Status",
         "Plan",
         "Email Verified",
@@ -322,6 +345,7 @@ function AdminUsersInner() {
         u.fullName,
         u.email,
         u.role,
+        normalizeModuleAccess(u),
         u.status,
         normalizePlanCode(u.planCode),
         u.emailVerified ? "yes" : "no",
@@ -413,6 +437,7 @@ function AdminUsersInner() {
               { id: "FREE", label: "Free Tier" },
               { id: "LOCKED", label: `Locked/Suspended (${lockedCount})` },
               { id: "STAFF", label: "Admin & Staff" },
+              { id: "AYUSHI", label: `Ayushi Aim Enabled (${ayushiCount})` },
               { id: "PENDING_OTP", label: `Pending OTP (${pendingRegs.length})` },
             ] as const
           ).map((f) => (
@@ -560,9 +585,9 @@ function AdminUsersInner() {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                         <div>
-                          <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Role</label>
+                          <label className="block font-semibold text-slate-500 text-[10px] mb-0.5">Role</label>
                           <select
                             aria-label={`Mobile role for ${u.email}`}
                             value={u.role}
@@ -587,6 +612,25 @@ function AdminUsersInner() {
                             <option value="STARTER">STARTER (₹99)</option>
                             <option value="AI_COACH">AI_COACH (₹199)</option>
                             <option value="PRO">PRO (₹299)</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Module Access</label>
+                          <select
+                            aria-label={`Mobile module access for ${u.email}`}
+                            value={normalizeModuleAccess(u)}
+                            onChange={(e) =>
+                              patchUser(
+                                u.id,
+                                { moduleAccess: e.target.value },
+                                `Updated module access for ${u.email}`
+                              )
+                            }
+                            className="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold text-[11px]"
+                          >
+                            <option value="MPSC_ONLY">MPSC Only (Default)</option>
+                            <option value="AYUSHI_ONLY">Ayushi Aim Only</option>
+                            <option value="BOTH">Both Modules</option>
                           </select>
                         </div>
                       </div>
@@ -634,6 +678,7 @@ function AdminUsersInner() {
                   <th className="px-4 py-3">Exam &amp; Progress</th>
                   <th className="px-4 py-3">Role</th>
                   <th className="px-4 py-3">Plan</th>
+                  <th className="px-4 py-3">Module Access</th>
                   <th className="px-4 py-3">Payments</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3">Actions</th>
@@ -697,6 +742,24 @@ function AdminUsersInner() {
                           <option value="STARTER">STARTER (₹99)</option>
                           <option value="AI_COACH">AI_COACH (₹199)</option>
                           <option value="PRO">PRO (₹299)</option>
+                        </select>
+                      </td>
+                      <td className="px-4 py-3">
+                        <select
+                          aria-label={`Module access for ${u.email}`}
+                          value={normalizeModuleAccess(u)}
+                          onChange={(e) =>
+                            patchUser(
+                              u.id,
+                              { moduleAccess: e.target.value },
+                              `Updated module access for ${u.email}`
+                            )
+                          }
+                          className="px-2 py-1 rounded border border-slate-300 bg-white font-semibold"
+                        >
+                          <option value="MPSC_ONLY">MPSC Only (Default)</option>
+                          <option value="AYUSHI_ONLY">Ayushi Aim Only</option>
+                          <option value="BOTH">Both Modules</option>
                         </select>
                       </td>
                       <td className="px-4 py-3">
@@ -845,6 +908,20 @@ function AdminUsersInner() {
                   </select>
                 </div>
               </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  Module Access
+                </label>
+                <select
+                  value={newModuleAccess}
+                  onChange={(e) => setNewModuleAccess(e.target.value as ModuleAccess)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-semibold"
+                >
+                  <option value="MPSC_ONLY">MPSC Only (Default)</option>
+                  <option value="AYUSHI_ONLY">Ayushi Aim Only</option>
+                  <option value="BOTH">Both (MPSC + Ayushi Aim)</option>
+                </select>
+              </div>
               <button
                 type="submit"
                 disabled={busy}
@@ -913,7 +990,7 @@ function AdminUsersInner() {
                 <div className="font-bold text-slate-900 text-sm">
                   Edit Profile, Language &amp; Plan
                 </div>
-                <div className="grid sm:grid-cols-4 gap-2">
+                <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-2">
                   <input
                     value={editName}
                     onChange={(e) => setEditName(e.target.value)}
@@ -954,6 +1031,16 @@ function AdminUsersInner() {
                     <option value="MONTHLY">MONTHLY</option>
                     <option value="ANNUAL">ANNUAL</option>
                   </select>
+                  <select
+                    aria-label="Detail Module Access"
+                    value={editModuleAccess}
+                    onChange={(e) => setEditModuleAccess(e.target.value as ModuleAccess)}
+                    className="px-2.5 py-2 rounded-lg border border-slate-300 bg-white font-semibold"
+                  >
+                    <option value="MPSC_ONLY">MPSC Only (Default)</option>
+                    <option value="AYUSHI_ONLY">Ayushi Aim Only</option>
+                    <option value="BOTH">Both Modules</option>
+                  </select>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <button
@@ -967,8 +1054,9 @@ function AdminUsersInner() {
                           preferredLanguage: editLang,
                           planCode: editPlan,
                           billingCycle: editBilling,
+                          moduleAccess: editModuleAccess,
                         },
-                        `Saved profile & ${editPlan} plan override.`
+                        `Saved profile, ${editPlan} plan & ${editModuleAccess} access.`
                       )
                     }
                     className="px-3.5 py-2 rounded-lg bg-[#7a0d27] hover:bg-[#5e091e] text-white font-bold"

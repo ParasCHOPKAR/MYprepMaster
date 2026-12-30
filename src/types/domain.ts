@@ -1,4 +1,5 @@
 export type UserRole = "student" | "content_editor" | "ai_reviewer" | "super_admin";
+export type ModuleAccess = "MPSC_ONLY" | "AYUSHI_ONLY" | "BOTH";
 export type AccountStatus = "active" | "suspended" | "deleted";
 export type LanguagePref = "EN" | "HI" | "MR" | "BOTH";
 export type ExamGroup = "GROUP_B" | "GROUP_C" | "BOTH";
@@ -111,6 +112,7 @@ export interface User {
   timezone?: string;
   mfaEnabled?: boolean;
   planCode: PlanCode;
+  moduleAccess?: ModuleAccess;
   lastLoginAt?: string;
   failedLoginAttempts?: number;
   lockedUntil?: string;

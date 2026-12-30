@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { hasAyushiModuleAccess, hasMpscModuleAccess } from "@/lib/permissions/entitlements";
 import { mutateDbAsync, readDbAsync } from "@/lib/db/store";
 import {
   extractRequestMeta,
@@ -130,6 +131,44 @@ export async function requireRole(
   if (!allowedRoles.includes(auth.user.role)) {
     return {
       error: NextResponse.json({ error: "Insufficient permissions" }, { status: 403 }),
+    };
+  }
+  return { user: auth.user };
+}
+
+export async function requireAyushiAccess(): Promise<
+  { user: User; error?: never } | { user?: never; error: NextResponse }
+> {
+  const auth = await requireAuth();
+  if (auth.error) return auth;
+  if (!hasAyushiModuleAccess(auth.user)) {
+    return {
+      error: NextResponse.json(
+        {
+          code: "MODULE_ACCESS_DENIED",
+          error: "Ayushi Aim module access has not been enabled for your account. Contact an administrator.",
+        },
+        { status: 403 }
+      ),
+    };
+  }
+  return { user: auth.user };
+}
+
+export async function requireMpscAccess(): Promise<
+  { user: User; error?: never } | { user?: never; error: NextResponse }
+> {
+  const auth = await requireAuth();
+  if (auth.error) return auth;
+  if (!hasMpscModuleAccess(auth.user)) {
+    return {
+      error: NextResponse.json(
+        {
+          code: "MODULE_ACCESS_DENIED",
+          error: "MPSC module access is disabled for your account (Ayushi Aim Only access).",
+        },
+        { status: 403 }
+      ),
     };
   }
   return { user: auth.user };
