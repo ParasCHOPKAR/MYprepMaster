@@ -43,6 +43,7 @@ const ROUTE_MIN_PLAN: Array<{ prefix: string; minPlan: PlanCode }> = [
   { prefix: "/dashboard", minPlan: "FREE" },
   { prefix: "/today", minPlan: "FREE" },
   { prefix: "/timesheet", minPlan: "FREE" },
+  { prefix: "/study-history", minPlan: "FREE" },
   { prefix: "/weightage", minPlan: "FREE" },
   { prefix: "/learning", minPlan: "FREE" },
   { prefix: "/mistakes", minPlan: "FREE" },

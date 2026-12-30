@@ -91,6 +91,7 @@ const ROUTE_META: Record<string, RouteMeta> = {
   "/weightage": { label: "Weightage & Pattern (2016–25)", labelHi: "विषय-वार वेटेज (2016-25)", labelMr: "विषयवार भारांश (२०१६–२५)", parent: "/dashboard" },
   "/calendar": { label: "Timer & Calendar", labelHi: "टाइमर व कैलेंडर", labelMr: "टायमर व वेळापत्रक", parent: "/dashboard" },
   "/timesheet": { label: "Daily Timesheet", labelHi: "दैनिक टाइमशीट", labelMr: "दैनंदिन वेळापत्रक नोंद", parent: "/dashboard" },
+  "/study-history": { label: "Study History & Excel Sheet", labelHi: "अध्ययन इतिहास व एक्सेल शीट", labelMr: "अभ्यास इतिहास व एक्सेल शीट", parent: "/dashboard" },
   "/learning": { label: "Learning Centre", labelHi: "लर्निंग सेंटर", labelMr: "अध्ययन केंद्र", parent: "/dashboard" },
   "/syllabus": { label: "Syllabus Explorer", labelHi: "पाठ्यक्रम", labelMr: "अभ्यासक्रम", parent: "/dashboard" },
   "/revision": { label: "Revision Centre", labelHi: "रिवीजन सेंटर", labelMr: "उजळणी केंद्र", parent: "/dashboard" },

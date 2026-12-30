@@ -77,6 +77,7 @@ const NAV_SECTIONS = [
       { href: "/weightage", label: "Weightage & PYQ (10-Yr)", labelHi: "विषय-वार वेटेज (PYQ)", labelMr: "विषयवार भारांश (PYQ)", icon: PieChart },
       { href: "/calendar", label: "Timer & Calendar", labelHi: "टाइमर और कैलेंडर", labelMr: "टायमर व वेळापत्रक", icon: Clock },
       { href: "/timesheet", label: "Daily Timesheet", labelHi: "दैनिक टाइमशीट", labelMr: "दैनंदिन वेळापत्रक नोंद", icon: History },
+      { href: "/study-history", label: "Study History (Excel)", labelHi: "अध्ययन इतिहास (एक्सेल)", labelMr: "अभ्यास इतिहास (एक्सेल)", icon: FileSpreadsheet },
     ],
   },
   {

@@ -467,6 +467,12 @@ export default function DailyTimesheetPage() {
               >
                 Today&apos;s Study Tasks
               </Link>
+              <Link
+                href="/study-history"
+                className="px-3 py-1.5 rounded-xl bg-[#e5b339] hover:bg-[#d49a24] text-[#2b1016] font-extrabold"
+              >
+                Study History (Excel Sheet) →
+              </Link>
             </div>
           </div>
 

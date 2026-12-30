@@ -531,3 +531,26 @@ export const ayushiAdminActionSchema = z.object({
     .max(2000)
     .optional(),
 });
+
+export const mpscHistoryPatchSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("DAILY_TASK"),
+    recordId: z.string().min(1),
+    actualMinutes: z.number().min(0).max(1440).optional(),
+    status: z.enum(["PENDING", "IN_PROGRESS", "COMPLETED"]).optional(),
+    notes: z.string().max(400).optional(),
+  }),
+  z.object({
+    kind: z.literal("STUDY_PLAN"),
+    recordId: z.string().min(1),
+    actualMinutes: z.number().min(0).max(1440).optional(),
+    status: z.enum(["PENDING", "COMPLETED", "MISSED"]).optional(),
+    notes: z.string().max(400).optional(),
+  }),
+  z.object({
+    kind: z.literal("TIME_ENTRY"),
+    entryId: z.string().min(1),
+    durationMinutes: z.number().min(1).max(1440).optional(),
+    notes: z.string().max(300).optional(),
+  }),
+]);

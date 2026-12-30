@@ -217,7 +217,14 @@ import {
 } from "../src/services/ayushi-aim-analytics.service";
 import { buildAdminStudentDashboardSnapshot } from "../src/services/admin-student-dashboard.service";
 import { buildAyushiHistoryExcelSheets } from "../src/lib/utils/ayushi-history-sheet";
+import { buildMpscHistoryExcelSheets } from "../src/lib/utils/mpsc-history-sheet";
 import { buildXlsxWorkbookBytes } from "../src/lib/utils/xlsx";
+import {
+  deleteMpscHistoryTimeEntry,
+  getMpscStudyHistory,
+  updateMpscHistoryRecordRow,
+  updateMpscHistoryTimeEntry,
+} from "../src/services/mpsc-history.service";
 import { buildCsvString } from "../src/lib/utils/csv";
 import { runAiTutor } from "../src/services/ai.service";
 import { runFreeChatbot } from "../src/services/chatbot.service";
@@ -4309,4 +4316,90 @@ test("67. Ayushi Aim Study History Excel Sheet auto-fills sheets, calculates var
   assert.ok(decoded.includes("xl/worksheets/sheet3.xml"));
   assert.ok(decoded.includes("<f>SUM(J2:J2)</f>"));
   assert.ok(decoded.includes("&apos;=HYPERLINK"));
+});
+
+test("68. MPSC Study History combines DailyTasks, Plan Sessions & TimeEntries into auto-filled Excel workbook with inline updates", () => {
+  const db = createSeedData({ includeDemoData: true });
+  const userId = "usr_mpsc_excel";
+  const otherUser = "usr_mpsc_other";
+
+  const created = createDailyStudyTasksForUser(db, userId, {
+    examType: "GROUP_B",
+    studyDate: "2026-12-30",
+    subjectId: "sub_polity",
+    chapterId: "ch_polity_1",
+    sessionName: "Morning",
+    sessionStartTime: "06:00",
+    sessionEndTime: "08:00",
+    topics: [{ topicName: "Preamble & Basic Structure", durationMinutes: 60, priority: "HIGH" }],
+  });
+  const taskId = created.createdTasks[0].id;
+
+  const manualEntry = logManualDailyTaskEntry(db, userId, {
+    taskTitle: "Indian Polity — Preamble & Basic Structure",
+    category: "STUDY_LEARNING",
+    sourceType: "STUDY_PLAN",
+    sourceRefId: taskId,
+    date: "2026-12-30",
+    startHm: "06:00",
+    endHm: "07:15",
+    notes: "Revised notes",
+  });
+
+  const hist = getMpscStudyHistory(db, userId, {
+    rangeMode: "daily",
+    date: "2026-12-30",
+  });
+  assert.equal(hist.summary.recordsCount, 1);
+  assert.equal(hist.summary.totalPlannedMinutes, 60);
+  assert.equal(hist.summary.sessionsCount, 1);
+  assert.equal(hist.summary.timerTrackedMinutes, 75);
+
+  // Inline update from Excel Sheet row
+  const rowPatch = updateMpscHistoryRecordRow(db, userId, {
+    kind: "DAILY_TASK",
+    recordId: taskId,
+    actualMinutes: 75,
+    status: "COMPLETED",
+    notes: "Completed 30 PYQs",
+  });
+  assert.ok("updatedTask" in rowPatch);
+
+  // Ownership isolation: another user cannot modify or delete this user's records
+  const unauthPatch = updateMpscHistoryRecordRow(db, otherUser, {
+    kind: "DAILY_TASK",
+    recordId: taskId,
+    status: "PENDING",
+  });
+  assert.ok("error" in unauthPatch && unauthPatch.status === 404);
+
+  // Timer log edit & Excel workbook build
+  const editLog = updateMpscHistoryTimeEntry(db, userId, {
+    entryId: manualEntry.id,
+    durationMinutes: 80,
+    notes: "Updated timer duration",
+  });
+  assert.ok("updatedEntry" in editLog && editLog.updatedEntry && editLog.updatedEntry.durationSeconds === 4800);
+
+  const histAfter = getMpscStudyHistory(db, userId, {
+    rangeMode: "daily",
+    date: "2026-12-30",
+  });
+  const mpscSheets = buildMpscHistoryExcelSheets(histAfter);
+  assert.equal(mpscSheets.length, 3);
+  assert.equal(mpscSheets[0].name, "MPSC Study Sheet");
+  assert.equal(mpscSheets[0].rows[0][5], "Preamble & Basic Structure");
+  assert.equal(mpscSheets[0].rows[0][8], 60);
+  assert.equal(mpscSheets[0].rows[0][9], 75);
+  assert.equal(mpscSheets[0].totalsRow?.[8], "=SUM(I2:I2)");
+  assert.equal(mpscSheets[0].totalsRow?.[9], "=SUM(J2:J2)");
+  assert.equal(mpscSheets[1].name, "Timer Logs");
+  assert.equal(mpscSheets[1].rows[0][7], 80);
+
+  const xlsxBytes = buildXlsxWorkbookBytes(mpscSheets);
+  assert.equal(xlsxBytes[0], 0x50);
+  assert.equal(xlsxBytes[1], 0x4b);
+
+  const delLog = deleteMpscHistoryTimeEntry(db, userId, manualEntry.id);
+  assert.ok("deletedId" in delLog);
 });

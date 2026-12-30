@@ -29,7 +29,7 @@ function sanitizeSpreadsheetText(raw: string): string {
   return /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
 }
 
-function colIndexToLetters(zeroIdx: number): string {
+export function colIndexToLetters(zeroIdx: number): string {
   let n = zeroIdx + 1;
   let out = "";
   while (n > 0) {

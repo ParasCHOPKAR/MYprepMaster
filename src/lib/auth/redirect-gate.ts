@@ -7,6 +7,7 @@ export const PROTECTED_ROUTE_PREFIXES = [
   "/my-plan",
   "/weightage",
   "/timesheet",
+  "/study-history",
   "/calendar",
   "/syllabus",
   "/learning",
