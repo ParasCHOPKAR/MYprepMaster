@@ -1,5 +1,6 @@
 import { addDaysIso, todayIsoDate } from "@/lib/utils/format";
 import { getMappedTopicsForGoal } from "./planner.service";
+import { getEffectiveStudySessionsForUser } from "./progress-metrics.service";
 import type { DatabaseSchema } from "@/types/domain";
 
 export function computeStudentAnalytics(db: DatabaseSchema, userId: string) {
@@ -48,7 +49,7 @@ export function computeStudentAnalytics(db: DatabaseSchema, userId: string) {
     })
     .filter((s) => s.totalTopics > 0);
 
-  const userSessionsAll = db.studySessions.filter((s) => s.userId === userId);
+  const userSessionsAll = getEffectiveStudySessionsForUser(db, userId);
   const completedSessions = userSessionsAll.filter((s) => s.status === "COMPLETED");
   const sessionTokens = new Set(
     userSessionsAll.map((s) => s.clientSessionToken).filter((t): t is string => Boolean(t))
@@ -329,17 +330,32 @@ export function computeStudentAnalytics(db: DatabaseSchema, userId: string) {
     (s) => s.status === "MISSED" || (s.status === "PENDING" && s.date < today)
   ).length;
   const activePlan = db.studyPlans.find((p) => p.userId === userId && p.status === "ACTIVE");
-  const weeklyPlannedMins = activePlan ? activePlan.dailyTargetMinutes * 7 : 0;
+  const isCustomSelfMode = activeGoal?.dailyPlanningMode === "CUSTOM_SELF";
+  const allUserDailyTasks = (db.dailyStudyTasks || []).filter((t) => t.userId === userId);
+  const weeklyStartIso = addDaysIso(today, -6);
+  const monthlyWindowStart = addDaysIso(today, -29);
+  const weeklyPlannedMins = isCustomSelfMode
+    ? allUserDailyTasks
+        .filter((t) => t.studyDate >= weeklyStartIso && t.studyDate <= today)
+        .reduce((acc, t) => acc + (t.durationMinutes || 0), 0)
+    : activePlan
+    ? activePlan.dailyTargetMinutes * 7
+    : 0;
   const weeklyActualMins = weeklyHoursChart.reduce((acc, d) => acc + d.minutes, 0);
 
   // 30-day Monthly Report (4 rolling weeks + subject mastery + test progress)
-  const monthlyWindowStart = addDaysIso(today, -29);
   const monthlyCompletedSessions = completedSessions.filter((s) => s.date >= monthlyWindowStart);
-  const monthlyActualMins = monthlyCompletedSessions.reduce(
-    (acc, s) => acc + (s.actualMinutes || s.scheduledMinutes),
-    0
-  );
-  const monthlyPlannedMins = activePlan ? activePlan.dailyTargetMinutes * 30 : 0;
+  let monthlyActualMins = 0;
+  for (let off = -29; off <= 0; off++) {
+    monthlyActualMins += minutesForDate(addDaysIso(today, off));
+  }
+  const monthlyPlannedMins = isCustomSelfMode
+    ? allUserDailyTasks
+        .filter((t) => t.studyDate >= monthlyWindowStart && t.studyDate <= today)
+        .reduce((acc, t) => acc + (t.durationMinutes || 0), 0)
+    : activePlan
+    ? activePlan.dailyTargetMinutes * 30
+    : 0;
   const monthlyTests = attempts.filter(
     (a) => (a.submittedAt || a.startedAt).slice(0, 10) >= monthlyWindowStart
   );
@@ -353,9 +369,10 @@ export function computeStudentAnalytics(db: DatabaseSchema, userId: string) {
     const endOff = startOff + 6;
     const wStart = addDaysIso(today, startOff);
     const wEnd = addDaysIso(today, endOff);
-    const wMins = completedSessions
-      .filter((s) => s.date >= wStart && s.date <= wEnd)
-      .reduce((acc, s) => acc + (s.actualMinutes || s.scheduledMinutes), 0);
+    let wMins = 0;
+    for (let dayOff = startOff; dayOff <= endOff; dayOff++) {
+      wMins += minutesForDate(addDaysIso(today, dayOff));
+    }
     return {
       label: `Week ${wIdx + 1}`,
       range: `${wStart.slice(5)} – ${wEnd.slice(5)}`,

@@ -15,7 +15,11 @@ import {
   buildUnifiedStudyHistoryAndPlanProgress,
   type UnifiedStudySummary,
 } from "./study-sync.service";
-import { summarizeCombinedTodayTasks } from "./progress-metrics.service";
+import {
+  canonicalizeSubjectId,
+  getEffectiveStudySessionsForUser,
+  summarizeCombinedTodayTasks,
+} from "./progress-metrics.service";
 import type {
   DatabaseSchema,
   DayKey,
@@ -249,12 +253,13 @@ export function getStudentCommandCentre(
     : "Complete onboarding to choose your target post";
   const targetYear = arch?.targetYear ?? new Date().getFullYear();
 
+  const effectiveUserSessions = getEffectiveStudySessionsForUser(db, userId);
+
   // Today's sessions & fallback tasks if none generated yet
   const dailyTemplate = activePlan?.architectReport?.plan5DailyTemplate ?? [];
-  const todaySessions = db.studySessions
+  const todaySessions = effectiveUserSessions
     .filter(
       (s) =>
-        s.userId === userId &&
         s.date === today &&
         !s.clientSessionToken?.startsWith("dte_") &&
         !s.clientSessionToken?.startsWith("dtk_done_")
@@ -475,42 +480,200 @@ export function getStudentCommandCentre(
     "Phase 1 – Exam Pattern & Foundation";
 
   const studySummary = buildUnifiedStudyHistoryAndPlanProgress(db, userId);
-  const subjectLoggedMap = new Map(
-    studySummary.subjectHoursTillDate.map((sh) => [sh.subjectId, sh.totalHours])
-  );
+  const subjectLoggedMap = new Map<string, { subjectName: string; hours: number }>();
+  for (const sh of studySummary.subjectHoursTillDate) {
+    const cid = canonicalizeSubjectId(sh.subjectId);
+    const prev = subjectLoggedMap.get(cid);
+    const nextHours = Number(((prev?.hours ?? 0) + sh.totalHours).toFixed(1));
+    subjectLoggedMap.set(cid, {
+      subjectName: subjectMap.get(cid)?.nameEn || sh.subjectName,
+      hours: nextHours,
+    });
+  }
 
-  const weeklyHrsTotal = activePlan?.weeklyHours ?? (activeGoal?.dailyHours ?? 5) * 7;
-  const subjectAllocations = analytics.syllabus.subjectProgress.map((sp) => {
-    const share = sp.totalTopics / Math.max(1, mappedTopics.length);
-    return {
-      subjectId: sp.subjectId,
-      subjectName: sp.nameEn,
-      weeklyHours: Number(Math.max(1.5, weeklyHrsTotal * share).toFixed(1)),
-      completionPct: sp.progressPct,
-      topicsCount: sp.totalTopics,
-      loggedHoursTillDate: subjectLoggedMap.get(sp.subjectId) ?? 0,
-    };
-  });
+  const allUserDailyTasks = (db.dailyStudyTasks || []).filter((t) => t.userId === userId);
+  const weekStartDate = addDaysIso(today, -6);
+  const weekEndDate = addDaysIso(today, 6);
+  const isCustomSelfMode = activeGoal?.dailyPlanningMode === "CUSTOM_SELF";
 
-  const chapterDeadlines = db.chapters
-    .filter((c) => c.status === "PUBLISHED")
-    .slice(0, 10)
-    .map((ch, idx) => {
-      const chTopics = mappedTopics.filter((t) => t.chapterId === ch.id);
-      const done = chTopics.filter((t) => isTopicCompletedOrMastered(progressByTopic.get(t.id)?.status)).length;
+  const plannedWeeklyBySubject = new Map<string, { name: string; minutes: number }>();
+  for (const dt of allUserDailyTasks) {
+    if (dt.studyDate >= weekStartDate && dt.studyDate <= weekEndDate) {
+      const cid = canonicalizeSubjectId(dt.subjectId);
+      const prev = plannedWeeklyBySubject.get(cid);
+      plannedWeeklyBySubject.set(cid, {
+        name: subjectMap.get(cid)?.nameEn || dt.subjectName,
+        minutes: (prev?.minutes ?? 0) + (dt.durationMinutes || 0),
+      });
+    }
+  }
+  for (const ses of effectiveUserSessions) {
+    if (!ses.dailyTaskId && ses.date >= today && ses.date <= weekEndDate) {
+      const topic = ses.topicId ? topicMap.get(ses.topicId) : undefined;
+      const cid = canonicalizeSubjectId(ses.subjectId || topic?.subjectId || "sub_general");
+      const prev = plannedWeeklyBySubject.get(cid);
+      plannedWeeklyBySubject.set(cid, {
+        name: subjectMap.get(cid)?.nameEn || ses.chapterLabel || "General Studies",
+        minutes: (prev?.minutes ?? 0) + (ses.scheduledMinutes || 0),
+      });
+    }
+  }
+
+  const weeklyHrsTotal = activePlan?.weeklyHours ?? (activeGoal?.dailyHours ?? 0) * 7;
+  const subjectAllocations = (() => {
+    if (isCustomSelfMode) {
+      const mergedIds = new Set<string>([
+        ...plannedWeeklyBySubject.keys(),
+        ...subjectLoggedMap.keys(),
+      ]);
+      const rows = Array.from(mergedIds).map((subId) => {
+        const sp = analytics.syllabus.subjectProgress.find((s) => s.subjectId === subId);
+        const planned = plannedWeeklyBySubject.get(subId);
+        const logged = subjectLoggedMap.get(subId);
+        return {
+          subjectId: subId,
+          subjectName: sp?.nameEn || planned?.name || logged?.subjectName || "Focused Study",
+          weeklyHours: Number(((planned?.minutes ?? 0) / 60).toFixed(1)),
+          completionPct: sp?.progressPct ?? 0,
+          topicsCount: sp?.totalTopics ?? 0,
+          loggedHoursTillDate: logged?.hours ?? 0,
+        };
+      });
+      return rows.sort(
+        (a, b) => b.loggedHoursTillDate - a.loggedHoursTillDate || b.weeklyHours - a.weeklyHours
+      );
+    }
+    return analytics.syllabus.subjectProgress.map((sp) => {
+      const share = sp.totalTopics / Math.max(1, mappedTopics.length);
+      const planned = plannedWeeklyBySubject.get(sp.subjectId);
+      const logged = subjectLoggedMap.get(sp.subjectId);
       return {
-        chapterId: ch.id,
-        chapterTitle: ch.titleEn,
-        subjectName: subjectMap.get(ch.subjectId)?.nameEn || "GS",
-        plannedDate: addDaysIso(today, (idx + 1) * 5),
-        status:
-          chTopics.length > 0 && done === chTopics.length
-            ? "Mastered"
-            : done > 0
-            ? "In Progress"
-            : "Scheduled",
+        subjectId: sp.subjectId,
+        subjectName: sp.nameEn,
+        weeklyHours: planned
+          ? Number((planned.minutes / 60).toFixed(1))
+          : activePlan
+          ? Number((weeklyHrsTotal * share).toFixed(1))
+          : 0,
+        completionPct: sp.progressPct,
+        topicsCount: sp.totalTopics,
+        loggedHoursTillDate: logged?.hours ?? 0,
       };
     });
+  })();
+
+  // Genuine chapter targets built strictly from real student tasks, sessions, and topic progress
+  const chapterMapAgg = new Map<
+    string,
+    {
+      chapterId: string;
+      chapterTitle: string;
+      subjectName: string;
+      plannedDate: string;
+      totalCount: number;
+      doneCount: number;
+      inProgressCount: number;
+      hasMastered: boolean;
+    }
+  >();
+
+  const bumpChapter = (params: {
+    chapterId: string;
+    chapterTitle: string;
+    subjectName: string;
+    dateStr: string;
+    isDone: boolean;
+    isInProgress: boolean;
+    isMastered?: boolean;
+  }) => {
+    if (!params.dateStr) return;
+    const prev = chapterMapAgg.get(params.chapterId);
+    if (!prev) {
+      chapterMapAgg.set(params.chapterId, {
+        chapterId: params.chapterId,
+        chapterTitle: params.chapterTitle,
+        subjectName: params.subjectName,
+        plannedDate: params.dateStr,
+        totalCount: 1,
+        doneCount: params.isDone ? 1 : 0,
+        inProgressCount: params.isInProgress ? 1 : 0,
+        hasMastered: Boolean(params.isMastered),
+      });
+      return;
+    }
+    prev.totalCount += 1;
+    if (params.isDone) prev.doneCount += 1;
+    if (params.isInProgress) prev.inProgressCount += 1;
+    if (params.isMastered) prev.hasMastered = true;
+    if (params.dateStr < prev.plannedDate && params.dateStr >= today) {
+      prev.plannedDate = params.dateStr;
+    } else if (prev.plannedDate < today && params.dateStr > prev.plannedDate) {
+      prev.plannedDate = params.dateStr;
+    }
+  };
+
+  for (const dt of allUserDailyTasks) {
+    bumpChapter({
+      chapterId: dt.chapterId || `cch_${dt.chapterName}`,
+      chapterTitle: dt.chapterName,
+      subjectName: dt.subjectName,
+      dateStr: dt.studyDate,
+      isDone: dt.status === "COMPLETED",
+      isInProgress: dt.status === "IN_PROGRESS",
+    });
+  }
+  for (const ses of effectiveUserSessions) {
+    if (ses.dailyTaskId || ses.clientSessionToken?.startsWith("dte_")) continue;
+    const topic = ses.topicId ? topicMap.get(ses.topicId) : undefined;
+    const ch = topic ? chapterMap.get(topic.chapterId) : undefined;
+    if (!ch && !ses.chapterLabel) continue;
+    const subId = canonicalizeSubjectId(ses.subjectId || topic?.subjectId || "");
+    bumpChapter({
+      chapterId: ch?.id || `sch_${ses.chapterLabel}`,
+      chapterTitle: ch?.titleEn || ses.chapterLabel || ses.title,
+      subjectName: subjectMap.get(subId)?.nameEn || "General Studies",
+      dateStr: ses.date,
+      isDone: ses.status === "COMPLETED",
+      isInProgress: ses.taskStatus === "IN_PROGRESS" || ses.taskStatus === "LEARNING_COMPLETED",
+      isMastered: ses.taskStatus === "MASTERED",
+    });
+  }
+  for (const tp of db.topicProgress) {
+    if (tp.userId !== userId) continue;
+    const topic = topicMap.get(tp.topicId);
+    const ch = topic ? chapterMap.get(topic.chapterId) : undefined;
+    if (!ch) continue;
+    const isDone = isTopicCompletedOrMastered(tp.status);
+    const isInProgress = tp.status === "IN_PROGRESS" || tp.status === "LEARNING_COMPLETED";
+    if (!isDone && !isInProgress) continue;
+    bumpChapter({
+      chapterId: ch.id,
+      chapterTitle: ch.titleEn,
+      subjectName: subjectMap.get(ch.subjectId)?.nameEn || "General Studies",
+      dateStr: (tp.completedAt || tp.lastActivityAt || today).slice(0, 10),
+      isDone,
+      isInProgress,
+      isMastered: tp.status === "MASTERED",
+    });
+  }
+
+  const chapterDeadlines = Array.from(chapterMapAgg.values())
+    .sort((a, b) => a.plannedDate.localeCompare(b.plannedDate))
+    .slice(0, 10)
+    .map((c) => ({
+      chapterId: c.chapterId,
+      chapterTitle: c.chapterTitle,
+      subjectName: c.subjectName,
+      plannedDate: c.plannedDate,
+      status:
+        c.doneCount === c.totalCount
+          ? c.hasMastered
+            ? "Mastered"
+            : "Completed"
+          : c.doneCount > 0 || c.inProgressCount > 0
+          ? "In Progress"
+          : "Scheduled",
+    }));
 
   // Exam Guide Matrix
   const examGuideMatrix = db.subjects

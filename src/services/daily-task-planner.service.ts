@@ -2,7 +2,10 @@ import { generateId } from "@/lib/auth/crypto";
 import { MPSC_SUBJECT_CHAPTER_CATALOG } from "@/lib/content/mpsc-chapters-catalog";
 import { getIstDateKey, getIstDayKeyFromDateIso } from "@/lib/utils/ist-time";
 import { computeFreeStudyWindowsFrom24h } from "@/services/availability.service";
-import { summarizeDailyStudyTaskBuckets } from "@/services/progress-metrics.service";
+import {
+  pruneAutoTemplateSessionsInDraft,
+  summarizeDailyStudyTaskBuckets,
+} from "@/services/progress-metrics.service";
 import type {
   CustomStudyChapter,
   CustomStudySubject,
@@ -867,6 +870,9 @@ export function setDailyPlanningModeForUser(
   if (activeGoal) {
     activeGoal.dailyPlanningMode = mode;
     activeGoal.updatedAt = new Date().toISOString();
+  }
+  if (mode === "CUSTOM_SELF") {
+    pruneAutoTemplateSessionsInDraft(db, userId);
   }
 }
 

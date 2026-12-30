@@ -274,6 +274,7 @@ import { getExactTranslation, LANGUAGE_OPTIONS, translateLocalFallback } from ".
 import { translateTexts } from "../src/services/translate.service";
 import { noteSchema, registerSchema, translateSchema, verifyOtpSchema } from "../src/validators/schemas";
 import { getStudentCommandCentre, isTopicCompletedOrMastered } from "../src/services/command-centre.service";
+import { pruneAutoTemplateSessionsInDraft } from "../src/services/progress-metrics.service";
 
 test("1. Multi-exam topic graph deduplicates shared topics across Group B and C", () => {
   const db = createSeedData();
@@ -4402,4 +4403,198 @@ test("68. MPSC Study History combines DailyTasks, Plan Sessions & TimeEntries in
 
   const delLog = deleteMpscHistoryTimeEntry(db, userId, manualEntry.id);
   assert.ok("deletedId" in delLog);
+});
+
+test("69. Eliminates generic template spam in Study History & My Study Plan, removes fabricated deadlines, and prunes stale custom-plan clutter", () => {
+  const db = createSeedData({ includeDemoData: false });
+  const userId = "usr_real_clean_69";
+  const today = getIstDateKey();
+  const yesterday = addDaysIso(today, -1);
+
+  db.users.push({
+    id: userId,
+    fullName: "Clean Data Student",
+    email: "clean69@example.com",
+    passwordHash: "hash",
+    role: "student",
+    planCode: "PRO",
+    status: "active",
+    emailVerified: true,
+    onboardingCompleted: true,
+    preferredLanguage: "EN",
+    timezone: "Asia/Kolkata",
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  });
+
+  // 1. Even with an active goal & plan, ZERO fabricated chapterDeadlines should appear before the user adds real chapter tasks
+  const goal = {
+    id: "goal_clean_69",
+    userId,
+    examGroup: "GROUP_B" as const,
+    targetPostIds: ["post_sti"],
+    isConfirmedOfficialDate: false,
+    preparationLevel: "BEGINNER" as const,
+    durationMonths: 6,
+    dailyHours: 4,
+    dailyPlanningMode: "MYPREPMASTER_SUGGESTIONS" as "CUSTOM_SELF" | "MYPREPMASTER_SUGGESTIONS",
+    preferredLanguage: "EN" as const,
+    workSituation: "FULL_TIME_PREP" as const,
+    isActive: true,
+    createdAt: `${yesterday}T08:00:00.000Z`,
+    updatedAt: `${yesterday}T08:00:00.000Z`,
+  };
+  db.userGoals.push(goal);
+  // Before generating a suggested schedule or adding custom tasks, ZERO fabricated chapterDeadlines exist
+  const cmdInitial = getStudentCommandCentre(db, userId);
+  assert.equal(
+    cmdInitial.planOverview.chapterDeadlines.length,
+    0,
+    "Must never fabricate synthetic chapter deadlines before user schedules real topics"
+  );
+
+  generateStudyPlanForGoal(db, userId, goal, []);
+
+  // Inject legacy past-due untouched auto-generated template spam (e.g. "Sahyadri Ranges", "Daily PYQ Archive")
+  db.studySessions.push(
+    {
+      id: "ses_tpl_old_1",
+      planId: db.studyPlans[0].id,
+      userId,
+      date: yesterday,
+      subjectId: "sub_geography",
+      title: "Study: Sahyadri Ranges & River Basins of Maharashtra",
+      sessionType: "STUDY",
+      scheduledMinutes: 45,
+      actualMinutes: 0,
+      status: "MISSED",
+    },
+    {
+      id: "ses_tpl_today_2",
+      planId: db.studyPlans[0].id,
+      userId,
+      date: today,
+      subjectId: "sub_geography",
+      title: "Daily PYQ Archive + 40 MCQ Recall",
+      sessionType: "PRACTICE",
+      scheduledMinutes: 60,
+      actualMinutes: 0,
+      status: "PENDING",
+    }
+  );
+
+  // Study History MUST exclude untouched auto-generated template blocks even in MYPREPMASTER_SUGGESTIONS mode
+  const histRaw = getMpscStudyHistory(db, userId, {
+    rangeMode: "weekly",
+    date: today,
+  });
+  assert.equal(
+    histRaw.summary.recordsCount,
+    0,
+    "Study History must never list untouched auto-generated Sahyadri/PYQ template rows"
+  );
+
+  // Switching to CUSTOM_SELF BEFORE adding tasks must also hide all untouched auto-template blocks & deadlines
+  goal.dailyPlanningMode = "CUSTOM_SELF";
+  const cmdCustomEmpty = getStudentCommandCentre(db, userId);
+  assert.equal(
+    cmdCustomEmpty.planOverview.chapterDeadlines.length,
+    0,
+    "CUSTOM_SELF mode must show 0 chapter deadlines before user creates daily tasks"
+  );
+  assert.equal(cmdCustomEmpty.fiveQuestions.missedBacklogCount, 0);
+
+  // 2. Add a real Daily Study Task + a manual timer log + a COMPLETED session (legacy subjectId sub_pol -> maps to sub_polity)
+  const taskCreated = createDailyStudyTasksForUser(db, userId, {
+    examType: "GROUP_B",
+    studyDate: today,
+    subjectId: "sub_pol",
+    subjectName: "Indian Constitution & Polity",
+    chapterId: "ch_polity_real",
+    chapterName: "Fundamental Rights",
+    sessionName: "Morning",
+    sessionStartTime: "06:00",
+    sessionEndTime: "08:00",
+    topics: [{ topicName: "Articles 14 to 18 Equality", durationMinutes: 60, priority: "HIGH" }],
+  });
+  const realTaskId = taskCreated.createdTasks[0].id;
+
+  logManualDailyTaskEntry(db, userId, {
+    taskTitle: "Indian Constitution & Polity: Articles 14 to 18 Equality",
+    category: "STUDY_LEARNING",
+    sourceType: "STUDY_PLAN",
+    sourceRefId: realTaskId,
+    date: today,
+    startHm: "06:00",
+    endHm: "07:30",
+    notes: "Completed Article 14-18",
+  });
+
+  db.studySessions.push({
+    id: "ses_real_completed",
+    planId: db.studyPlans[0].id,
+    userId,
+    date: yesterday,
+    subjectId: "sub_pol",
+    chapterLabel: "Making of Constitution",
+    title: "Constituent Assembly Notes",
+    sessionType: "STUDY",
+    scheduledMinutes: 60,
+    actualMinutes: 60,
+    status: "COMPLETED",
+    completedAt: `${yesterday}T11:00:00.000Z`,
+  });
+
+  // 3. Switch to CUSTOM_SELF: untouched template sessions are immediately hidden from Command Centre/Analytics & pruned
+  goal.dailyPlanningMode = "CUSTOM_SELF";
+  const cmdCustom = getStudentCommandCentre(db, userId);
+  assert.equal(cmdCustom.fiveQuestions.missedBacklogCount, 0, "CUSTOM_SELF must show 0 template backlog");
+  assert.equal(cmdCustom.studySummary.planStats.missedBacklogSessions, 0);
+  assert.equal(cmdCustom.planOverview.chapterDeadlines.length, 2, "Only real user chapters appear in chapterDeadlines");
+  assert.ok(
+    cmdCustom.planOverview.chapterDeadlines.some(
+      (c) => c.chapterTitle === "Fundamental Rights" && c.plannedDate === today
+    )
+  );
+  assert.ok(
+    cmdCustom.planOverview.subjectAllocations.some(
+      (sa) => sa.subjectId === "sub_polity" && sa.loggedHoursTillDate > 0
+    ),
+    "Legacy sub_pol logs map cleanly into canonical sub_polity logged hours"
+  );
+
+  // Study History shows ONLY the 1 DailyTask + 1 Completed real session + 1 Timer Log (0 template spam!)
+  const histReal = getMpscStudyHistory(db, userId, {
+    rangeMode: "weekly",
+    date: today,
+  });
+  assert.equal(histReal.summary.recordsCount, 2);
+  assert.equal(histReal.summary.sessionsCount, 1);
+
+  // Prune removes untouched auto-generated template blocks while keeping completed & task-linked sessions intact
+  const prunedCount = pruneAutoTemplateSessionsInDraft(db, userId);
+  assert.ok(prunedCount >= 2, "Prune removes untouched auto-template rows");
+  assert.ok(
+    db.studySessions.some((s) => s.id === "ses_real_completed" && s.status === "COMPLETED"),
+    "Completed study history must remain untouched"
+  );
+
+  // Admin purge also cleans stale CUSTOM_SELF template sessions safely
+  db.studySessions.push({
+    id: "ses_tpl_leftover_admin",
+    planId: db.studyPlans[0].id,
+    userId,
+    date: yesterday,
+    title: "Study: Leftover Template Block",
+    sessionType: "STUDY",
+    scheduledMinutes: 45,
+    actualMinutes: 0,
+    status: "MISSED",
+  });
+  const purgeRes = purgeDemoAndDummyArtifactsInDraft(
+    db,
+    { id: "adm_1", email: "owner@gmail.com", role: "super_admin" },
+    { removeDummyPayments: true }
+  );
+  assert.equal(purgeRes.templateSessionsRemoved, 1);
 });

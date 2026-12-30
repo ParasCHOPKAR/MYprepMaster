@@ -77,6 +77,7 @@ export default function MyPlanPage() {
   const [planVersions, setPlanVersions] = useState<StudyPlan[]>([]);
   const [goal, setGoal] = useState<UserGoal | null>(null);
   const [sessions, setSessions] = useState<StudySession[]>([]);
+  const [autoTemplateCount, setAutoTemplateCount] = useState(0);
   const [dailyStudyTasks, setDailyStudyTasks] = useState<DailyStudyTask[]>([]);
   const [studySummary, setStudySummary] = useState<UnifiedStudySummary | null>(null);
   const [missedCount, setMissedCount] = useState(0);
@@ -110,6 +111,7 @@ export default function MyPlanPage() {
       setPlanVersions(data.planVersions || []);
       setGoal(data.goal);
       setSessions(data.sessions || []);
+      setAutoTemplateCount(data.autoTemplateCount || 0);
       setDailyStudyTasks(data.dailyStudyTasks || []);
       setStudySummary(data.studySummary || null);
       setMissedCount(data.missedCount || 0);
@@ -143,6 +145,7 @@ export default function MyPlanPage() {
         setPlanVersions(data.planVersions || []);
         setGoal(data.goal);
         setSessions(data.sessions || []);
+        setAutoTemplateCount(data.autoTemplateCount || 0);
         setDailyStudyTasks(data.dailyStudyTasks || []);
         setStudySummary(data.studySummary || null);
         setMissedCount(data.missedCount || 0);
@@ -679,7 +682,10 @@ export default function MyPlanPage() {
                       {planOverview.planAdherencePct ?? 0}% pace
                     </div>
                     <div className="text-[10px] text-[#5d4249]">
-                      {planOverview.estimatedRemainingHours}h left &bull; {studySummary?.planStats.completedScheduledSessions ?? 0}/{studySummary?.planStats.totalScheduledSessions ?? 0} blocks
+                      {planOverview.estimatedRemainingHours}h left &bull;{" "}
+                      {studySummary?.planStats.totalScheduledSessions
+                        ? `${studySummary.planStats.completedScheduledSessions}/${studySummary.planStats.totalScheduledSessions} blocks`
+                        : `${studySummary?.dailyTasksTillDate.completed ?? 0}/${studySummary?.dailyTasksTillDate.total ?? 0} daily tasks`}
                     </div>
                   </div>
                   <div className="p-3 rounded-xl bg-[#faf6f2] border border-[#eadcdf]">
@@ -693,33 +699,71 @@ export default function MyPlanPage() {
                 <div className="grid sm:grid-cols-2 gap-4 pt-2 border-t border-[#f3e8eb]">
                   <div className="space-y-1.5">
                     <div className="text-xs font-bold text-[#1f1216]">Subject Time Allocation (Planned Weekly vs Logged Till Date)</div>
-                    <div className="grid grid-cols-2 gap-1.5 text-[11px]">
-                      {planOverview.subjectAllocations.slice(0, 6).map((sa) => (
-                        <div key={sa.subjectId} className="flex justify-between p-2 rounded-lg bg-slate-50 border border-slate-200 gap-2">
-                          <span className="font-semibold truncate">{sa.subjectName}</span>
-                          <span className="font-bold text-[#7a0d27] shrink-0">
-                            {sa.weeklyHours}h/wk • {sa.loggedHoursTillDate ?? 0}h
-                          </span>
-                        </div>
-                      ))}
-                    </div>
+                    {planOverview.subjectAllocations.length === 0 ? (
+                      <div className="p-2.5 rounded-lg bg-slate-50 border border-dashed border-slate-300 text-[11px] text-[#6e5a60]">
+                        No subject schedule allocated yet — add study tasks in Today&apos;s Study to track subject-wise hours.
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                        {planOverview.subjectAllocations.slice(0, 6).map((sa) => (
+                          <div key={sa.subjectId} className="flex justify-between p-2 rounded-lg bg-slate-50 border border-slate-200 gap-2">
+                            <span className="font-semibold truncate">{sa.subjectName}</span>
+                            <span className="font-bold text-[#7a0d27] shrink-0">
+                              {sa.weeklyHours}h/wk • {sa.loggedHoursTillDate ?? 0}h
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                   <div className="space-y-1.5">
-                    <div className="text-xs font-bold text-[#1f1216]">Upcoming Chapter Deadlines</div>
-                    <div className="space-y-1 text-[11px]">
-                      {planOverview.chapterDeadlines.slice(0, 4).map((cd) => (
-                        <div key={cd.chapterId} className="flex items-center justify-between p-1.5 rounded-lg bg-slate-50 border border-slate-200">
-                          <span className="truncate pr-2 font-medium">
-                            {cd.subjectName}: {cd.chapterTitle}
-                          </span>
-                          <span className="font-bold text-[#7a0d27] shrink-0">
-                            {cd.plannedDate} ({cd.status})
-                          </span>
-                        </div>
-                      ))}
-                    </div>
+                    <div className="text-xs font-bold text-[#1f1216]">Chapter Targets &amp; Progress</div>
+                    {planOverview.chapterDeadlines.length === 0 ? (
+                      <div className="p-2.5 rounded-lg bg-slate-50 border border-dashed border-slate-300 text-[11px] text-[#6e5a60]">
+                        No chapter targets scheduled yet — add study topics in Today&apos;s Study to track chapter deadlines.
+                      </div>
+                    ) : (
+                      <div className="space-y-1 text-[11px]">
+                        {planOverview.chapterDeadlines.slice(0, 4).map((cd) => (
+                          <div key={cd.chapterId} className="flex items-center justify-between p-1.5 rounded-lg bg-slate-50 border border-slate-200">
+                            <span className="truncate pr-2 font-medium">
+                              {cd.subjectName}: {cd.chapterTitle}
+                            </span>
+                            <span className="font-bold text-[#7a0d27] shrink-0">
+                              {cd.plannedDate} ({cd.status})
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
+                {autoTemplateCount > 0 && (
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="text-amber-950 font-medium">
+                      Found <b>{autoTemplateCount}</b> unstarted auto-generated schedule block(s) from an earlier preset plan. Clear them anytime without affecting your logged hours or daily tasks.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        setBusy(true);
+                        const res = await fetch("/api/sessions?scope=unstarted-auto", { method: "DELETE" });
+                        const d = await res.json().catch(() => null);
+                        setBusy(false);
+                        setMessage(
+                          d?.removedCount
+                            ? `Cleared ${d.removedCount} unstarted template block(s) while preserving all real study history.`
+                            : "No unstarted template blocks left to clear."
+                        );
+                        notifyStudyHistoryUpdated();
+                        loadPlan();
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-amber-700 hover:bg-amber-800 text-white text-[11px] font-extrabold shrink-0"
+                    >
+                      Clear Unstarted Auto-Blocks ({autoTemplateCount})
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
@@ -1103,9 +1147,32 @@ export default function MyPlanPage() {
             )}
 
             <div className="bg-white rounded-2xl border border-[#eadcdf] p-5 shadow-sm space-y-3">
-              <h2 className="text-sm font-extrabold text-[#1f1216]">
-                Backlog Status &amp; Recovery History ({proposalHistory.length})
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-extrabold text-[#1f1216]">
+                  Backlog Status &amp; Recovery History ({proposalHistory.length})
+                </h2>
+                {missedCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setBusy(true);
+                      const res = await fetch("/api/sessions?scope=unstarted-backlog", { method: "DELETE" });
+                      const d = await res.json().catch(() => null);
+                      setBusy(false);
+                      setMessage(
+                        d?.removedCount
+                          ? `Cleared ${d.removedCount} unstarted overdue block(s) while preserving your real study history.`
+                          : "No unstarted backlog blocks to clear."
+                      );
+                      notifyStudyHistoryUpdated();
+                      loadPlan();
+                    }}
+                    className="px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-950 text-[11px] font-bold"
+                  >
+                    Clear Unstarted Backlog (0m)
+                  </button>
+                )}
+              </div>
               <p className="text-xs text-[#6e5a60]">
                 {missedCount > 0
                   ? `${missedCount} missed/overdue session(s) detected. Active proposals prevent duplicate generation on refresh and protect all revision & mock test blocks.`

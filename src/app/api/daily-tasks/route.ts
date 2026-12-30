@@ -16,6 +16,9 @@ import {
   updateDailyStudyTaskForUser,
 } from "@/services/daily-task-planner.service";
 import {
+  pruneAutoTemplateSessionsInDraft,
+} from "@/services/progress-metrics.service";
+import {
   dailyStudyTaskCreateSchema,
   dailyStudyTaskUpdateSchema,
 } from "@/validators/schemas";
@@ -185,6 +188,12 @@ export async function POST(req: Request) {
     }
 
     const outcome = await mutateDbAsync((db) => {
+      const activeGoal = db.userGoals.find((g) => g.userId === auth.user.id && g.isActive);
+      if (activeGoal && !activeGoal.dailyPlanningMode) {
+        activeGoal.dailyPlanningMode = "CUSTOM_SELF";
+        activeGoal.updatedAt = new Date().toISOString();
+        pruneAutoTemplateSessionsInDraft(db, auth.user.id);
+      }
       const res = createDailyStudyTasksForUser(
         db,
         auth.user.id,

@@ -4,6 +4,7 @@ import { isUserOnboardingCompleted, sanitizeUser } from "@/lib/auth/onboarding";
 import { normalizePlanCode } from "@/lib/permissions/entitlements";
 import { computeAdminProductAnalytics } from "@/services/analytics.service";
 import { addDaysIso, todayIsoDate } from "@/lib/utils/format";
+import { pruneAutoTemplateSessionsInDraft } from "@/services/progress-metrics.service";
 import type {
   DatabaseSchema,
   LanguagePref,
@@ -505,6 +506,7 @@ export function purgeDemoAndDummyArtifactsInDraft(
   const usersRemoved = demoUserIds.size;
   if (usersRemoved > 0) {
     db.users = db.users.filter((u) => !demoUserIds.has(u.id));
+    db.sessions = db.sessions.filter((s) => !demoUserIds.has(s.userId));
     db.userGoals = db.userGoals.filter((g) => !demoUserIds.has(g.userId));
     db.studyPlans = db.studyPlans.filter((p) => !demoUserIds.has(p.userId));
     db.studySessions = db.studySessions.filter((s) => !demoUserIds.has(s.userId));
@@ -518,6 +520,32 @@ export function purgeDemoAndDummyArtifactsInDraft(
     db.aiMemory = db.aiMemory.filter((m) => !demoUserIds.has(m.userId));
     db.aiFeedbacks = db.aiFeedbacks.filter((f) => !demoUserIds.has(f.userId));
     db.planProposals = db.planProposals.filter((p) => !demoUserIds.has(p.userId));
+    db.dailyStudyTasks = (db.dailyStudyTasks || []).filter((t) => !demoUserIds.has(t.userId));
+    db.dailyTimeEntries = (db.dailyTimeEntries || []).filter((e) => !demoUserIds.has(e.userId));
+    db.customSubjects = (db.customSubjects || []).filter((cs) => !demoUserIds.has(cs.userId));
+    db.customChapters = (db.customChapters || []).filter((cc) => !demoUserIds.has(cc.userId));
+    db.studentAvailabilities = (db.studentAvailabilities || []).filter((a) => !demoUserIds.has(a.userId));
+    db.studentCommitments = (db.studentCommitments || []).filter((c) => !demoUserIds.has(c.userId));
+    db.eveningCheckins = db.eveningCheckins.filter((ec) => !demoUserIds.has(ec.userId));
+    db.preparationAssessments = (db.preparationAssessments || []).filter((p) => !demoUserIds.has(p.userId));
+    db.planAdjustmentLogs = (db.planAdjustmentLogs || []).filter((l) => !demoUserIds.has(l.userId));
+    db.mistakeLogs = (db.mistakeLogs || []).filter((m) => !demoUserIds.has(m.userId));
+    db.studentNotes = db.studentNotes.filter((n) => !demoUserIds.has(n.userId));
+    db.bookmarks = db.bookmarks.filter((b) => !demoUserIds.has(b.userId));
+    db.flashcards = db.flashcards.filter((f) => !demoUserIds.has(f.userId));
+    db.mainsSubmissions = db.mainsSubmissions.filter((ms) => !demoUserIds.has(ms.userId));
+    db.ayushiUserExams = (db.ayushiUserExams || []).filter((e) => !demoUserIds.has(e.userId));
+    db.ayushiStudyRecords = (db.ayushiStudyRecords || []).filter((r) => !demoUserIds.has(r.userId));
+    db.ayushiStudySessionLogs = (db.ayushiStudySessionLogs || []).filter((l) => !demoUserIds.has(l.userId));
+    db.ayushiTopicProgress = (db.ayushiTopicProgress || []).filter((p) => !demoUserIds.has(p.userId));
+  }
+
+  // Prune leftover untouched auto-generated template blocks for any CUSTOM_SELF users
+  let templateSessionsRemoved = 0;
+  for (const g of db.userGoals) {
+    if (g.isActive && g.dailyPlanningMode === "CUSTOM_SELF") {
+      templateSessionsRemoved += pruneAutoTemplateSessionsInDraft(db, g.userId);
+    }
   }
 
   const beforePayments = db.payments.length;
@@ -552,7 +580,7 @@ export function purgeDemoAndDummyArtifactsInDraft(
     action: "ADMIN_PURGE_DUMMY_DATA",
     entityType: "Database",
     entityId: "cleanup",
-    details: `Purged ${usersRemoved} demo user(s), ${paymentsRemoved} dummy payment(s), ${expiredOtpsRemoved} expired/consumed OTP(s), ${demoAuditsRemoved} demo audit(s)`,
+    details: `Purged ${usersRemoved} demo user(s), ${paymentsRemoved} dummy payment(s), ${expiredOtpsRemoved} expired/consumed OTP(s), ${demoAuditsRemoved} demo audit(s), ${templateSessionsRemoved} stale auto-template block(s)`,
   });
 
   return {
@@ -560,6 +588,7 @@ export function purgeDemoAndDummyArtifactsInDraft(
     paymentsRemoved,
     expiredOtpsRemoved,
     demoAuditsRemoved,
+    templateSessionsRemoved,
   };
 }
 

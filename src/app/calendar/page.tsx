@@ -30,16 +30,17 @@ import type { StudySession } from "@/types/domain";
 const TIMER_STORAGE_KEY = "mpsc_architect_focus_timer_v1";
 
 const SUBJECT_OPTIONS = [
-  { id: "sub_pol", label: "Indian Polity & Governance" },
-  { id: "sub_hist", label: "History (India & Maharashtra)" },
-  { id: "sub_geo", label: "Geography (Maharashtra, India & World)" },
-  { id: "sub_econ", label: "Indian & Maharashtra Economy" },
-  { id: "sub_sci", label: "General Science & Tech" },
-  { id: "sub_env", label: "Environment & Ecology" },
+  { id: "sub_polity", label: "Indian Constitution & Polity" },
+  { id: "sub_history", label: "History" },
+  { id: "sub_geography", label: "Geography" },
+  { id: "sub_economics", label: "Economics" },
+  { id: "sub_science", label: "General Science" },
+  { id: "sub_environment", label: "Environment" },
+  { id: "sub_maths", label: "Mathematics" },
+  { id: "sub_reasoning", label: "Reasoning" },
+  { id: "sub_marathi", label: "Marathi" },
+  { id: "sub_english", label: "English" },
   { id: "sub_ca", label: "Current Affairs" },
-  { id: "sub_eng", label: "English Grammar & Language" },
-  { id: "sub_mar", label: "Marathi Grammar & Language" },
-  { id: "sub_csat", label: "Maths, Reasoning & CSAT" },
 ];
 
 interface DailySummaryMetrics {
@@ -84,7 +85,7 @@ export default function CalendarTimerPage() {
   const [startedAtMs, setStartedAtMs] = useState<number | null>(null);
 
   const [timerTitle, setTimerTitle] = useState("");
-  const [subjectId, setSubjectId] = useState("sub_pol");
+  const [subjectId, setSubjectId] = useState("sub_polity");
   const [subjectOptions, setSubjectOptions] = useState(SUBJECT_OPTIONS);
   const [chapterLabel, setChapterLabel] = useState("");
   const [sessionType, setSessionType] = useState<"STUDY" | "REVISION" | "PRACTICE" | "MOCK">("STUDY");
@@ -99,7 +100,7 @@ export default function CalendarTimerPage() {
 
   const [manualTitle, setManualTitle] = useState("");
   const [manualMinutes, setManualMinutes] = useState(45);
-  const [manualSubjectId, setManualSubjectId] = useState("sub_geo");
+  const [manualSubjectId, setManualSubjectId] = useState("sub_geography");
   const [manualChapter, setManualChapter] = useState("");
   const [manualOutcome, setManualOutcome] = useState<"YES" | "PARTIAL" | "NO">("YES");
   const [manualRating, setManualRating] = useState<1 | 2 | 3 | 4 | 5>(4);

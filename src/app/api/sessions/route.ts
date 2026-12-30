@@ -8,6 +8,7 @@ import {
   reconcileActivePlanMetrics,
   stopRunningTimeEntriesForTask,
 } from "@/services/study-sync.service";
+import { getEffectiveStudySessionsForUser } from "@/services/progress-metrics.service";
 
 export async function GET(req: Request) {
   const auth = await requireAuth();
@@ -19,8 +20,8 @@ export async function GET(req: Request) {
   const limit = Number(searchParams.get("limit") || "0");
 
   const db = await readDbAsync();
-  const filtered = db.studySessions
-    .filter((s) => s.userId === auth.user.id && (!date || s.date === date))
+  const filtered = getEffectiveStudySessionsForUser(db, auth.user.id)
+    .filter((s) => !date || s.date === date)
     .sort((a, b) => a.date.localeCompare(b.date));
 
   const totalCount = filtered.length;

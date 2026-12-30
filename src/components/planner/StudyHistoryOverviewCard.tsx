@@ -144,9 +144,10 @@ export function StudyHistoryOverviewCard({
             {studySummary.planStats.planAdherencePct}% pace
           </div>
           <div className="text-[11px] text-[#5d4249]">
-            {studySummary.planStats.completedScheduledSessions}/
-            {studySummary.planStats.totalScheduledSessions} plan blocks &bull; Avg{" "}
-            {formatMinutes(studySummary.avgMinutesPerActiveDay)}/day
+            {studySummary.planStats.totalScheduledSessions > 0
+              ? `${studySummary.planStats.completedScheduledSessions}/${studySummary.planStats.totalScheduledSessions} plan blocks`
+              : `${studySummary.dailyTasksTillDate.completed}/${studySummary.dailyTasksTillDate.total} tasks`}{" "}
+            &bull; Avg {formatMinutes(studySummary.avgMinutesPerActiveDay)}/day
           </div>
         </div>
 

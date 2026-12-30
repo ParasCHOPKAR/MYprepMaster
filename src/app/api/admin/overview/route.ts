@@ -206,8 +206,18 @@ export async function POST(req: Request) {
       try {
         const conn = await connectMongo();
         if (conn) {
+          const demoUsers = await UserModel.find({ email: /@mpscmaster\.in$/i })
+            .select("userId")
+            .lean();
+          const demoIds = demoUsers.map((u) => u.userId).filter(Boolean);
           await Promise.all([
             UserModel.deleteMany({ email: /@mpscmaster\.in$/i }),
+            demoIds.length > 0
+              ? StudySessionModel.deleteMany({ userId: { $in: demoIds } })
+              : Promise.resolve(),
+            demoIds.length > 0
+              ? UserSessionModel.deleteMany({ userId: { $in: demoIds } })
+              : Promise.resolve(),
             removeDummyPayments
               ? PaymentModel.deleteMany({ gateway: "DUMMY" })
               : Promise.resolve(),
