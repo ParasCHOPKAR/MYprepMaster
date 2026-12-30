@@ -52,6 +52,12 @@ export async function GET() {
   const pendingProposals = db.planProposals.filter(
     (p) => p.userId === auth.user.id && p.status === "PENDING"
   );
+  const proposalHistory = db.planProposals
+    .filter((p) => p.userId === auth.user.id && p.status !== "PENDING")
+    .sort((a, b) =>
+      (b.resolvedAt || b.createdAt).localeCompare(a.resolvedAt || a.createdAt)
+    )
+    .slice(0, 30);
   const todayCheckin =
     db.eveningCheckins.find((c) => c.userId === auth.user.id && c.date === today) ?? null;
 
@@ -93,6 +99,7 @@ export async function GET() {
     dailyStudyTasks,
     missedCount,
     pendingProposals,
+    proposalHistory,
     todayCheckin,
     adjustmentLogs,
     latestAssessment,
@@ -147,7 +154,9 @@ export async function POST(req: Request) {
         { status: 403 }
       );
     }
-    const proposal = await mutateDbAsync((db) => createRecoveryProposal(db, auth.user.id));
+    const proposal = await mutateDbAsync((db) =>
+      createRecoveryProposal(db, auth.user.id, { force: body.force !== false })
+    );
     if (!proposal) {
       return NextResponse.json({
         proposal: null,

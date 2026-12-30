@@ -300,6 +300,9 @@ const ADAPTERS: CollectionSyncAdapter<any>[] = [
     toDocument: (p: PlanProposal) => ({
       proposalId: p.id,
       userId: p.userId,
+      planId: p.planId,
+      planVersion: p.planVersion,
+      recoverySignature: p.recoverySignature,
       kind: p.kind,
       title: p.title,
       reason: p.reason,
@@ -464,6 +467,8 @@ const ADAPTERS: CollectionSyncAdapter<any>[] = [
       sourceRefId: e.sourceRefId,
       plannedMinutes: e.plannedMinutes,
       startedAtIso: e.startedAtIso,
+      pausedAtIso: e.pausedAtIso,
+      accumulatedSeconds: e.accumulatedSeconds ?? 0,
       endedAtIso: e.endedAtIso,
       durationSeconds: e.durationSeconds,
       status: e.status,

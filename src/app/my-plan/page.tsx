@@ -8,7 +8,6 @@ import {
   CalendarDays,
   CheckCircle2,
   Clock,
-  Compass,
   History,
   Layers,
   PauseCircle,
@@ -52,7 +51,24 @@ import type {
   UserGoal,
 } from "@/types/domain";
 
-type ArchitectTab = "DAILY" | "WEEKLY" | "MONTHLY" | "HISTORY" | "ROADMAP" | "COACH";
+type ArchitectTab =
+  | "OVERVIEW"
+  | "DAILY"
+  | "WEEKLY"
+  | "MONTHLY"
+  | "SYLLABUS"
+  | "RECOVERY"
+  | "SETTINGS";
+
+interface SyllabusSubjectSummary {
+  subjectId: string;
+  nameEn: string;
+  nameMr: string;
+  color: string;
+  totalTopics: number;
+  completedTopics: number;
+  progressPct: number;
+}
 
 export default function MyPlanPage() {
   const { user } = useAppStore();
@@ -65,10 +81,12 @@ export default function MyPlanPage() {
   const [studySummary, setStudySummary] = useState<UnifiedStudySummary | null>(null);
   const [missedCount, setMissedCount] = useState(0);
   const [pendingProposals, setPendingProposals] = useState<PlanProposal[]>([]);
+  const [proposalHistory, setProposalHistory] = useState<PlanProposal[]>([]);
   const [adjustmentLogs, setAdjustmentLogs] = useState<PlanAdjustmentLog[]>([]);
+  const [syllabusProgress, setSyllabusProgress] = useState<SyllabusSubjectSummary[]>([]);
   const [latestAssessment, setLatestAssessment] = useState<PreparationAssessment | null>(null);
   const [planOverview, setPlanOverview] = useState<StudentCommandCentrePayload["planOverview"] | null>(null);
-  const [view, setView] = useState<ArchitectTab>("DAILY");
+  const [view, setView] = useState<ArchitectTab>("OVERVIEW");
   const [dailyHours, setDailyHours] = useState(5);
   const [durationMonths, setDurationMonths] = useState(6);
   const [unavailableDate, setUnavailableDate] = useState("");
@@ -96,8 +114,12 @@ export default function MyPlanPage() {
       setStudySummary(data.studySummary || null);
       setMissedCount(data.missedCount || 0);
       setPendingProposals(data.pendingProposals || []);
+      setProposalHistory(data.proposalHistory || []);
       setAdjustmentLogs(data.adjustmentLogs || []);
       setLatestAssessment(data.latestAssessment || null);
+      if (data.analytics?.syllabus?.subjectProgress) {
+        setSyllabusProgress(data.analytics.syllabus.subjectProgress);
+      }
       if (data.planOverview) setPlanOverview(data.planOverview);
       if (data.goal) {
         setDailyHours(data.goal.dailyHours);
@@ -125,8 +147,12 @@ export default function MyPlanPage() {
         setStudySummary(data.studySummary || null);
         setMissedCount(data.missedCount || 0);
         setPendingProposals(data.pendingProposals || []);
+        setProposalHistory(data.proposalHistory || []);
         setAdjustmentLogs(data.adjustmentLogs || []);
         setLatestAssessment(data.latestAssessment || null);
+        if (data.analytics?.syllabus?.subjectProgress) {
+          setSyllabusProgress(data.analytics.syllabus.subjectProgress);
+        }
         if (data.planOverview) setPlanOverview(data.planOverview);
         if (data.goal) {
           setDailyHours(data.goal.dailyHours);
@@ -542,514 +568,41 @@ export default function MyPlanPage() {
           </div>
         </div>
 
-        {/* Plan Overview Command Card */}
-        {planOverview && (
-          <div className="bg-white rounded-2xl border border-[#eadcdf] p-5 shadow-sm space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-extrabold text-[#1f1216]">
-                Plan Overview, Study Hours Till Date &amp; Trajectory (Synced with Dashboard Overview)
-              </h2>
-              <div className="flex flex-wrap gap-3 text-xs">
-                <Link href="/dashboard#study-history" className="font-bold text-[#7a0d27] hover:underline">
-                  View on Dashboard Overview →
-                </Link>
-                <Link href="/today" className="font-bold text-[#7a0d27] hover:underline">
-                  Open Today&apos;s Tasks →
-                </Link>
-              </div>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
-              <div className="p-3 rounded-xl bg-gradient-to-br from-[#7a0d27] to-[#4c0717] text-white">
-                <div className="text-[10px] font-bold text-[#f8d77d] uppercase">Studied Till Date</div>
-                <div className="text-lg font-extrabold mt-0.5">
-                  {studySummary?.totalStudyHoursTillDate ?? planOverview.totalStudyHoursTillDate ?? 0}h
-                </div>
-                <div className="text-[10px] text-[#f5dce2]">
-                  {formatMinutes(studySummary?.todayStudyMinutes ?? 0)} today &bull; {studySummary?.activeStudyDaysCount ?? 0}d active
-                </div>
-              </div>
-              <div className="p-3 rounded-xl bg-[#faf6f2] border border-[#eadcdf]">
-                <div className="text-[10px] font-bold text-[#6e5a60] uppercase">Start / Target Date</div>
-                <div className="font-bold text-[#1f1216] mt-0.5">
-                  {planOverview.startDate} → {planOverview.targetExamDate}
-                </div>
-                <div className="text-[10px] text-[#5d4249]">
-                  Est. finish: {planOverview.estimatedCompletionDate}
-                </div>
-              </div>
-              <div className="p-3 rounded-xl bg-[#faf6f2] border border-[#eadcdf]">
-                <div className="text-[10px] font-bold text-[#6e5a60] uppercase">Syllabus Topics</div>
-                <div className="font-bold text-[#1f1216] mt-0.5">
-                  {planOverview.completedTopics} done / {planOverview.remainingTopics} left (
-                  {planOverview.totalTopics} total)
-                </div>
-              </div>
-              <div className="p-3 rounded-xl bg-[#faf6f2] border border-[#eadcdf]">
-                <div className="text-[10px] font-bold text-[#6e5a60] uppercase">Daily Tasks Till Date</div>
-                <div className="font-bold text-emerald-800 mt-0.5">
-                  {studySummary?.dailyTasksTillDate.completed ?? 0}/
-                  {studySummary?.dailyTasksTillDate.total ?? 0} done
-                </div>
-                <div className="text-[10px] text-[#5d4249]">
-                  Today: {studySummary?.dailyTasksTillDate.todayCompleted ?? 0}/
-                  {studySummary?.dailyTasksTillDate.todayTotal ?? 0}
-                </div>
-              </div>
-              <div className="p-3 rounded-xl bg-[#faf6f2] border border-[#eadcdf]">
-                <div className="text-[10px] font-bold text-[#6e5a60] uppercase">Plan Pace &amp; Remaining</div>
-                <div className="font-bold text-[#7a0d27] mt-0.5">
-                  {planOverview.planAdherencePct ?? 0}% pace
-                </div>
-                <div className="text-[10px] text-[#5d4249]">
-                  {planOverview.estimatedRemainingHours}h left &bull; {studySummary?.planStats.completedScheduledSessions ?? 0}/{studySummary?.planStats.totalScheduledSessions ?? 0} blocks
-                </div>
-              </div>
-              <div className="p-3 rounded-xl bg-[#faf6f2] border border-[#eadcdf]">
-                <div className="text-[10px] font-bold text-[#6e5a60] uppercase">Current Phase</div>
-                <div className="font-bold text-[#7a0d27] mt-0.5 truncate" title={planOverview.currentPhase}>
-                  {planOverview.currentPhase}
-                </div>
-                <div className="text-[10px] text-[#5d4249] truncate">{planOverview.nextMilestone}</div>
-              </div>
-            </div>
-            <div className="grid sm:grid-cols-2 gap-4 pt-2 border-t border-[#f3e8eb]">
-              <div className="space-y-1.5">
-                <div className="text-xs font-bold text-[#1f1216]">Subject Time Allocation (Planned Weekly vs Logged Till Date)</div>
-                <div className="grid grid-cols-2 gap-1.5 text-[11px]">
-                  {planOverview.subjectAllocations.slice(0, 6).map((sa) => (
-                    <div key={sa.subjectId} className="flex justify-between p-2 rounded-lg bg-slate-50 border border-slate-200 gap-2">
-                      <span className="font-semibold truncate">{sa.subjectName}</span>
-                      <span className="font-bold text-[#7a0d27] shrink-0">
-                        {sa.weeklyHours}h/wk • {sa.loggedHoursTillDate ?? 0}h
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <div className="space-y-1.5">
-                <div className="text-xs font-bold text-[#1f1216]">Upcoming Chapter Deadlines</div>
-                <div className="space-y-1 text-[11px]">
-                  {planOverview.chapterDeadlines.slice(0, 4).map((cd) => (
-                    <div key={cd.chapterId} className="flex items-center justify-between p-1.5 rounded-lg bg-slate-50 border border-slate-200">
-                      <span className="truncate pr-2 font-medium">
-                        {cd.subjectName}: {cd.chapterTitle}
-                      </span>
-                      <span className="font-bold text-[#7a0d27] shrink-0">
-                        {cd.plannedDate} ({cd.status})
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Goal Filter & 4 AI-Recommended Study Plans */}
-        <div className="bg-white rounded-2xl border border-[#eadcdf] p-5 shadow-sm space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#7a0d27] flex items-center gap-1.5">
-                <Target className="w-3.5 h-3.5" />
-                Choose Your Exam Goal &amp; Compare Study Plans
-              </div>
-              <p className="text-xs text-[#5d4249] mt-0.5">
-                Pick what matters most right now. We calculate the right daily study hours from your syllabus and free routine — and give you 5 plan choices.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => recommendPlanOptions()}
-              disabled={optionsLoading || !goal}
-              className="px-4 py-2 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-extrabold flex items-center gap-1.5 disabled:opacity-50"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              {optionsLoading ? "Finding Best Plans..." : "Compare 5 Study Plans"}
-            </button>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
-            {(
-              [
-                { id: "COMPLETE_SYLLABUS", label: "Complete 100% Syllabus", acc: 72 },
-                { id: "SCORE_80_PLUS", label: "Score 80%+ Accuracy", acc: 82 },
-                { id: "BALANCED_EXAM_READY", label: "Balanced Prelims+Mains", acc: 75 },
-                { id: "FAST_TRACK_REVISION", label: "Fast-Track Revision", acc: 75 },
-                { id: "TOP_RANK_INTENSIVE", label: "Top Rank Mastery (85%+)", acc: 85 },
-              ] as const
-            ).map((gf) => (
-              <button
-                key={gf.id}
-                type="button"
-                onClick={() => {
-                  setGoalFilter(gf.id);
-                  setTargetAccuracyPct(gf.acc);
-                  if (goal) recommendPlanOptions(gf.id, gf.acc);
-                }}
-                className={`p-2.5 rounded-xl border text-left transition ${
-                  goalFilter === gf.id
-                    ? "bg-[#7a0d27] text-white border-[#7a0d27] font-extrabold shadow-sm"
-                    : "bg-[#faf6f2] text-[#3f2a30] border-[#e3cfd4] hover:border-[#cda3ae] font-bold"
-                }`}
-              >
-                <div className="text-[11px]">{gf.label}</div>
-                <div className={`text-[10px] mt-0.5 ${goalFilter === gf.id ? "text-[#f8dce3]" : "text-[#6e5a60]"}`}>
-                  Target Accuracy: {gf.acc}%+
-                </div>
-              </button>
-            ))}
-          </div>
-
-          {planAnalysis && (
-            <div className="p-4 rounded-xl bg-[#fdf4f6] border border-[#ebd2d8] space-y-2 text-xs">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="font-extrabold text-[#7a0d27]">{planAnalysis.analysisHeadline}</div>
-                <span className="px-2.5 py-1 rounded-lg bg-white border border-[#e3cfd4] font-extrabold text-[#1f1216]">
-                  Recommended: {planAnalysis.systemRecommendedDailyHours}h/day • Max Safe Free: {planAnalysis.maxSafeFreeHoursPerDay}h/day
-                </span>
-              </div>
-              <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-[#4b232d]">
-                {planAnalysis.analysisReasons.map((r) => (
-                  <li key={r}>{r}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {planOptions.length > 0 && (
-            <div className="grid md:grid-cols-2 gap-3 text-xs">
-              {planOptions.map((opt) => {
-                const isActiveOption = plan?.planOptionKey === opt.optionKey;
-                return (
-                  <div
-                    key={opt.optionKey}
-                    className={`p-4 rounded-xl border-2 space-y-2.5 ${
-                      isActiveOption ? "border-emerald-600 bg-emerald-50/40" : "border-[#eadcdf] bg-white"
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <span className="inline-block px-2 py-0.5 rounded-full bg-[#f3e6e9] text-[#7a0d27] text-[10px] font-extrabold">
-                          {opt.badge}
-                        </span>
-                        <div className="font-extrabold text-[#1f1216] text-sm mt-1">{opt.title}</div>
-                      </div>
-                      {isActiveOption && (
-                        <Badge tone="green">Active Plan</Badge>
-                      )}
-                    </div>
-                    <p className="text-[11px] text-[#4a373c]">{opt.tagline}</p>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[10px]">
-                      <div className="p-2 rounded-lg bg-[#faf6f2] border border-[#eadcdf]">
-                        <div className="text-[#6e5a60]">Daily / Weekly</div>
-                        <div className="font-extrabold text-[#7a0d27]">
-                          {opt.recommendedDailyHours}h ({opt.weeklyHours}h/wk)
-                        </div>
-                      </div>
-                      <div className="p-2 rounded-lg bg-[#faf6f2] border border-[#eadcdf]">
-                        <div className="text-[#6e5a60]">Est. Completion</div>
-                        <div className="font-extrabold text-[#1f1216]">
-                          {opt.estimatedCompletionDate ?? `${opt.recommendedDurationMonths} mo`}
-                        </div>
-                      </div>
-                      <div className="p-2 rounded-lg bg-[#faf6f2] border border-[#eadcdf]">
-                        <div className="text-[#6e5a60]">MCQs/day</div>
-                        <div className="font-extrabold text-[#1f1216]">{opt.dailyMcqTarget}</div>
-                      </div>
-                      <div className="p-2 rounded-lg bg-[#faf6f2] border border-[#eadcdf]">
-                        <div className="text-[#6e5a60]">Mocks/wk</div>
-                        <div className="font-extrabold text-[#1f1216]">{opt.weeklyMockCount}</div>
-                      </div>
-                    </div>
-                    {(opt.morningHoursPerWeek !== undefined ||
-                      opt.afternoonHoursPerWeek !== undefined ||
-                      opt.eveningHoursPerWeek !== undefined) && (
-                      <div className="text-[10px] text-[#5d4249] flex flex-wrap gap-3">
-                        <span>Morning: <strong>{opt.morningHoursPerWeek ?? 0}h/wk</strong></span>
-                        <span>Afternoon: <strong>{opt.afternoonHoursPerWeek ?? 0}h/wk</strong></span>
-                        <span>Evening: <strong>{opt.eveningHoursPerWeek ?? 0}h/wk</strong></span>
-                      </div>
-                    )}
-                    {(opt.advantages?.length || opt.tradeOffs?.length) ? (
-                      <div className="grid sm:grid-cols-2 gap-2 text-[10px]">
-                        {opt.advantages?.length ? (
-                          <div className="p-2 rounded-lg bg-emerald-50/70 text-emerald-900 border border-emerald-200/70">
-                            <div className="font-extrabold">Advantages</div>
-                            <ul className="list-disc pl-3.5 mt-0.5 space-y-0.5">
-                              {opt.advantages.map((a) => (
-                                <li key={a}>{a}</li>
-                              ))}
-                            </ul>
-                          </div>
-                        ) : null}
-                        {opt.tradeOffs?.length ? (
-                          <div className="p-2 rounded-lg bg-amber-50/70 text-amber-900 border border-amber-200/70">
-                            <div className="font-extrabold">Trade-offs</div>
-                            <ul className="list-disc pl-3.5 mt-0.5 space-y-0.5">
-                              {opt.tradeOffs.map((t) => (
-                                <li key={t}>{t}</li>
-                              ))}
-                            </ul>
-                          </div>
-                        ) : null}
-                      </div>
-                    ) : null}
-                    <div className="text-[10px] text-[#5e2937] font-bold">
-                      Split: {opt.allocationSplit.learnPct}% Learn • {opt.allocationSplit.revisePct}% Revise • {opt.allocationSplit.practicePct}% Practice • {opt.feasibilityStatus ?? opt.feasibilityLabel}
-                    </div>
-                    <div className="pt-1 flex items-center justify-between gap-2">
-                      <span className="text-[10px] text-[#6e5a60]">{opt.sessionsCount} upcoming sessions</span>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => activatePlanOption(opt.optionKey)}
-                        className={`px-3.5 py-1.5 rounded-lg text-[11px] font-extrabold ${
-                          isActiveOption
-                            ? "bg-emerald-700 text-white"
-                            : "bg-[#7a0d27] hover:bg-[#5e091e] text-white"
-                        }`}
-                      >
-                        {isActiveOption ? "Re-Apply This Plan" : "Select & Activate Plan"}
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* 9-Category Estimation & 4-Tier Feasibility Report */}
-        <FeasibilityBreakdownPanel
-          breakdown={plan?.timeBreakdown}
-          feasibility={plan?.feasibilityReport}
-        />
-
-        {/* Feasibility & Honest Coach Alert Strip */}
-        {report && roadmap && (
-          <div
-            className={`rounded-2xl border p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 ${
-              roadmap.isFeasibleWithinWindow
-                ? "bg-emerald-50/80 border-emerald-200 text-emerald-950"
-                : "bg-amber-50 border-amber-300 text-amber-950"
-            }`}
-          >
-            <div className="flex items-start gap-3">
-              {roadmap.isFeasibleWithinWindow ? (
-                <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
-              ) : (
-                <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
-              )}
-              <div className="space-y-1">
-                <div className="text-xs font-extrabold uppercase tracking-wider">
-                  {roadmap.isFeasibleWithinWindow
-                    ? "Realistic Pace Within Your Window"
-                    : `Feasibility Warning: ${roadmap.riskTopicsCount} Topics At Risk Within Remaining Days`}
-                </div>
-                <p className="text-xs leading-relaxed">{roadmap.feasibilityNote}</p>
-                <p className="text-[11px] opacity-85">{report.honestFeedbackSummary}</p>
-              </div>
-            </div>
-            <Link
-              href="/onboarding/exam-setup"
-              className="px-3.5 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-900 text-xs font-semibold shrink-0 text-center"
-            >
-              Edit Exam &amp; Routine Setup
-            </Link>
-          </div>
-        )}
-
         {message && (
           <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-900 font-medium">
             {message}
           </div>
         )}
 
-        {/* Pending Recovery / AI Proposals */}
-        {canRecovery && pendingProposals.length > 0 && (
-          <div className="space-y-3">
-            {pendingProposals.map((prop) => (
-              <div
-                key={prop.id}
-                className="bg-amber-50 border border-amber-200 rounded-2xl p-5 space-y-3"
-              >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <Badge tone="amber">
-                        {prop.isMinimumViable ? "Minimum Viable Plan" : prop.kind}
-                      </Badge>
-                      <h3 className="font-bold text-sm text-slate-900">{prop.title}</h3>
-                    </div>
-                    <p className="text-xs text-slate-700 mt-1">{prop.summary}</p>
-                  </div>
-                  <div className="flex gap-2 shrink-0">
-                    <button
-                      onClick={() => resolveProposal(prop.id, "APPROVED")}
-                      className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold"
-                    >
-                      Approve &amp; Apply
-                    </button>
-                    <button
-                      onClick={() => resolveProposal(prop.id, "DECLINED")}
-                      className="px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold"
-                    >
-                      Decline
-                    </button>
-                  </div>
-                </div>
-                <div className="grid sm:grid-cols-3 gap-2 text-xs">
-                  <div className="p-2.5 rounded-lg bg-white border border-amber-200">
-                    Moved to spare slots: <b>{prop.movedCount}</b>
-                  </div>
-                  <div className="p-2.5 rounded-lg bg-white border border-amber-200">
-                    Protected revisions/mocks: <b>{prop.protectedCount}</b>
-                  </div>
-                  <div className="p-2.5 rounded-lg bg-white border border-amber-200">
-                    Deferred lower-priority: <b>{prop.deferredCount}</b>
-                  </div>
-                </div>
-                <div className="text-[11px] text-amber-900 space-y-0.5">
-                  {prop.tradeOffs.map((t) => (
-                    <div key={t}>• {t}</div>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Plan Adjuster + Manual Block */}
-        <div className={`grid ${canRecovery ? "lg:grid-cols-2" : ""} gap-6`}>
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
-            <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-blue-700" />
-              Adjust Capacity &amp; Regenerate New Version
-            </h2>
-            <div className="grid sm:grid-cols-3 gap-3 items-end">
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Daily Hours
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={14}
-                  value={dailyHours}
-                  onChange={(e) => setDailyHours(Number(e.target.value))}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Months
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={36}
-                  value={durationMonths}
-                  onChange={(e) => setDurationMonths(Number(e.target.value))}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Unavailable Day
-                </label>
-                <input
-                  type="date"
-                  value={unavailableDate}
-                  onChange={(e) => setUnavailableDate(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-                />
-              </div>
-            </div>
-            <button
-              onClick={regeneratePlan}
-              disabled={busy}
-              className="w-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold py-2.5 px-4 rounded-xl"
-            >
-              {busy ? "Generating..." : "Save New Plan Version"}
-            </button>
-          </div>
-
-          {canRecovery && (
-            <form
-              onSubmit={addManualBlock}
-              className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3"
-            >
-              <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <Plus className="w-4 h-4 text-blue-700" />
-                Add Manual Study Block (Conflict-Checked)
-              </h2>
-              <div className="grid sm:grid-cols-2 gap-3">
-                <input
-                  value={manualTitle}
-                  onChange={(e) => setManualTitle(e.target.value)}
-                  required
-                  placeholder="e.g., Revise GST Council Notes"
-                  className="sm:col-span-2 px-3 py-2 rounded-lg border border-slate-300 text-xs"
-                />
-                <input
-                  type="date"
-                  value={manualDate}
-                  onChange={(e) => setManualDate(e.target.value)}
-                  className="px-3 py-2 rounded-lg border border-slate-300 text-xs"
-                />
-                <div className="flex gap-2">
-                  <input
-                    type="number"
-                    min={15}
-                    max={240}
-                    value={manualMinutes}
-                    onChange={(e) => setManualMinutes(Number(e.target.value))}
-                    className="w-20 px-2.5 py-2 rounded-lg border border-slate-300 text-xs"
-                  />
-                  <select
-                    value={manualType}
-                    onChange={(e) =>
-                      setManualType(e.target.value as "STUDY" | "REVISION" | "PRACTICE" | "MOCK")
-                    }
-                    className="flex-1 px-2.5 py-2 rounded-lg border border-slate-300 text-xs bg-white"
-                  >
-                    <option value="STUDY">Concept Study</option>
-                    <option value="REVISION">Revision</option>
-                    <option value="PRACTICE">MCQ Practice</option>
-                    <option value="MOCK">Mock Test</option>
-                  </select>
-                </div>
-              </div>
-              <button
-                type="submit"
-                className="w-full bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold py-2.5 rounded-xl"
-              >
-                Add to Schedule
-              </button>
-            </form>
-          )}
-        </div>
-
-        {/* 5 Connected Plans Navigation Tabs + Version History */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
+        {/* 7 Organized Study Plan Tabs */}
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-2 rounded-2xl border border-[#eadcdf] shadow-2xs">
+          <div className="flex flex-wrap items-center gap-1.5">
             {(
               [
-                { id: "DAILY", label: "Daily Schedule & Tasks" },
-                { id: "WEEKLY", label: "Weekly Timetable" },
-                { id: "MONTHLY", label: "Monthly Goals" },
-                { id: "HISTORY", label: "Daily Study History (Till Date)" },
-                { id: "ROADMAP", label: "Course & Exam Roadmap" },
-                { id: "COACH", label: "Tips & Plan History" },
+                { id: "OVERVIEW", label: "1. Overview" },
+                { id: "DAILY", label: "2. Daily Schedule" },
+                { id: "WEEKLY", label: "3. Weekly Timetable" },
+                { id: "MONTHLY", label: "4. Monthly Goals" },
+                { id: "SYLLABUS", label: "5. Syllabus Progress" },
+                {
+                  id: "RECOVERY",
+                  label: `6. Recovery & Backlog${
+                    missedCount + pendingProposals.length > 0
+                      ? ` (${missedCount + pendingProposals.length})`
+                      : ""
+                  }`,
+                },
+                { id: "SETTINGS", label: "7. Plan Settings" },
               ] as const
             ).map((t) => (
               <button
                 key={t.id}
+                type="button"
                 onClick={() => setView(t.id)}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
+                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition ${
                   view === t.id
-                    ? "bg-[#7a0d27] text-white"
-                    : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
+                    ? "bg-[#7a0d27] text-white shadow-xs"
+                    : "text-[#4b383d] hover:bg-[#faf6f2]"
                 }`}
               >
                 {t.label}
@@ -1057,20 +610,613 @@ export default function MyPlanPage() {
             ))}
           </div>
           {planVersions.length > 0 && (
-            <div className="flex items-center gap-2 text-xs text-slate-500">
-              <History className="w-3.5 h-3.5" />
+            <div className="flex items-center gap-1.5 text-[11px] text-[#6e5a60] px-2">
+              <History className="w-3.5 h-3.5 text-[#7a0d27]" />
               <span>
-                Versions:{" "}
-                {planVersions
-                  .slice(0, 4)
-                  .map((v) => `v${v.version} (${v.status})`)
-                  .join(" • ")}
+                Active: <b>v{plan?.version ?? 1}</b> ({planVersions.length} version{planVersions.length === 1 ? "" : "s"})
               </span>
             </div>
           )}
         </div>
 
-        {/* PLAN 5: Daily Conflict-Free Template */}
+        {/* TAB 1: PLAN OVERVIEW & STUDY HISTORY */}
+        {view === "OVERVIEW" && (
+          <div className="space-y-6">
+            {planOverview && (
+              <div className="bg-white rounded-2xl border border-[#eadcdf] p-5 shadow-sm space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-sm font-extrabold text-[#1f1216]">
+                    Plan Overview, Study Hours Till Date &amp; Trajectory (Synced with Dashboard Overview)
+                  </h2>
+                  <div className="flex flex-wrap gap-3 text-xs">
+                    <Link href="/dashboard#study-history" className="font-bold text-[#7a0d27] hover:underline">
+                      View on Dashboard Overview →
+                    </Link>
+                    <Link href="/today" className="font-bold text-[#7a0d27] hover:underline">
+                      Open Today&apos;s Tasks →
+                    </Link>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
+                  <div className="p-3 rounded-xl bg-gradient-to-br from-[#7a0d27] to-[#4c0717] text-white">
+                    <div className="text-[10px] font-bold text-[#f8d77d] uppercase">Studied Till Date</div>
+                    <div className="text-lg font-extrabold mt-0.5">
+                      {studySummary?.totalStudyHoursTillDate ?? planOverview.totalStudyHoursTillDate ?? 0}h
+                    </div>
+                    <div className="text-[10px] text-[#f5dce2]">
+                      {formatMinutes(studySummary?.todayStudyMinutes ?? 0)} today &bull; {studySummary?.activeStudyDaysCount ?? 0}d active
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-[#faf6f2] border border-[#eadcdf]">
+                    <div className="text-[10px] font-bold text-[#6e5a60] uppercase">Start / Target Date</div>
+                    <div className="font-bold text-[#1f1216] mt-0.5">
+                      {planOverview.startDate} → {planOverview.targetExamDate}
+                    </div>
+                    <div className="text-[10px] text-[#5d4249]">
+                      Est. finish: {planOverview.estimatedCompletionDate}
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-[#faf6f2] border border-[#eadcdf]">
+                    <div className="text-[10px] font-bold text-[#6e5a60] uppercase">Syllabus Mastered</div>
+                    <div className="font-bold text-[#1f1216] mt-0.5">
+                      {planOverview.completedTopics} done / {planOverview.remainingTopics} left (
+                      {planOverview.totalTopics} total)
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-[#faf6f2] border border-[#eadcdf]">
+                    <div className="text-[10px] font-bold text-[#6e5a60] uppercase">Daily Tasks Till Date</div>
+                    <div className="font-bold text-emerald-800 mt-0.5">
+                      {studySummary?.dailyTasksTillDate.completed ?? 0}/
+                      {studySummary?.dailyTasksTillDate.total ?? 0} done
+                    </div>
+                    <div className="text-[10px] text-[#5d4249]">
+                      In Progress: {studySummary?.dailyTasksTillDate.inProgress ?? 0} &bull; Pending: {studySummary?.dailyTasksTillDate.pending ?? 0}
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-[#faf6f2] border border-[#eadcdf]">
+                    <div className="text-[10px] font-bold text-[#6e5a60] uppercase">Plan Pace &amp; Remaining</div>
+                    <div className="font-bold text-[#7a0d27] mt-0.5">
+                      {planOverview.planAdherencePct ?? 0}% pace
+                    </div>
+                    <div className="text-[10px] text-[#5d4249]">
+                      {planOverview.estimatedRemainingHours}h left &bull; {studySummary?.planStats.completedScheduledSessions ?? 0}/{studySummary?.planStats.totalScheduledSessions ?? 0} blocks
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-[#faf6f2] border border-[#eadcdf]">
+                    <div className="text-[10px] font-bold text-[#6e5a60] uppercase">Current Phase</div>
+                    <div className="font-bold text-[#7a0d27] mt-0.5 truncate" title={planOverview.currentPhase}>
+                      {planOverview.currentPhase}
+                    </div>
+                    <div className="text-[10px] text-[#5d4249] truncate">{planOverview.nextMilestone}</div>
+                  </div>
+                </div>
+                <div className="grid sm:grid-cols-2 gap-4 pt-2 border-t border-[#f3e8eb]">
+                  <div className="space-y-1.5">
+                    <div className="text-xs font-bold text-[#1f1216]">Subject Time Allocation (Planned Weekly vs Logged Till Date)</div>
+                    <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                      {planOverview.subjectAllocations.slice(0, 6).map((sa) => (
+                        <div key={sa.subjectId} className="flex justify-between p-2 rounded-lg bg-slate-50 border border-slate-200 gap-2">
+                          <span className="font-semibold truncate">{sa.subjectName}</span>
+                          <span className="font-bold text-[#7a0d27] shrink-0">
+                            {sa.weeklyHours}h/wk • {sa.loggedHoursTillDate ?? 0}h
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="space-y-1.5">
+                    <div className="text-xs font-bold text-[#1f1216]">Upcoming Chapter Deadlines</div>
+                    <div className="space-y-1 text-[11px]">
+                      {planOverview.chapterDeadlines.slice(0, 4).map((cd) => (
+                        <div key={cd.chapterId} className="flex items-center justify-between p-1.5 rounded-lg bg-slate-50 border border-slate-200">
+                          <span className="truncate pr-2 font-medium">
+                            {cd.subjectName}: {cd.chapterTitle}
+                          </span>
+                          <span className="font-bold text-[#7a0d27] shrink-0">
+                            {cd.plannedDate} ({cd.status})
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <FeasibilityBreakdownPanel
+              breakdown={plan?.timeBreakdown}
+              feasibility={plan?.feasibilityReport}
+            />
+
+            {report && roadmap && (
+              <div
+                className={`rounded-2xl border p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 ${
+                  roadmap.isFeasibleWithinWindow
+                    ? "bg-emerald-50/80 border-emerald-200 text-emerald-950"
+                    : "bg-amber-50 border-amber-300 text-amber-950"
+                }`}
+              >
+                <div className="flex items-start gap-3">
+                  {roadmap.isFeasibleWithinWindow ? (
+                    <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
+                  ) : (
+                    <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+                  )}
+                  <div className="space-y-1">
+                    <div className="text-xs font-extrabold uppercase tracking-wider">
+                      {roadmap.isFeasibleWithinWindow
+                        ? "Realistic Pace Within Your Window"
+                        : `Feasibility Warning: ${roadmap.riskTopicsCount} Topics At Risk Within Remaining Days`}
+                    </div>
+                    <p className="text-xs leading-relaxed">{roadmap.feasibilityNote}</p>
+                    <p className="text-[11px] opacity-85">{report.honestFeedbackSummary}</p>
+                  </div>
+                </div>
+                <Link
+                  href="/onboarding/exam-setup"
+                  className="px-3.5 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-900 text-xs font-semibold shrink-0 text-center"
+                >
+                  Edit Exam &amp; Routine Setup
+                </Link>
+              </div>
+            )}
+
+            <StudyHistoryOverviewCard
+              studySummary={studySummary}
+              planOverview={planOverview}
+              currentView="my-plan"
+              onSyncPlanClick={() => syncStudyPlanWithProgress(false)}
+              syncingPlan={busy}
+            />
+          </div>
+        )}
+
+        {/* TAB 7: PLAN SETTINGS & 5-PLAN ARCHITECTURE */}
+        {view === "SETTINGS" && (
+          <div className="space-y-6">
+            <div className="bg-white rounded-2xl border border-[#eadcdf] p-5 shadow-sm space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#7a0d27] flex items-center gap-1.5">
+                    <Target className="w-3.5 h-3.5" />
+                    Choose Your Exam Goal &amp; Compare Study Plans
+                  </div>
+                  <p className="text-xs text-[#5d4249] mt-0.5">
+                    Pick what matters most right now. Updating plan settings preserves all completed tasks &amp; study logs safely.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => recommendPlanOptions()}
+                  disabled={optionsLoading || !goal}
+                  className="px-4 py-2 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-extrabold flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  {optionsLoading ? "Finding Best Plans..." : "Compare 5 Study Plans"}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
+                {(
+                  [
+                    { id: "COMPLETE_SYLLABUS", label: "Complete 100% Syllabus", acc: 72 },
+                    { id: "SCORE_80_PLUS", label: "Score 80%+ Accuracy", acc: 82 },
+                    { id: "BALANCED_EXAM_READY", label: "Balanced Prelims+Mains", acc: 75 },
+                    { id: "FAST_TRACK_REVISION", label: "Fast-Track Revision", acc: 75 },
+                    { id: "TOP_RANK_INTENSIVE", label: "Top Rank Mastery (85%+)", acc: 85 },
+                  ] as const
+                ).map((gf) => (
+                  <button
+                    key={gf.id}
+                    type="button"
+                    onClick={() => {
+                      setGoalFilter(gf.id);
+                      setTargetAccuracyPct(gf.acc);
+                      if (goal) recommendPlanOptions(gf.id, gf.acc);
+                    }}
+                    className={`p-2.5 rounded-xl border text-left transition ${
+                      goalFilter === gf.id
+                        ? "bg-[#7a0d27] text-white border-[#7a0d27] font-extrabold shadow-sm"
+                        : "bg-[#faf6f2] text-[#3f2a30] border-[#e3cfd4] hover:border-[#cda3ae] font-bold"
+                    }`}
+                  >
+                    <div className="text-[11px]">{gf.label}</div>
+                    <div className={`text-[10px] mt-0.5 ${goalFilter === gf.id ? "text-[#f8dce3]" : "text-[#6e5a60]"}`}>
+                      Target Accuracy: {gf.acc}%+
+                    </div>
+                  </button>
+                ))}
+              </div>
+
+              {planAnalysis && (
+                <div className="p-4 rounded-xl bg-[#fdf4f6] border border-[#ebd2d8] space-y-2 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="font-extrabold text-[#7a0d27]">{planAnalysis.analysisHeadline}</div>
+                    <span className="px-2.5 py-1 rounded-lg bg-white border border-[#e3cfd4] font-extrabold text-[#1f1216]">
+                      Recommended: {planAnalysis.systemRecommendedDailyHours}h/day • Max Safe Free: {planAnalysis.maxSafeFreeHoursPerDay}h/day
+                    </span>
+                  </div>
+                  <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-[#4b232d]">
+                    {planAnalysis.analysisReasons.map((r) => (
+                      <li key={r}>{r}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {planOptions.length > 0 && (
+                <div className="grid md:grid-cols-2 gap-3 text-xs">
+                  {planOptions.map((opt) => {
+                    const isActiveOption = plan?.planOptionKey === opt.optionKey;
+                    return (
+                      <div
+                        key={opt.optionKey}
+                        className={`p-4 rounded-xl border-2 space-y-2.5 ${
+                          isActiveOption ? "border-emerald-600 bg-emerald-50/40" : "border-[#eadcdf] bg-white"
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <span className="inline-block px-2 py-0.5 rounded-full bg-[#f3e6e9] text-[#7a0d27] text-[10px] font-extrabold">
+                              {opt.badge}
+                            </span>
+                            <div className="font-extrabold text-[#1f1216] text-sm mt-1">{opt.title}</div>
+                          </div>
+                          {isActiveOption && <Badge tone="green">Active Plan</Badge>}
+                        </div>
+                        <p className="text-[11px] text-[#4a373c]">{opt.tagline}</p>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[10px]">
+                          <div className="p-2 rounded-lg bg-[#faf6f2] border border-[#eadcdf]">
+                            <div className="text-[#6e5a60]">Daily / Weekly</div>
+                            <div className="font-extrabold text-[#7a0d27]">
+                              {opt.recommendedDailyHours}h ({opt.weeklyHours}h/wk)
+                            </div>
+                          </div>
+                          <div className="p-2 rounded-lg bg-[#faf6f2] border border-[#eadcdf]">
+                            <div className="text-[#6e5a60]">Est. Completion</div>
+                            <div className="font-extrabold text-[#1f1216]">
+                              {opt.estimatedCompletionDate ?? `${opt.recommendedDurationMonths} mo`}
+                            </div>
+                          </div>
+                          <div className="p-2 rounded-lg bg-[#faf6f2] border border-[#eadcdf]">
+                            <div className="text-[#6e5a60]">MCQs/day</div>
+                            <div className="font-extrabold text-[#1f1216]">{opt.dailyMcqTarget}</div>
+                          </div>
+                          <div className="p-2 rounded-lg bg-[#faf6f2] border border-[#eadcdf]">
+                            <div className="text-[#6e5a60]">Mocks/wk</div>
+                            <div className="font-extrabold text-[#1f1216]">{opt.weeklyMockCount}</div>
+                          </div>
+                        </div>
+                        <div className="pt-1 flex items-center justify-between gap-2">
+                          <span className="text-[10px] text-[#6e5a60]">{opt.sessionsCount} upcoming sessions</span>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => activatePlanOption(opt.optionKey)}
+                            className={`px-3.5 py-1.5 rounded-lg text-[11px] font-extrabold ${
+                              isActiveOption ? "bg-emerald-700 text-white" : "bg-[#7a0d27] hover:bg-[#5e091e] text-white"
+                            }`}
+                          >
+                            {isActiveOption ? "Re-Apply This Plan" : "Select & Activate Plan"}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+              <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-blue-700" />
+                Adjust Capacity &amp; Save New Version (Preserves Completed History)
+              </h2>
+              <div className="grid sm:grid-cols-3 gap-3 items-end">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Daily Hours</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={14}
+                    value={dailyHours}
+                    onChange={(e) => setDailyHours(Number(e.target.value))}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Months</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={36}
+                    value={durationMonths}
+                    onChange={(e) => setDurationMonths(Number(e.target.value))}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Unavailable Day</label>
+                  <input
+                    type="date"
+                    value={unavailableDate}
+                    onChange={(e) => setUnavailableDate(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  />
+                </div>
+              </div>
+              <button
+                onClick={regeneratePlan}
+                disabled={busy}
+                className="w-full bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-extrabold py-2.5 px-4 rounded-xl"
+              >
+                {busy ? "Generating..." : "Save New Plan Version"}
+              </button>
+            </div>
+
+            {planVersions.length > 0 && (
+              <div className="bg-white rounded-2xl border border-[#eadcdf] p-5 shadow-sm space-y-2.5">
+                <h3 className="text-sm font-bold text-[#1f1216]">Saved Plan Versions ({planVersions.length})</h3>
+                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+                  {planVersions.map((pv) => (
+                    <div key={pv.id} className="p-3 rounded-xl border border-[#eadcdf] bg-[#faf6f2]">
+                      <div className="flex items-center justify-between">
+                        <span className="font-extrabold text-[#7a0d27]">Version {pv.version}</span>
+                        <Badge tone={pv.status === "ACTIVE" ? "green" : "amber"}>{pv.status}</Badge>
+                      </div>
+                      <div className="text-[#1f1216] font-semibold mt-1 truncate">{pv.planTitle || "Study Plan"}</div>
+                      <div className="text-[11px] text-[#6e5a60]">
+                        {Math.round((pv.dailyTargetMinutes || 240) / 60 * 10) / 10}h/day &bull; {pv.startDate} → {pv.endDate}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {report && (
+              <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+                <div className="flex items-start gap-2.5">
+                  <ShieldAlert className="w-5 h-5 text-[#7a0d27] shrink-0 mt-0.5" />
+                  <div>
+                    <h2 className="text-sm font-bold text-slate-900">Honest Evidence &amp; Scheduling Formula</h2>
+                    <p className="text-xs text-slate-700 mt-1">{report.honestFeedbackSummary}</p>
+                    <p className="text-[11px] font-mono text-slate-500 mt-1">{report.priorityFormulaNote}</p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {latestAssessment && (
+              <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-bold text-slate-900">Latest Onboarding Diagnostic Baseline</h3>
+                  <Badge tone="blue">
+                    {latestAssessment.correctAnswers}/{latestAssessment.totalQuestions} Correct ({latestAssessment.accuracyPct}%)
+                  </Badge>
+                </div>
+                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+                  {latestAssessment.subjectBreakdown.map((sb) => (
+                    <div key={sb.subjectId} className="p-3 rounded-xl border border-slate-200 bg-slate-50">
+                      <div className="font-bold text-slate-900">{sb.subjectName}</div>
+                      <div className="text-[11px] text-slate-600 mt-0.5">
+                        Actual: <b>{sb.accuracyPct}%</b> • Self-Confidence: <b>{sb.selfConfidenceRating}/5</b>
+                      </div>
+                      <div className="text-[11px] text-amber-800 mt-1">{sb.confidenceGapNote}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 5: SYLLABUS PROGRESS */}
+        {view === "SYLLABUS" && (
+          <div className="bg-white rounded-2xl border border-[#eadcdf] p-5 shadow-sm space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-extrabold text-[#1f1216]">
+                  Official Syllabus Mastery Progress ({planOverview?.completedTopics ?? 0}/{planOverview?.totalTopics ?? 0} Topics)
+                </h2>
+                <p className="text-xs text-[#6e5a60]">
+                  Tracked separately from custom daily study checklists so reading a topic or checking off a daily task is never confused with syllabus mastery.
+                </p>
+              </div>
+              <Link
+                href="/syllabus"
+                className="px-3.5 py-2 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-extrabold"
+              >
+                Open Interactive Syllabus →
+              </Link>
+            </div>
+            <div className="grid sm:grid-cols-2 gap-3 text-xs">
+              {syllabusProgress.map((sp) => (
+                <div key={sp.subjectId} className="p-3.5 rounded-xl border border-[#eadcdf] bg-[#faf6f2]/70 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-[#1f1216]">{sp.nameEn}</span>
+                    <span className="font-extrabold text-[#7a0d27]">
+                      {sp.completedTopics}/{sp.totalTopics} ({sp.progressPct}%)
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-white border border-[#eadcdf] overflow-hidden">
+                    <div
+                      className="h-full rounded-full transition-all"
+                      style={{ width: `${sp.progressPct}%`, backgroundColor: sp.color || "#7a0d27" }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 6: RECOVERY & BACKLOG + PROPOSAL HISTORY */}
+        {view === "RECOVERY" && (
+          <div className="space-y-5">
+            {canRecovery && pendingProposals.length > 0 && (
+              <div className="space-y-3">
+                {pendingProposals.map((prop) => (
+                  <div
+                    key={prop.id}
+                    className="bg-amber-50 border border-amber-200 rounded-2xl p-5 space-y-3"
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <Badge tone="amber">
+                            {prop.isMinimumViable ? "Minimum Viable Plan" : prop.kind}
+                          </Badge>
+                          <h3 className="font-bold text-sm text-slate-900">{prop.title}</h3>
+                        </div>
+                        <p className="text-xs text-slate-700 mt-1">{prop.summary}</p>
+                      </div>
+                      <div className="flex gap-2 shrink-0">
+                        <button
+                          onClick={() => resolveProposal(prop.id, "APPROVED")}
+                          className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold"
+                        >
+                          Approve &amp; Apply
+                        </button>
+                        <button
+                          onClick={() => resolveProposal(prop.id, "DECLINED")}
+                          className="px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold"
+                        >
+                          Decline
+                        </button>
+                      </div>
+                    </div>
+                    <div className="grid sm:grid-cols-3 gap-2 text-xs">
+                      <div className="p-2.5 rounded-lg bg-white border border-amber-200">
+                        Moved to spare slots: <b>{prop.movedCount}</b>
+                      </div>
+                      <div className="p-2.5 rounded-lg bg-white border border-amber-200">
+                        Protected revisions/mocks: <b>{prop.protectedCount}</b>
+                      </div>
+                      <div className="p-2.5 rounded-lg bg-white border border-amber-200">
+                        Deferred lower-priority: <b>{prop.deferredCount}</b>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="bg-white rounded-2xl border border-[#eadcdf] p-5 shadow-sm space-y-3">
+              <h2 className="text-sm font-extrabold text-[#1f1216]">
+                Backlog Status &amp; Recovery History ({proposalHistory.length})
+              </h2>
+              <p className="text-xs text-[#6e5a60]">
+                {missedCount > 0
+                  ? `${missedCount} missed/overdue session(s) detected. Active proposals prevent duplicate generation on refresh and protect all revision & mock test blocks.`
+                  : "Zero missed backlog sessions — your preparation schedule is caught up."}
+              </p>
+              {proposalHistory.length > 0 && (
+                <div className="divide-y divide-slate-100">
+                  {proposalHistory.map((hp) => (
+                    <div key={hp.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div>
+                        <span className="font-bold text-[#1f1216] mr-2">{hp.title}</span>
+                        <Badge tone={hp.status === "APPROVED" ? "green" : "slate"}>{hp.status}</Badge>
+                        <div className="text-[11px] text-[#6e5a60] mt-0.5">
+                          Moved {hp.movedCount} &bull; Protected {hp.protectedCount} &bull; Deferred {hp.deferredCount}
+                        </div>
+                      </div>
+                      <span className="text-[11px] text-[#6e5a60]">
+                        {hp.resolvedAt ? new Date(hp.resolvedAt).toLocaleDateString() : ""}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <History className="w-4 h-4 text-[#7a0d27]" />
+                Adaptive Plan Adjustment Log ({adjustmentLogs.length})
+              </h3>
+              {adjustmentLogs.length === 0 ? (
+                <p className="text-xs text-slate-500">
+                  No adjustment events recorded yet.
+                </p>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {adjustmentLogs.map((log) => (
+                    <div key={log.id} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                      <div>
+                        <span className="font-bold text-slate-900">Plan v{log.planVersion}</span>{" "}
+                        <Badge tone="blue">{log.triggerReason}</Badge>
+                        <div className="text-slate-600 mt-0.5">{log.summary}</div>
+                      </div>
+                      <span className="text-[11px] text-slate-400 shrink-0">
+                        {new Date(log.createdAt).toLocaleDateString()}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 2 Add Manual Block (available inside Daily Schedule tab) */}
+        {view === "DAILY" && canRecovery && (
+          <form
+            onSubmit={addManualBlock}
+            className="bg-white rounded-2xl border border-[#eadcdf] p-5 shadow-sm space-y-3"
+          >
+            <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <Plus className="w-4 h-4 text-[#7a0d27]" />
+              Add Manual Study Block (Conflict-Checked)
+            </h2>
+            <div className="grid sm:grid-cols-4 gap-3">
+              <input
+                value={manualTitle}
+                onChange={(e) => setManualTitle(e.target.value)}
+                required
+                placeholder="e.g., Revise GST Council Notes"
+                className="sm:col-span-2 px-3 py-2 rounded-lg border border-slate-300 text-xs"
+              />
+              <input
+                type="date"
+                value={manualDate}
+                onChange={(e) => setManualDate(e.target.value)}
+                className="px-3 py-2 rounded-lg border border-slate-300 text-xs"
+              />
+              <div className="flex gap-2">
+                <input
+                  type="number"
+                  min={15}
+                  max={240}
+                  value={manualMinutes}
+                  onChange={(e) => setManualMinutes(Number(e.target.value))}
+                  className="w-16 px-2 py-2 rounded-lg border border-slate-300 text-xs"
+                />
+                <select
+                  value={manualType}
+                  onChange={(e) =>
+                    setManualType(e.target.value as "STUDY" | "REVISION" | "PRACTICE" | "MOCK")
+                  }
+                  className="flex-1 px-2 py-2 rounded-lg border border-slate-300 text-xs bg-white"
+                >
+                  <option value="STUDY">Study</option>
+                  <option value="REVISION">Revision</option>
+                  <option value="PRACTICE">MCQ</option>
+                  <option value="MOCK">Mock</option>
+                </select>
+              </div>
+            </div>
+            <button
+              type="submit"
+              className="px-4 py-2 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-bold"
+            >
+              Add to Schedule
+            </button>
+          </form>
+        )}
+
+        {/* TAB 2: Plan 5 Daily Clock Template */}
         {view === "DAILY" && report?.plan5DailyTemplate && (
           <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1161,228 +1307,80 @@ export default function MyPlanPage() {
           </div>
         )}
 
-        {/* PLAN 3: Monthly Targets */}
-        {view === "MONTHLY" && report?.plan3MonthlyTargets && (
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
-            <div>
-              <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <Target className="w-4 h-4 text-[#7a0d27]" />
-                Plan 3 — Monthly Targets &amp; Milestone Buffers
-              </h2>
-              <p className="text-[11px] text-slate-500">
-                Includes chapters, planned MCQs, revision blocks, mocks, and dedicated backlog catch-up buffer hours.
-              </p>
-            </div>
-            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {report.plan3MonthlyTargets.map((m) => (
-                <div
-                  key={m.monthNo}
-                  className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-extrabold text-[#7a0d27]">{m.label}</span>
-                    <Badge tone="amber">Buffer: {m.backlogBufferHours}h</Badge>
-                  </div>
-                  <div className="text-[11px] text-slate-700">
-                    <b>Subjects:</b> {m.subjects.join(", ")}
-                  </div>
-                  <div className="grid grid-cols-2 gap-1.5 text-[11px] text-slate-700 pt-1 border-t border-slate-200/80">
-                    <div>Topics Target: <b>{m.targetChapters}</b></div>
-                    <div>Sessions: <b>{m.targetSessions}</b></div>
-                    <div>MCQ Drill: <b>{m.targetMcqs}</b></div>
-                    <div>Revisions: <b>{m.revisionBlocks}</b></div>
-                    <div>Mocks: <b>{m.mockCount}</b></div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* PLANS 1 & 2: Course Roadmap (8 Phases) + Exam Stage Roadmap */}
-        {view === "ROADMAP" && report && roadmap && (
+        {/* PLAN 3: Monthly Targets & Complete Roadmap */}
+        {view === "MONTHLY" && (
           <div className="space-y-6">
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
+            {report?.plan3MonthlyTargets && (
+              <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
                 <div>
                   <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                    <Layers className="w-4 h-4 text-[#7a0d27]" />
-                    Plan 1 — Complete Course Roadmap (8 Structured Phases)
+                    <Target className="w-4 h-4 text-[#7a0d27]" />
+                    Monthly Goals &amp; Milestone Buffers
                   </h2>
                   <p className="text-[11px] text-slate-500">
-                    {roadmap.completedTopics} completed &bull; {roadmap.remainingTopics} remaining • Estimated{" "}
-                    {roadmap.estimatedRemainingHours}h left • Target completion: {roadmap.estimatedCompletionDate}
+                    Includes chapters, planned MCQs, revision blocks, mocks, and dedicated backlog catch-up buffer hours.
                   </p>
                 </div>
-                <Badge tone={roadmap.isFeasibleWithinWindow ? "green" : "amber"}>
-                  {roadmap.isFeasibleWithinWindow ? "Feasible Within Horizon" : "Over-Scoped Window"}
-                </Badge>
-              </div>
-              <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-3">
-                {roadmap.phases.map((p) => (
-                  <div
-                    key={p.phaseNo}
-                    className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-1.5"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-extrabold text-[#7a0d27]">Phase {p.phaseNo}</span>
-                      <span className="text-[11px] font-semibold text-slate-500">~{p.estimatedDays}d</span>
+                <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {report.plan3MonthlyTargets.map((m) => (
+                    <div
+                      key={m.monthNo}
+                      className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-extrabold text-[#7a0d27]">{m.label}</span>
+                        <Badge tone="amber">Buffer: {m.backlogBufferHours}h</Badge>
+                      </div>
+                      <div className="text-[11px] text-slate-700">
+                        <b>Subjects:</b> {m.subjects.join(", ")}
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5 text-[11px] text-slate-700 pt-1 border-t border-slate-200/80">
+                        <div>Topics Target: <b>{m.targetChapters}</b></div>
+                        <div>Sessions: <b>{m.targetSessions}</b></div>
+                        <div>MCQ Drill: <b>{m.targetMcqs}</b></div>
+                        <div>Revisions: <b>{m.revisionBlocks}</b></div>
+                        <div>Mocks: <b>{m.mockCount}</b></div>
+                      </div>
                     </div>
-                    <div className="text-xs font-bold text-slate-900">{p.title}</div>
-                    <div className="text-[11px] text-slate-600">{p.objective}</div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
 
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
-              <div>
-                <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                  <Compass className="w-4 h-4 text-[#7a0d27]" />
-                  Plan 2 — Exam Stage Transition Roadmap
-                </h2>
-                <p className="text-[11px] text-slate-500">
-                  Maps your transition across Foundation, Prelims Intensive, Integrated Mains, Language Paper 1, and Final Mock Calibration.
-                </p>
-              </div>
-              <div className="grid md:grid-cols-2 gap-3">
-                {report.plan2ExamRoadmap.map((st, idx) => (
-                  <div
-                    key={`${st.stage}-${idx}`}
-                    className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-1.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-slate-900">{st.stage}</span>
-                      <Badge tone={st.isTentative ? "amber" : "blue"}>
-                        {st.isTentative ? "Tentative Estimate" : "Fixed Window"} • {st.windowLabel}
-                      </Badge>
-                    </div>
-                    <div className="text-xs text-slate-700">{st.milestone}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* TAB 5: Honest Coach, 4-Way Distinctions & Audit History */}
-        {view === "COACH" && (
-          <div className="space-y-6">
-            {report && (
+            {report && roadmap && (
               <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
-                <div className="flex items-start gap-2.5">
-                  <ShieldAlert className="w-5 h-5 text-[#7a0d27] shrink-0 mt-0.5" />
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h2 className="text-sm font-bold text-slate-900">
-                      Honest Evidence &amp; Scheduling Formula
+                    <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                      <Layers className="w-4 h-4 text-[#7a0d27]" />
+                      Course Roadmap (8 Structured Phases)
                     </h2>
-                    <p className="text-xs text-slate-700 mt-1">{report.honestFeedbackSummary}</p>
-                    <p className="text-[11px] font-mono text-slate-500 mt-1">
-                      {report.priorityFormulaNote}
+                    <p className="text-[11px] text-slate-500">
+                      {roadmap.completedTopics} completed &bull; {roadmap.remainingTopics} remaining &bull; Target completion: {roadmap.estimatedCompletionDate}
                     </p>
                   </div>
-                </div>
-
-                <div className="grid md:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
-                  {[
-                    {
-                      title: "1. Confirmed Official Syllabus Scope",
-                      items: report.distinctions.confirmedOfficial,
-                      tone: "bg-emerald-50 border-emerald-200",
-                    },
-                    {
-                      title: "2. Student-Reported Inputs",
-                      items: report.distinctions.studentReported,
-                      tone: "bg-blue-50 border-blue-200",
-                    },
-                    {
-                      title: "3. Measured Performance Evidence",
-                      items: report.distinctions.measuredEvidence,
-                      tone: "bg-amber-50 border-amber-200",
-                    },
-                    {
-                      title: "4. AI Planning Estimates (Honest Bounds)",
-                      items: report.distinctions.aiEstimates,
-                      tone: "bg-slate-50 border-slate-200",
-                    },
-                  ].map((box) => (
-                    <div key={box.title} className={`p-4 rounded-xl border space-y-1.5 ${box.tone}`}>
-                      <div className="text-xs font-bold text-slate-900">{box.title}</div>
-                      <ul className="space-y-1 text-[11px] text-slate-700 list-disc pl-4">
-                        {box.items.map((item) => (
-                          <li key={item}>{item}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {latestAssessment && (
-              <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-bold text-slate-900">
-                    Latest Onboarding Diagnostic Baseline
-                  </h3>
-                  <Badge tone="blue">
-                    {latestAssessment.correctAnswers}/{latestAssessment.totalQuestions} Correct (
-                    {latestAssessment.accuracyPct}%)
+                  <Badge tone={roadmap.isFeasibleWithinWindow ? "green" : "amber"}>
+                    {roadmap.isFeasibleWithinWindow ? "Feasible Within Horizon" : "Over-Scoped Window"}
                   </Badge>
                 </div>
-                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
-                  {latestAssessment.subjectBreakdown.map((sb) => (
-                    <div key={sb.subjectId} className="p-3 rounded-xl border border-slate-200 bg-slate-50">
-                      <div className="font-bold text-slate-900">{sb.subjectName}</div>
-                      <div className="text-[11px] text-slate-600 mt-0.5">
-                        Actual: <b>{sb.accuracyPct}%</b> • Self-Confidence:{" "}
-                        <b>{sb.selfConfidenceRating}/5</b>
+                <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {roadmap.phases.map((p) => (
+                    <div
+                      key={p.phaseNo}
+                      className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-extrabold text-[#7a0d27]">Phase {p.phaseNo}</span>
+                        <span className="text-[11px] font-semibold text-slate-500">~{p.estimatedDays}d</span>
                       </div>
-                      <div className="text-[11px] text-amber-800 mt-1">{sb.confidenceGapNote}</div>
+                      <div className="text-xs font-bold text-slate-900">{p.title}</div>
+                      <div className="text-[11px] text-slate-600">{p.objective}</div>
                     </div>
                   ))}
                 </div>
               </div>
             )}
-
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
-              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <History className="w-4 h-4 text-[#7a0d27]" />
-                Adaptive Plan Adjustment Log ({adjustmentLogs.length})
-              </h3>
-              {adjustmentLogs.length === 0 ? (
-                <p className="text-xs text-slate-500">
-                  No adjustment events recorded yet. Regenerate a plan or approve a recovery proposal to log adaptive adjustments.
-                </p>
-              ) : (
-                <div className="divide-y divide-slate-100">
-                  {adjustmentLogs.map((log) => (
-                    <div key={log.id} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                      <div>
-                        <span className="font-bold text-slate-900">Plan v{log.planVersion}</span>{" "}
-                        <Badge tone="blue">{log.triggerReason}</Badge>
-                        <div className="text-slate-600 mt-0.5">{log.summary}</div>
-                      </div>
-                      <span className="text-[11px] text-slate-400 shrink-0">
-                        {new Date(log.createdAt).toLocaleDateString()}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
           </div>
-        )}
-
-        {/* DAILY STUDY HISTORY TAB (Synced with Overview) */}
-        {view === "HISTORY" && (
-          <StudyHistoryOverviewCard
-            studySummary={studySummary}
-            planOverview={planOverview}
-            currentView="my-plan"
-            onSyncPlanClick={() => syncStudyPlanWithProgress(false)}
-            syncingPlan={busy}
-          />
         )}
 
         {/* Scheduled Study Sessions & Personal Daily Study Tasks (for DAILY / WEEKLY / MONTHLY tabs) */}
@@ -1394,7 +1392,7 @@ export default function MyPlanPage() {
               </h2>
               <button
                 type="button"
-                onClick={() => setView("HISTORY")}
+                onClick={() => setView("OVERVIEW")}
                 className="text-xs font-bold text-[#7a0d27] hover:underline inline-flex items-center gap-1"
               >
                 <History className="w-3.5 h-3.5" /> View Completed Daily Study History ({studySummary?.totalStudyHoursTillDate ?? 0}h logged) →

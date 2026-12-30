@@ -27,6 +27,7 @@ export interface TimesheetPresetTask {
   trackedSecondsToday: number;
   completedCountToday: number;
   runningEntryId?: string;
+  pausedEntryId?: string;
 }
 
 export interface DailyTimesheetSummary {
@@ -52,10 +53,30 @@ export interface DailyTimesheetPayload {
   date: string;
   dayKey: DayKey;
   activeRunningEntry: DailyTimeEntry | null;
+  activeTimerEntry: DailyTimeEntry | null;
   entries: DailyTimeEntry[];
   routineTasks: TimesheetPresetTask[];
   studyPlanTasks: TimesheetPresetTask[];
   summary: DailyTimesheetSummary;
+}
+
+/**
+ * Computes exact elapsed seconds for any DailyTimeEntry across RUNNING, PAUSED, and COMPLETED states.
+ */
+export function computeEntryElapsedSeconds(
+  entry: DailyTimeEntry,
+  nowMs: number = Date.now()
+): number {
+  if (entry.status === "COMPLETED") {
+    return Math.max(0, entry.durationSeconds || 0);
+  }
+  const acc = Math.max(0, entry.accumulatedSeconds || 0);
+  if (entry.status === "PAUSED") {
+    return acc;
+  }
+  const startMs = Date.parse(entry.startedAtIso);
+  const activeDelta = Number.isNaN(startMs) ? 0 : Math.max(0, Math.round((nowMs - startMs) / 1000));
+  return acc + activeDelta;
 }
 
 const FITNESS_CATS = new Set<RoutineActivityCategory>(["GYM", "EXERCISE", "SPORTS", "GYM_SPORTS"]);
@@ -85,6 +106,7 @@ function getTimeRangeStats(entries: DailyTimeEntry[], sourceRefId?: string, task
   let trackedSecondsToday = 0;
   let completedCountToday = 0;
   let runningEntryId: string | undefined;
+  let pausedEntryId: string | undefined;
   const normalizedTitle = (taskTitle || "").trim().toLowerCase();
 
   for (const e of entries) {
@@ -93,13 +115,15 @@ function getTimeRangeStats(entries: DailyTimeEntry[], sourceRefId?: string, task
     if (!matchById && !matchByTitle) continue;
     if (e.status === "RUNNING") {
       runningEntryId = e.id;
+    } else if (e.status === "PAUSED") {
+      pausedEntryId = e.id;
     } else {
       trackedSecondsToday += e.durationSeconds;
       completedCountToday++;
     }
   }
 
-  return { trackedSecondsToday, completedCountToday, runningEntryId };
+  return { trackedSecondsToday, completedCountToday, runningEntryId, pausedEntryId };
 }
 
 export function buildDailyTimesheetView(params: {
@@ -116,6 +140,10 @@ export function buildDailyTimesheetView(params: {
   const allUserEntries = (db.dailyTimeEntries || []).filter((e) => e.userId === userId);
   const activeRunningEntry =
     allUserEntries.find((e) => e.status === "RUNNING") ?? null;
+  const activeTimerEntry =
+    activeRunningEntry ??
+    allUserEntries.find((e) => e.status === "PAUSED") ??
+    null;
 
   const entries = allUserEntries
     .filter((e) => e.date === targetDate)
@@ -243,6 +271,7 @@ export function buildDailyTimesheetView(params: {
     date: targetDate,
     dayKey,
     activeRunningEntry,
+    activeTimerEntry,
     entries,
     routineTasks,
     studyPlanTasks,
@@ -267,13 +296,13 @@ function finalizeRunningEntry(
   nowMs: number,
   notesOverride?: string
 ): DailyTimeEntry {
-  const startMs = Date.parse(entry.startedAtIso);
-  const elapsedSec = Number.isNaN(startMs)
-    ? Math.max(1, entry.durationSeconds || 60)
-    : Math.max(1, Math.round((nowMs - startMs) / 1000));
+  const computedElapsed = computeEntryElapsedSeconds(entry, nowMs);
+  const elapsedSec = Math.max(1, computedElapsed || entry.durationSeconds || 60);
   const nowIso = new Date(nowMs).toISOString();
 
   entry.endedAtIso = nowIso;
+  entry.pausedAtIso = undefined;
+  entry.accumulatedSeconds = elapsedSec;
   entry.durationSeconds = elapsedSec;
   entry.status = "COMPLETED";
   if (typeof notesOverride === "string" && notesOverride.trim()) {
@@ -281,7 +310,8 @@ function finalizeRunningEntry(
   }
   entry.updatedAt = nowIso;
 
-  // Credit tracked study time directly onto the linked StudySession or DailyStudyTask when stopped
+  // Credit tracked study time directly onto the linked StudySession or DailyStudyTask when stopped.
+  // Never mark a task/session COMPLETED implicitly just because time elapsed; completion requires explicit action.
   const addMins = Math.max(1, Math.round(elapsedSec / 60));
   let linkedSession: (typeof db.studySessions)[number] | undefined;
   let linkedTask: NonNullable<typeof db.dailyStudyTasks>[number] | undefined;
@@ -292,9 +322,8 @@ function finalizeRunningEntry(
     );
     if (linkedSession) {
       linkedSession.actualMinutes = (linkedSession.actualMinutes || 0) + addMins;
-      if (linkedSession.actualMinutes >= Math.round(linkedSession.scheduledMinutes * 0.8)) {
-        linkedSession.status = "COMPLETED";
-        linkedSession.completedAt = nowIso;
+      if (!linkedSession.taskStatus || linkedSession.taskStatus === "NOT_STARTED") {
+        linkedSession.taskStatus = "IN_PROGRESS";
       }
     } else if (entry.sourceRefId.startsWith("dtk_")) {
       linkedTask = (db.dailyStudyTasks || []).find(
@@ -370,9 +399,9 @@ export function startDailyTaskTimer(
   const nowIso = new Date(nowMs).toISOString();
   let autoStoppedEntry: DailyTimeEntry | null = null;
 
-  // Auto-stop any active running timer for this student so transitions (e.g. Wake Up -> Gym) happen seamlessly
+  // Auto-stop any active (RUNNING or PAUSED) timer for this student so strictly 1 timer runs per user
   for (const existing of db.dailyTimeEntries) {
-    if (existing.userId === userId && existing.status === "RUNNING") {
+    if (existing.userId === userId && (existing.status === "RUNNING" || existing.status === "PAUSED")) {
       autoStoppedEntry = finalizeRunningEntry(db, existing, nowMs);
     }
   }
@@ -391,6 +420,7 @@ export function startDailyTaskTimer(
     sourceRefId: input.sourceRefId,
     plannedMinutes: input.plannedMinutes,
     startedAtIso: nowIso,
+    accumulatedSeconds: 0,
     durationSeconds: 0,
     status: "RUNNING",
     notes: input.notes?.trim() || undefined,
@@ -415,6 +445,66 @@ export function stopDailyTaskTimer(
   if (!entry) return null;
   if (entry.status === "COMPLETED") return entry;
   return finalizeRunningEntry(db, entry, nowMs, notes);
+}
+
+export function pauseDailyTaskTimer(
+  db: DatabaseSchema,
+  userId: string,
+  entryId?: string,
+  nowMs: number = Date.now()
+): DailyTimeEntry | null {
+  const entry = (db.dailyTimeEntries || []).find(
+    (e) =>
+      e.userId === userId &&
+      e.status === "RUNNING" &&
+      (!entryId || e.id === entryId)
+  );
+  if (!entry) return null;
+
+  const totalSec = computeEntryElapsedSeconds(entry, nowMs);
+  const nowIso = new Date(nowMs).toISOString();
+  entry.accumulatedSeconds = totalSec;
+  entry.durationSeconds = totalSec;
+  entry.pausedAtIso = nowIso;
+  entry.status = "PAUSED";
+  entry.updatedAt = nowIso;
+  return entry;
+}
+
+export function resumeDailyTaskTimer(
+  db: DatabaseSchema,
+  userId: string,
+  entryId?: string,
+  nowMs: number = Date.now()
+): DailyTimeEntry | null {
+  const entries = db.dailyTimeEntries || [];
+  const target = entries.find(
+    (e) =>
+      e.userId === userId &&
+      (e.status === "PAUSED" || e.status === "RUNNING") &&
+      (!entryId || e.id === entryId)
+  );
+  if (!target) return null;
+  if (target.status === "RUNNING") return target;
+
+  // Enforce 1 active timer rule before resuming
+  for (const other of entries) {
+    if (
+      other.userId === userId &&
+      other.id !== target.id &&
+      (other.status === "RUNNING" || other.status === "PAUSED")
+    ) {
+      finalizeRunningEntry(db, other, nowMs);
+    }
+  }
+
+  const nowIso = new Date(nowMs).toISOString();
+  target.accumulatedSeconds = Math.max(0, target.accumulatedSeconds ?? target.durationSeconds ?? 0);
+  target.startedAtIso = nowIso;
+  target.pausedAtIso = undefined;
+  target.status = "RUNNING";
+  target.updatedAt = nowIso;
+  return target;
 }
 
 export function logManualDailyTaskEntry(
@@ -476,9 +566,8 @@ export function logManualDailyTaskEntry(
     if (linked) {
       const addMins = Math.round(durationSeconds / 60);
       linked.actualMinutes = (linked.actualMinutes || 0) + addMins;
-      if (linked.actualMinutes >= Math.round(linked.scheduledMinutes * 0.8)) {
-        linked.status = "COMPLETED";
-        linked.completedAt = nowIso;
+      if (!linked.taskStatus || linked.taskStatus === "NOT_STARTED") {
+        linked.taskStatus = "IN_PROGRESS";
       }
     }
   }

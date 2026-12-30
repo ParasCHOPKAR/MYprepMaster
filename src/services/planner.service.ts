@@ -1525,12 +1525,15 @@ function weeklyHoursOrFallback(plan: StudyPlan): number {
  */
 export function createRecoveryProposal(
   db: DatabaseSchema,
-  userId: string
+  userId: string,
+  options?: { force?: boolean }
 ): PlanProposal | null {
   const today = todayIsoDate();
   const activePlan = db.studyPlans.find(
     (p) => p.userId === userId && p.status === "ACTIVE"
   );
+  const planId = activePlan?.id || "manual";
+  const planVersion = activePlan?.version ?? 1;
   const maxDailyCapacity = Math.round((activePlan?.dailyTargetMinutes ?? 240) * 1.15);
 
   const missed = db.studySessions
@@ -1542,6 +1545,35 @@ export function createRecoveryProposal(
     .sort((a, b) => (b.priorityScore ?? 50) - (a.priorityScore ?? 50));
 
   if (missed.length === 0) return null;
+
+  const missedIdsSignature = missed.map((m) => m.id).sort().join(",");
+  const recoverySignature = `${planId}:v${planVersion}:cap${maxDailyCapacity}:${missedIdsSignature}`;
+
+  // Return existing active PENDING recovery proposal idempotently for identical plan version & recovery state
+  const existingPending = db.planProposals.find(
+    (p) =>
+      p.userId === userId &&
+      p.kind === "RECOVERY" &&
+      p.status === "PENDING" &&
+      p.recoverySignature === recoverySignature
+  );
+  if (existingPending) {
+    return existingPending;
+  }
+
+  // Respect an explicit user DECLINE for this exact recovery snapshot unless manually requested via UI button
+  if (!options?.force) {
+    const alreadyDeclined = db.planProposals.find(
+      (p) =>
+        p.userId === userId &&
+        p.kind === "RECOVERY" &&
+        p.status === "DECLINED" &&
+        p.recoverySignature === recoverySignature
+    );
+    if (alreadyDeclined) {
+      return null;
+    }
+  }
 
   const protectedCount = db.studySessions.filter(
     (s) =>
@@ -1614,14 +1646,23 @@ export function createRecoveryProposal(
     );
   }
 
-  // Replace any previous PENDING recovery proposal for cleanliness
+  // Remove only stale PENDING recovery proposals whose signature changed (never purge APPROVED/DECLINED history)
   db.planProposals = db.planProposals.filter(
-    (p) => !(p.userId === userId && p.kind === "RECOVERY" && p.status === "PENDING")
+    (p) =>
+      !(
+        p.userId === userId &&
+        p.kind === "RECOVERY" &&
+        p.status === "PENDING" &&
+        p.recoverySignature !== recoverySignature
+      )
   );
 
   const proposal: PlanProposal = {
     id: generateId("prop"),
     userId,
+    planId,
+    planVersion,
+    recoverySignature,
     kind: "RECOVERY",
     title: isMinimumViable
       ? `Minimum Viable Recovery Plan (${missed.length} missed items)`
@@ -1767,13 +1808,39 @@ export function evaluateAutomaticPlanAdjustments(
     sessionType: "PRACTICE",
   }));
 
+  const activePlan = db.studyPlans.find(
+    (p) => p.userId === userId && p.status === "ACTIVE"
+  );
+  const planId = activePlan?.id || "manual";
+  const planVersion = activePlan?.version ?? 1;
+  const targetSubjectsSig = weakSubs.map((w) => `${w.subjectId}:${w.accuracy}`).join(",") || `acc:${context?.latestAccuracy ?? 55}`;
+  const remediationSig = `ai_rem:${planId}:v${planVersion}:${today}:${targetSubjectsSig}`;
+
+  const existingRemediation = db.planProposals.find(
+    (p) =>
+      p.userId === userId &&
+      p.kind === "AI_SUGGESTION" &&
+      p.status === "PENDING" &&
+      p.recoverySignature === remediationSig
+  );
+  if (existingRemediation) return existingRemediation;
+
   db.planProposals = db.planProposals.filter(
-    (p) => !(p.userId === userId && p.kind === "AI_SUGGESTION" && p.status === "PENDING")
+    (p) =>
+      !(
+        p.userId === userId &&
+        p.kind === "AI_SUGGESTION" &&
+        p.status === "PENDING" &&
+        p.recoverySignature !== remediationSig
+      )
   );
 
   const proposal: PlanProposal = {
     id: generateId("prop"),
     userId,
+    planId,
+    planVersion,
+    recoverySignature: remediationSig,
     kind: "AI_SUGGESTION",
     title: `Accuracy Remediation Adjustment (Below ${targetAcc}% Target)`,
     reason:

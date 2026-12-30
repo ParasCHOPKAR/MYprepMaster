@@ -69,10 +69,17 @@ import {
 } from "../src/lib/utils/ist-time";
 import {
   buildDailyTimesheetView,
+  computeEntryElapsedSeconds,
   logManualDailyTaskEntry,
+  pauseDailyTaskTimer,
+  resumeDailyTaskTimer,
   startDailyTaskTimer,
   stopDailyTaskTimer,
 } from "../src/services/timesheet.service";
+import {
+  summarizeCombinedTodayTasks,
+  summarizeDailyStudyTaskBuckets,
+} from "../src/services/progress-metrics.service";
 import {
   buildBreadcrumbTrail,
   pickBreadcrumbLabel,
@@ -3443,4 +3450,199 @@ test("59. Production dashboard shows zero fake metrics, zero unsaved routine com
     0,
     "Zero auto-generated backlog blocks stored for CUSTOM_SELF student"
   );
+});
+
+test("60. Mutually exclusive task progress invariant & strict separation from syllabus mastery", () => {
+  const db = createSeedData({ includeDemoData: false });
+  const userId = "usr_prog_test_1";
+  db.users.push({
+    id: userId,
+    fullName: "Progress Test Student",
+    email: "progress@example.com",
+    passwordHash: "hash",
+    role: "student",
+    planCode: "PRO",
+    status: "active",
+    emailVerified: true,
+    onboardingCompleted: true,
+    preferredLanguage: "EN",
+    timezone: "Asia/Kolkata",
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  });
+  const todayStr = getIstDateKey();
+
+  // Create 5 custom topics: mark 1 COMPLETED, 2 IN_PROGRESS, leave 2 PENDING => Total=5, Comp=1, InProg=2, Pend=2, Pct=20%
+  const created = createDailyStudyTasksForUser(db, userId, {
+    studyDate: todayStr,
+    subjectId: "sub_pol",
+    subjectName: "Indian Polity",
+    chapterId: "ch_pol_fr",
+    chapterName: "Fundamental Rights",
+    sessionName: "Morning",
+    sessionStartTime: "06:00",
+    sessionEndTime: "08:00",
+    topics: [
+      { topicName: "Article 12", durationMinutes: 30, priority: "HIGH" },
+      { topicName: "Article 13", durationMinutes: 30, priority: "HIGH" },
+      { topicName: "Article 14", durationMinutes: 30, priority: "MEDIUM" },
+      { topicName: "Article 19", durationMinutes: 30, priority: "MEDIUM" },
+      { topicName: "Article 21", durationMinutes: 30, priority: "LOW" },
+    ],
+  });
+  assert.equal(created.createdTasks.length, 5);
+  const [t1, t2, t3] = created.createdTasks;
+  // Link first task to a syllabus topicId to assert explicit separation of Daily Task vs Topic Mastery
+  const sampleTopic = db.topics.find((t) => t.status === "PUBLISHED")!;
+  t1.topicId = sampleTopic.id;
+
+  updateDailyStudyTaskForUser(db, userId, t1.id, { status: "COMPLETED" });
+  updateDailyStudyTaskForUser(db, userId, t2.id, { status: "IN_PROGRESS" });
+  updateDailyStudyTaskForUser(db, userId, t3.id, { status: "IN_PROGRESS" });
+
+  const dailyProg = computeDailyTaskProgress(db, userId, todayStr);
+  assert.equal(dailyProg.totalTasks, 5);
+  assert.equal(dailyProg.completedTasks, 1);
+  assert.equal(dailyProg.inProgressTasks, 2);
+  assert.equal(dailyProg.pendingTasks, 2);
+  assert.equal(
+    dailyProg.completedTasks + dailyProg.inProgressTasks + dailyProg.pendingTasks,
+    dailyProg.totalTasks
+  );
+  assert.equal(dailyProg.dailyCompletionPct, 20);
+
+  // Command centre and shared helper must agree 100%, and lesson-only LEARNING_COMPLETED stays In Progress
+  const cmd = getStudentCommandCentre(db, userId);
+  assert.equal(cmd.fiveQuestions.tasksTotalCount, 5);
+  assert.equal(cmd.fiveQuestions.tasksCompletedCount, 1);
+  assert.equal(cmd.fiveQuestions.tasksInProgressCount, 2);
+  assert.equal(cmd.fiveQuestions.tasksPendingCount, 2);
+  assert.equal(cmd.fiveQuestions.tasksCompletionPct, 20);
+
+  const combinedWithLearning = summarizeCombinedTodayTasks(created.createdTasks, [
+    { status: "LEARNING_COMPLETED" },
+    { status: "PRACTICE_COMPLETED" },
+  ]);
+  assert.equal(combinedWithLearning.total, 7);
+  assert.equal(combinedWithLearning.completed, 2);
+  assert.equal(combinedWithLearning.inProgress, 3);
+  assert.equal(combinedWithLearning.pending, 2);
+
+  // Completing custom daily task MUST NOT mark TopicProgress MASTERED
+  const tp = db.topicProgress.find((p) => p.userId === userId && p.topicId === sampleTopic.id);
+  assert.equal(tp, undefined, "Daily task completion must never auto-mark official TopicProgress MASTERED");
+  assert.equal(summarizeDailyStudyTaskBuckets([]).completionPct, 0);
+});
+
+test("61. Idempotent recovery proposals preserve history and pause/resume timer excludes paused idle time", async () => {
+  const db = createSeedData({ includeDemoData: false });
+  const userId = "usr_rec_timer_1";
+  db.users.push({
+    id: userId,
+    fullName: "Timer & Recovery Student",
+    email: "timerrec@example.com",
+    passwordHash: "hash",
+    role: "student",
+    planCode: "PRO",
+    status: "active",
+    emailVerified: true,
+    onboardingCompleted: true,
+    preferredLanguage: "EN",
+    timezone: "Asia/Kolkata",
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  });
+  db.studyPlans.push({
+    id: "plan_v3",
+    userId,
+    goalId: "goal_1",
+    version: 3,
+    dailyTargetMinutes: 240,
+    startDate: "2026-12-01",
+    endDate: "2027-03-01",
+    totalDays: 90,
+    status: "ACTIVE",
+    createdAt: new Date().toISOString(),
+  });
+  db.studySessions.push({
+    id: "ses_missed_1",
+    planId: "plan_v3",
+    userId,
+    date: "2026-12-10",
+    title: "Missed Polity Lecture",
+    sessionType: "STUDY",
+    scheduledMinutes: 60,
+    actualMinutes: 0,
+    status: "MISSED",
+  });
+
+  // 1. Recovery proposal must be strictly idempotent across repeated triggers (page refreshes/retries)
+  const p1 = createRecoveryProposal(db, userId);
+  const p2 = createRecoveryProposal(db, userId);
+  assert.ok(p1 && p2);
+  assert.equal(p1.id, p2.id, "Repeated recovery evaluation must return identical proposal id");
+  assert.equal(p1.planId, "plan_v3");
+  assert.equal(p1.planVersion, 3);
+  assert.ok(p1.recoverySignature && p1.recoverySignature.includes("ses_missed_1"));
+
+  // Declining suppresses auto-recreation on background check while preserving history
+  resolvePlanProposal(db, userId, p1.id, "DECLINED");
+  const afterDeclineAuto = createRecoveryProposal(db, userId, { force: false });
+  assert.equal(afterDeclineAuto, null, "Must not re-spam identical proposal right after decline");
+  assert.equal(
+    db.planProposals.filter((p) => p.userId === userId && p.status === "DECLINED").length,
+    1
+  );
+
+  // Explicit user request with force:true creates new proposal without erasing DECLINED history
+  const forcedProp = createRecoveryProposal(db, userId, { force: true });
+  assert.ok(forcedProp && forcedProp.id !== p1.id);
+  resolvePlanProposal(db, userId, forcedProp.id, "APPROVED");
+  assert.equal(db.planProposals.filter((p) => p.userId === userId).length, 2, "Must retain both DECLINED and APPROVED history");
+
+  // 2. Timer Start -> Pause (after 20m) -> 30m Idle Break -> Resume -> Run 10m -> Stop = 30m exact (not 60m)
+  const tStart = Date.parse("2026-12-30T04:00:00.000Z");
+  const tPause = Date.parse("2026-12-30T04:20:00.000Z"); // +20m active
+  const tResume = Date.parse("2026-12-30T04:50:00.000Z"); // +30m paused break
+  const tStop = Date.parse("2026-12-30T05:00:00.000Z"); // +10m active
+
+  const started = startDailyTaskTimer(
+    db,
+    userId,
+    { taskTitle: "Constitutional Bodies", category: "STUDY_LEARNING", sourceType: "CUSTOM", date: "2026-12-30" },
+    tStart
+  );
+  const paused = pauseDailyTaskTimer(db, userId, started.startedEntry.id, tPause);
+  assert.ok(paused);
+  assert.equal(paused.status, "PAUSED");
+  assert.equal(paused.accumulatedSeconds, 1200);
+  assert.equal(computeEntryElapsedSeconds(paused, tResume), 1200, "Paused timer must NOT accrue elapsed time while idle");
+
+  // Verify Mongoose DailyTimeEntryModel validates PAUSED status
+  const pausedDoc = new DailyTimeEntryModel({
+    entryId: paused.id,
+    userId,
+    date: paused.date,
+    taskTitle: paused.taskTitle,
+    category: paused.category,
+    sourceType: paused.sourceType,
+    startedAtIso: paused.startedAtIso,
+    pausedAtIso: paused.pausedAtIso,
+    accumulatedSeconds: paused.accumulatedSeconds,
+    durationSeconds: paused.durationSeconds,
+    status: "PAUSED",
+  });
+  await pausedDoc.validate();
+
+  const resumed = resumeDailyTaskTimer(db, userId, paused.id, tResume);
+  assert.ok(resumed && resumed.status === "RUNNING");
+  assert.equal(resumed.accumulatedSeconds, 1200);
+
+  const stopped = stopDailyTaskTimer(db, userId, resumed.id, "Completed Constitutional Bodies", tStop);
+  assert.ok(stopped && stopped.status === "COMPLETED");
+  assert.equal(stopped.durationSeconds, 1800, "20m + 10m = 1800s (30m break excluded)");
+
+  const view = buildDailyTimesheetView({ db, userId, date: "2026-12-30" });
+  assert.equal(view.activeRunningEntry, null);
+  assert.equal(view.activeTimerEntry, null);
 });

@@ -280,6 +280,16 @@ export const timesheetStopSchema = z.object({
   markTaskCompleted: z.boolean().optional(),
 });
 
+export const timesheetPauseSchema = z.object({
+  action: z.literal("pause"),
+  entryId: z.string().optional(),
+});
+
+export const timesheetResumeSchema = z.object({
+  action: z.literal("resume"),
+  entryId: z.string().optional(),
+});
+
 export const timesheetManualSchema = z.object({
   action: z.literal("log-manual"),
   taskTitle: z.string().min(1, "Task title required").max(120),

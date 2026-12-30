@@ -15,13 +15,24 @@ export async function GET(req: Request) {
 
   const { searchParams } = new URL(req.url);
   const date = searchParams.get("date");
+  const page = Number(searchParams.get("page") || "0");
+  const limit = Number(searchParams.get("limit") || "0");
 
   const db = await readDbAsync();
-  const sessions = db.studySessions
+  const filtered = db.studySessions
     .filter((s) => s.userId === auth.user.id && (!date || s.date === date))
     .sort((a, b) => a.date.localeCompare(b.date));
 
-  return NextResponse.json({ sessions });
+  const totalCount = filtered.length;
+  let sessions = filtered;
+  if (limit > 0 && Number.isFinite(limit)) {
+    const safeLimit = Math.min(200, Math.max(1, Math.floor(limit)));
+    const safePage = page > 0 && Number.isFinite(page) ? Math.floor(page) : 1;
+    const startIdx = (safePage - 1) * safeLimit;
+    sessions = filtered.slice(startIdx, startIdx + safeLimit);
+  }
+
+  return NextResponse.json({ sessions, totalCount });
 }
 
 export async function POST(req: Request) {

@@ -31,6 +31,10 @@ export async function GET(req: Request) {
   const scope = searchParams.get("scope") || "day"; // "day" | "all"
   const statusFilter = searchParams.get("status"); // "PENDING" | "IN_PROGRESS" | "COMPLETED"
   const subjectFilter = searchParams.get("subjectId");
+  const searchFilter = (searchParams.get("q") || "").trim().toLowerCase();
+  const includeCatalog = searchParams.get("includeCatalog") !== "0";
+  const pageParam = Number(searchParams.get("page") || "0");
+  const limitParam = Number(searchParams.get("limit") || "0");
 
   try {
     const [db, routineData] = await Promise.all([
@@ -38,25 +42,28 @@ export async function GET(req: Request) {
       loadStudentRoutineForUser(auth.user.id),
     ]);
 
+    const commitments = routineData.hasSavedRoutine ? routineData.commitments : [];
     const activeGoal = db.userGoals.find((g) => g.userId === auth.user.id && g.isActive);
-    const catalog = getSubjectAndChapterCatalogForUser(db, auth.user.id);
+    const catalog = includeCatalog
+      ? getSubjectAndChapterCatalogForUser(db, auth.user.id)
+      : undefined;
     const sessionInfo = getStudentDailySessions(
       db,
       auth.user.id,
       targetDate,
-      routineData.commitments
+      commitments
     );
     const capacity = computeDayCapacitySummary(
       db,
       auth.user.id,
       targetDate,
-      routineData.commitments
+      commitments
     );
     const progress = computeDailyTaskProgress(
       db,
       auth.user.id,
       targetDate,
-      routineData.commitments
+      commitments
     );
 
     const allUserTasks = (db.dailyStudyTasks || []).filter(
@@ -73,14 +80,31 @@ export async function GET(req: Request) {
     if (subjectFilter && subjectFilter !== "ALL") {
       tasks = tasks.filter((t) => t.subjectId === subjectFilter);
     }
+    if (searchFilter) {
+      tasks = tasks.filter(
+        (t) =>
+          t.topicName.toLowerCase().includes(searchFilter) ||
+          t.chapterName.toLowerCase().includes(searchFilter) ||
+          t.subjectName.toLowerCase().includes(searchFilter)
+      );
+    }
+
+    const totalMatchingTasks = tasks.length;
+    if (limitParam > 0 && Number.isFinite(limitParam)) {
+      const safeLimit = Math.min(200, Math.max(1, Math.floor(limitParam)));
+      const safePage = pageParam > 0 && Number.isFinite(pageParam) ? Math.floor(pageParam) : 1;
+      const startIdx = (safePage - 1) * safeLimit;
+      tasks = tasks.slice(startIdx, startIdx + safeLimit);
+    }
 
     return NextResponse.json({
       studyDate: targetDate,
       planningMode: activeGoal?.dailyPlanningMode || "CUSTOM_SELF",
       examType: activeGoal?.examGroup || "GROUP_B",
       tasks,
+      totalMatchingTasks,
       allTasksCount: allUserTasks.length,
-      catalog,
+      ...(catalog ? { catalog } : {}),
       sessions: sessionInfo.sessions,
       isWeeklyOffDay: sessionInfo.isWeeklyOffDay,
       capacity,
@@ -105,6 +129,7 @@ export async function POST(req: Request) {
 
   try {
     const routineData = await loadStudentRoutineForUser(auth.user.id);
+    const commitments = routineData.hasSavedRoutine ? routineData.commitments : [];
 
     if (action === "set-planning-mode") {
       const mode = body.mode;
@@ -128,13 +153,13 @@ export async function POST(req: Request) {
           db,
           auth.user.id,
           dateStr,
-          routineData.commitments
+          commitments
         );
         const progress = computeDailyTaskProgress(
           db,
           auth.user.id,
           dateStr,
-          routineData.commitments
+          commitments
         );
         return { ...res, progress };
       });
@@ -167,13 +192,13 @@ export async function POST(req: Request) {
           ...parsed.data,
           source: "SELF_CREATED",
         },
-        routineData.commitments
+        commitments
       );
       const progress = computeDailyTaskProgress(
         db,
         auth.user.id,
         parsed.data.studyDate,
-        routineData.commitments
+        commitments
       );
       return { ...res, progress };
     });
@@ -205,6 +230,7 @@ export async function PATCH(req: Request) {
 
   try {
     const routineData = await loadStudentRoutineForUser(auth.user.id);
+    const commitments = routineData.hasSavedRoutine ? routineData.commitments : [];
     const outcome = await mutateDbAsync((db) => {
       const updatedTask = updateDailyStudyTaskForUser(
         db,
@@ -217,13 +243,13 @@ export async function PATCH(req: Request) {
         db,
         auth.user.id,
         updatedTask.studyDate,
-        routineData.commitments
+        commitments
       );
       const progress = computeDailyTaskProgress(
         db,
         auth.user.id,
         updatedTask.studyDate,
-        routineData.commitments
+        commitments
       );
       return { task: updatedTask, capacity, progress };
     });
@@ -253,6 +279,7 @@ export async function DELETE(req: Request) {
 
   try {
     const routineData = await loadStudentRoutineForUser(auth.user.id);
+    const commitments = routineData.hasSavedRoutine ? routineData.commitments : [];
     const outcome = await mutateDbAsync((db) => {
       const deleted = deleteDailyStudyTaskForUser(db, auth.user.id, id);
       if (!deleted) return null;
@@ -260,13 +287,13 @@ export async function DELETE(req: Request) {
         db,
         auth.user.id,
         targetDate,
-        routineData.commitments
+        commitments
       );
       const capacity = computeDayCapacitySummary(
         db,
         auth.user.id,
         targetDate,
-        routineData.commitments
+        commitments
       );
       return { deleted: true, progress, capacity };
     });

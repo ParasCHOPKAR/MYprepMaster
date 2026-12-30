@@ -9,6 +9,7 @@ import {
   Download,
   Edit3,
   History,
+  Pause,
   Play,
   Plus,
   Square,
@@ -30,6 +31,7 @@ import {
   launchGlobalStudyTimer,
   notifyStudyHistoryUpdated,
   STUDY_HISTORY_SYNC_EVENT,
+  syncGlobalStudyTimerFromServerEntry,
 } from "@/lib/utils/timer";
 import type { DailyTimesheetPayload, TimesheetPresetTask } from "@/services/timesheet.service";
 import type { DailyTimeEntry, RoutineActivityCategory } from "@/types/domain";
@@ -90,6 +92,9 @@ export default function DailyTimesheetPage() {
           const json = await res.json();
           if (active) {
             setData(json.timesheet || null);
+            syncGlobalStudyTimerFromServerEntry(
+              json?.timesheet?.activeTimerEntry ?? json?.timesheet?.activeRunningEntry
+            );
             setErrorMsg("");
           }
         } else {
@@ -181,12 +186,13 @@ export default function DailyTimesheetPage() {
   }
 
   async function stopRunningTimer() {
-    if (!data?.activeRunningEntry) return;
+    const targetEntry = data?.activeTimerEntry ?? data?.activeRunningEntry;
+    if (!targetEntry) return;
     setBusyKey("stop_active");
     setErrorMsg("");
     setFeedback("");
     try {
-      const stoppedId = data.activeRunningEntry.id;
+      const stoppedId = targetEntry.id;
       const res = await fetch("/api/timesheet", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -216,6 +222,42 @@ export default function DailyTimesheetPage() {
       );
     } catch {
       setErrorMsg("Network error while stopping timer.");
+    } finally {
+      setBusyKey("");
+    }
+  }
+
+  async function pauseOrResumeActiveTimer() {
+    const targetEntry = data?.activeTimerEntry ?? data?.activeRunningEntry;
+    if (!targetEntry) return;
+    const isPaused = targetEntry.status === "PAUSED";
+    setBusyKey("pause_resume_active");
+    setErrorMsg("");
+    try {
+      const res = await fetch("/api/timesheet", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: isPaused ? "resume" : "pause",
+          entryId: targetEntry.id,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setErrorMsg(json.error || "Could not update active timer.");
+        return;
+      }
+      setData(json.timesheet);
+      const updated = json.timesheet?.activeTimerEntry ?? json.pausedEntry ?? json.resumedEntry;
+      syncGlobalStudyTimerFromServerEntry(updated);
+      notifyStudyHistoryUpdated();
+      setFeedback(
+        isPaused
+          ? `Resumed "${targetEntry.taskTitle}" cleanly.`
+          : `Paused "${targetEntry.taskTitle}" — accumulated elapsed time preserved across browser refreshes.`
+      );
+    } catch {
+      setErrorMsg("Network error toggling timer.");
     } finally {
       setBusyKey("");
     }
@@ -385,9 +427,13 @@ export default function DailyTimesheetPage() {
   }
 
   const todayIstDate = getIstDateKey(nowMs);
-  const activeEntry = data?.activeRunningEntry ?? null;
+  const activeEntry = data?.activeTimerEntry ?? data?.activeRunningEntry ?? null;
+  const activeIsPaused = activeEntry?.status === "PAUSED";
   const activeElapsedSec = activeEntry
-    ? Math.max(0, Math.floor((nowMs - Date.parse(activeEntry.startedAtIso)) / 1000))
+    ? activeIsPaused
+      ? Math.max(0, activeEntry.accumulatedSeconds ?? activeEntry.durationSeconds ?? 0)
+      : Math.max(0, activeEntry.accumulatedSeconds ?? 0) +
+        Math.max(0, Math.floor((nowMs - Date.parse(activeEntry.startedAtIso)) / 1000))
     : 0;
   const summary = data?.summary;
   const routineTasks = data?.routineTasks ?? [];
@@ -487,13 +533,21 @@ export default function DailyTimesheetPage() {
           </div>
         )}
 
-        {/* Active Live Running Task Banner */}
+        {/* Active Live Running / Paused Task Banner */}
         {activeEntry && (
-          <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-emerald-800 to-emerald-700 text-white shadow-lg flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className={`p-4 sm:p-5 rounded-2xl text-white shadow-lg flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${
+            activeIsPaused
+              ? "bg-gradient-to-r from-amber-800 to-amber-700"
+              : "bg-gradient-to-r from-emerald-800 to-emerald-700"
+          }`}>
             <div className="space-y-1 min-w-0">
               <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-white/20 text-[10px] font-extrabold uppercase tracking-wider">
-                <span className="w-2 h-2 rounded-full bg-amber-300 animate-ping" />
-                Live Running Task &bull; Started {formatIstTimeFromIso(activeEntry.startedAtIso, true)} IST
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    activeIsPaused ? "bg-white" : "bg-amber-300 animate-ping"
+                  }`}
+                />
+                {activeIsPaused ? "Paused Timer (Elapsed Saved)" : "Live Running Task"} &bull; Started {formatIstTimeFromIso(activeEntry.startedAtIso, true)} IST
               </div>
               <div className="text-lg sm:text-xl font-extrabold flex items-center gap-2 truncate">
                 <span>{getFriendlyCategory(activeEntry.category, activeEntry.customCategory).icon}</span>
@@ -538,6 +592,22 @@ export default function DailyTimesheetPage() {
                 placeholder="Optional note..."
                 className="px-3 py-2 rounded-xl bg-white/95 text-[#1f1216] text-xs w-full sm:w-44 placeholder:text-slate-500"
               />
+              <button
+                type="button"
+                disabled={busyKey === "pause_resume_active"}
+                onClick={pauseOrResumeActiveTimer}
+                className="px-3.5 py-2.5 rounded-xl bg-white text-[#7a0d27] hover:bg-[#fdf2f4] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shadow-sm transition"
+              >
+                {activeIsPaused ? (
+                  <>
+                    <Play className="w-3.5 h-3.5 fill-current" /> Resume
+                  </>
+                ) : (
+                  <>
+                    <Pause className="w-3.5 h-3.5" /> Pause
+                  </>
+                )}
+              </button>
               <button
                 type="button"
                 disabled={busyKey === "stop_active"}

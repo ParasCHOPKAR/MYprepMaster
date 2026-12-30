@@ -222,6 +222,9 @@ const SupportTicketSchema = new Schema(
 const PlanProposalSchema = new Schema({
   proposalId: { type: String, index: true },
   userId: { type: String, required: true, index: true },
+  planId: String,
+  planVersion: Number,
+  recoverySignature: { type: String, index: true },
   kind: { type: String, enum: ["RECOVERY", "AI_SUGGESTION", "SYLLABUS_MIGRATION"] },
   title: String,
   reason: String,
@@ -235,6 +238,7 @@ const PlanProposalSchema = new Schema({
   createdAt: { type: Date, default: Date.now },
   resolvedAt: Date,
 });
+PlanProposalSchema.index({ userId: 1, kind: 1, status: 1 });
 
 export const UserModel = mongoose.models.User || mongoose.model("User", UserSchema);
 export const OtpModel =
@@ -424,6 +428,7 @@ const StudySessionSchema = new Schema(
   { timestamps: true }
 );
 StudySessionSchema.index({ userId: 1, date: 1, status: 1 });
+StudySessionSchema.index({ userId: 1, dailyTaskId: 1 }, { sparse: true });
 
 const RevisionScheduleSchema = new Schema(
   {
@@ -751,9 +756,11 @@ const DailyTimeEntrySchema = new Schema(
     sourceRefId: String,
     plannedMinutes: Number,
     startedAtIso: { type: String, required: true },
+    pausedAtIso: String,
+    accumulatedSeconds: { type: Number, default: 0 },
     endedAtIso: String,
     durationSeconds: { type: Number, default: 0 },
-    status: { type: String, enum: ["RUNNING", "COMPLETED"], default: "RUNNING" },
+    status: { type: String, enum: ["RUNNING", "PAUSED", "COMPLETED"], default: "RUNNING" },
     notes: String,
   },
   { timestamps: true }

@@ -15,6 +15,7 @@ import {
   buildUnifiedStudyHistoryAndPlanProgress,
   type UnifiedStudySummary,
 } from "./study-sync.service";
+import { summarizeCombinedTodayTasks } from "./progress-metrics.service";
 import type {
   DatabaseSchema,
   DayKey,
@@ -77,7 +78,10 @@ export interface StudentCommandCentrePayload {
     studyTimeTodayMinutes: number;
     studyPlannedTodayMinutes: number;
     tasksCompletedCount: number;
+    tasksInProgressCount: number;
+    tasksPendingCount: number;
     tasksTotalCount: number;
+    tasksCompletionPct: number;
     practiceAccuracyPct: number;
     studyStreakDays: number;
     dueRevisionsCount: number;
@@ -358,16 +362,12 @@ export function getStudentCommandCentre(
   const todayDailyTasks = (db.dailyStudyTasks || []).filter(
     (t) => t.userId === userId && t.studyDate === today
   );
-  const dailyTasksCompletedCount = todayDailyTasks.filter((t) => t.status === "COMPLETED").length;
-
-  const guidedCompletedCount = todayTasks.filter(
-    (t) =>
-      t.status === "LEARNING_COMPLETED" ||
-      t.status === "PRACTICE_COMPLETED" ||
-      t.status === "MASTERED"
-  ).length;
-  const tasksCompletedCount = guidedCompletedCount + dailyTasksCompletedCount;
-  const tasksTotalCombinedCount = todayTasks.length + todayDailyTasks.length;
+  const combinedToday = summarizeCombinedTodayTasks(todayDailyTasks, todayTasks);
+  const tasksCompletedCount = combinedToday.completed;
+  const tasksInProgressCount = combinedToday.inProgress;
+  const tasksPendingCount = combinedToday.pending;
+  const tasksTotalCombinedCount = combinedToday.total;
+  const tasksCompletionPct = combinedToday.completionPct;
 
   const activeDailyTask =
     todayDailyTasks.find((t) => t.status === "IN_PROGRESS") ||
@@ -593,7 +593,10 @@ export function getStudentCommandCentre(
       studyTimeTodayMinutes,
       studyPlannedTodayMinutes,
       tasksCompletedCount,
+      tasksInProgressCount,
+      tasksPendingCount,
       tasksTotalCount: tasksTotalCombinedCount,
+      tasksCompletionPct,
       practiceAccuracyPct: analytics.tests.averageAccuracy,
       studyStreakDays: analytics.study.streakDays,
       dueRevisionsCount,

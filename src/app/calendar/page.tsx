@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   CheckCircle2,
@@ -20,6 +20,7 @@ import {
   notifyStudyHistoryUpdated,
   readGlobalStudyTimer,
   STUDY_HISTORY_SYNC_EVENT,
+  syncGlobalStudyTimerFromServerEntry,
   TIMER_SYNC_EVENT,
   type StoredFocusTimerState,
 } from "@/lib/utils/timer";
@@ -125,12 +126,13 @@ export default function CalendarTimerPage() {
   const sessionIdRef = useRef<string | undefined>(undefined);
   const timesheetEntryIdRef = useRef<string | undefined>(undefined);
   const plannedMinutesRef = useRef<number | undefined>(undefined);
+  const catalogLoadedRef = useRef<boolean>(false);
 
-  async function refreshData() {
+  const refreshData = useCallback(async () => {
     const [sessRes, anaRes, dtRes] = await Promise.all([
       fetch("/api/sessions", { cache: "no-store" }),
       fetch("/api/analytics", { cache: "no-store" }),
-      fetch("/api/daily-tasks", { cache: "no-store" }),
+      fetch(`/api/daily-tasks?includeCatalog=${catalogLoadedRef.current ? "0" : "1"}`, { cache: "no-store" }),
     ]);
     if (sessRes.ok) {
       const d = await sessRes.json();
@@ -144,10 +146,11 @@ export default function CalendarTimerPage() {
       const dt = await dtRes.json();
       const catSubs = dt?.catalog?.subjects as Array<{ id: string; nameEn: string }> | undefined;
       if (catSubs && catSubs.length > 0) {
+        catalogLoadedRef.current = true;
         setSubjectOptions(catSubs.map((s) => ({ id: s.id, label: s.nameEn })));
       }
     }
-  }
+  }, []);
 
   function persistTimer(state: StoredTimerState) {
     try {
@@ -173,8 +176,9 @@ export default function CalendarTimerPage() {
       fetch("/api/sessions", { cache: "no-store" }),
       fetch("/api/analytics", { cache: "no-store" }),
       fetch("/api/daily-tasks", { cache: "no-store" }),
+      fetch("/api/timesheet", { cache: "no-store" }),
     ])
-      .then(async ([sessRes, anaRes, dtRes]) => {
+      .then(async ([sessRes, anaRes, dtRes, tsRes]) => {
         if (!active) return;
         if (sessRes.ok) {
           const d = await sessRes.json();
@@ -189,6 +193,14 @@ export default function CalendarTimerPage() {
           const catSubs = dt?.catalog?.subjects as Array<{ id: string; nameEn: string }> | undefined;
           if (catSubs && catSubs.length > 0) {
             setSubjectOptions(catSubs.map((s) => ({ id: s.id, label: s.nameEn })));
+          }
+        }
+        if (tsRes.ok) {
+          const ts = await tsRes.json();
+          const entry = ts?.timesheet?.activeTimerEntry ?? ts?.timesheet?.activeRunningEntry;
+          if (entry) {
+            syncGlobalStudyTimerFromServerEntry(entry);
+            applyStoredTimer();
           }
         }
       })
@@ -264,7 +276,7 @@ export default function CalendarTimerPage() {
       window.removeEventListener("storage", handleTimerEvent);
       window.removeEventListener(STUDY_HISTORY_SYNC_EVENT, handleHistoryEvent);
     };
-  }, []);
+  }, [refreshData]);
 
   useEffect(() => {
     if (!running || startedAtMs === null) return;
@@ -296,8 +308,17 @@ export default function CalendarTimerPage() {
       plannedMinutes: plannedMinutesRef.current,
     });
 
-    // Also start a linked IST Daily Timesheet entry if none is linked yet
-    if (!timesheetEntryIdRef.current) {
+    // Resume paused server timer OR start a fresh linked IST Daily Timesheet entry
+    if (timesheetEntryIdRef.current && accumulatedSec > 0) {
+      fetch("/api/timesheet", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "resume",
+          entryId: timesheetEntryIdRef.current,
+        }),
+      }).catch(() => {});
+    } else if (!timesheetEntryIdRef.current) {
       fetch("/api/timesheet", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -350,6 +371,16 @@ export default function CalendarTimerPage() {
       timesheetEntryId: timesheetEntryIdRef.current,
       plannedMinutes: plannedMinutesRef.current,
     });
+    if (timesheetEntryIdRef.current) {
+      fetch("/api/timesheet", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "pause",
+          entryId: timesheetEntryIdRef.current,
+        }),
+      }).catch(() => {});
+    }
   }
 
   function resetTimer() {

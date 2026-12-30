@@ -1,5 +1,7 @@
+import { getIstDateKey } from "./ist-time";
+
 export function todayIsoDate(): string {
-  return new Date().toISOString().slice(0, 10);
+  return getIstDateKey();
 }
 
 export function addDaysIso(isoDate: string, days: number): string {

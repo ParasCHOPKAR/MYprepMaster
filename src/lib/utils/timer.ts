@@ -131,3 +131,61 @@ export function clearGlobalStudyTimerIfMatches(match?: {
     // Ignore storage errors safely
   }
 }
+
+/**
+ * Reconciles the persisted client focus timer with the authoritative backend DailyTimeEntry
+ * (`RUNNING` or `PAUSED`) so browser refresh / tab switches never lose or drift timer state.
+ */
+export function syncGlobalStudyTimerFromServerEntry(
+  entry: {
+    id: string;
+    taskTitle: string;
+    sourceRefId?: string;
+    plannedMinutes?: number;
+    startedAtIso: string;
+    accumulatedSeconds?: number;
+    durationSeconds?: number;
+    status: "RUNNING" | "PAUSED" | "COMPLETED";
+  } | null | undefined
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (!entry || entry.status === "COMPLETED") {
+      const cur = readGlobalStudyTimer();
+      // If local timer claims it was backed by a timesheet entry that backend closed, clear it cleanly
+      if (cur?.timesheetEntryId && (!entry || entry.id === cur.timesheetEntryId)) {
+        window.localStorage.removeItem(FOCUS_TIMER_STORAGE_KEY);
+        window.dispatchEvent(new Event(TIMER_SYNC_EVENT));
+      }
+      return;
+    }
+
+    const cur = readGlobalStudyTimer();
+    const isPaused = entry.status === "PAUSED";
+    const startMs = Date.parse(entry.startedAtIso);
+    const nextState: StoredFocusTimerState = {
+      running: !isPaused,
+      accumulatedSec: Math.max(0, entry.accumulatedSeconds ?? entry.durationSeconds ?? 0),
+      startedAtMs: !isPaused && !Number.isNaN(startMs) ? startMs : null,
+      title: entry.taskTitle,
+      subjectId: cur?.subjectId || "sub_pol",
+      chapterLabel: cur?.chapterLabel || "",
+      token: `dte_${entry.id}`,
+      dailyTaskId: entry.sourceRefId?.startsWith("dtk_")
+        ? entry.sourceRefId
+        : cur?.dailyTaskId,
+      sessionId:
+        entry.sourceRefId && !entry.sourceRefId.startsWith("dtk_")
+          ? entry.sourceRefId
+          : cur?.sessionId,
+      timesheetEntryId: entry.id,
+      plannedMinutes: entry.plannedMinutes ?? cur?.plannedMinutes,
+      source: cur?.source || "TIMESHEET",
+    };
+
+    window.localStorage.setItem(FOCUS_TIMER_STORAGE_KEY, JSON.stringify(nextState));
+    window.dispatchEvent(new Event(TIMER_SYNC_EVENT));
+  } catch {
+    // Ignore storage quota errors safely
+  }
+}

@@ -21,6 +21,7 @@ import {
   launchGlobalStudyTimer,
   notifyStudyHistoryUpdated,
   STUDY_HISTORY_SYNC_EVENT,
+  syncGlobalStudyTimerFromServerEntry,
 } from "@/lib/utils/timer";
 import { getIstDateKey } from "@/lib/utils/ist-time";
 import { formatTimeSlotRange } from "@/lib/utils/routine-ui";
@@ -60,11 +61,16 @@ export default function TodayStudyPage() {
 
   useEffect(() => {
     let active = true;
-    fetch("/api/today", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((json) => {
-        if (active && json?.commandCentre) setData(json.commandCentre);
-      });
+    Promise.all([
+      fetch("/api/today", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/timesheet", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
+    ]).then(([json, ts]) => {
+      if (!active) return;
+      if (json?.commandCentre) setData(json.commandCentre);
+      if (ts?.timesheet) {
+        syncGlobalStudyTimerFromServerEntry(ts.timesheet.activeTimerEntry ?? ts.timesheet.activeRunningEntry);
+      }
+    });
     function handleSync() {
       void loadToday();
     }
@@ -163,32 +169,42 @@ export default function TodayStudyPage() {
   return (
     <StudentShell>
       <div className="space-y-6">
-        {/* Hero */}
-        <div className="bg-gradient-to-r from-[#5a081c] via-[#7a0d27] to-[#490616] text-white rounded-2xl p-6 shadow-md flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="space-y-1.5">
-            <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-[#e5b339] text-[#2b1016] text-[10px] font-extrabold uppercase tracking-wider">
-              Today&apos;s Study • {tasks.length} Task{tasks.length === 1 ? "" : "s"}
+        {/* Hero & A. Unified Daily Summary Strip */}
+        <div className="bg-gradient-to-r from-[#5a081c] via-[#7a0d27] to-[#490616] text-white rounded-2xl p-5 sm:p-6 shadow-md space-y-4">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-[#e5b339] text-[#2b1016] text-[10px] font-extrabold uppercase tracking-wider">
+                Today&apos;s Study &bull; {fq?.tasksTotalCount ?? tasks.length} Task
+                {(fq?.tasksTotalCount ?? tasks.length) === 1 ? "" : "s"}
+              </div>
+              <h1 className="text-xl sm:text-2xl font-extrabold">
+                Your Study Tasks for Today ({fq?.tasksCompletedCount ?? 0}/{fq?.tasksTotalCount ?? 0} Completed &bull; {fq?.tasksCompletionPct ?? 0}%)
+              </h1>
+              <p className="text-xs text-[#f6dce2]">
+                {fq?.tasksInProgressCount ?? 0} in progress &bull; {fq?.tasksPendingCount ?? 0} pending &bull;{" "}
+                {Math.round((fq?.studyTimeTodayMinutes ?? 0) / 60 * 10) / 10}h actual studied today
+              </p>
             </div>
-            <h1 className="text-2xl font-extrabold">
-              Your Study Tasks for Today ({fq?.tasksCompletedCount ?? 0}/{fq?.tasksTotalCount ?? 0} Done)
-            </h1>
-            <p className="text-xs text-[#f6dce2]">
-              Simple 4-step flow for every topic: 1. Read Lesson → 2. Mark Reading Done → 3. Solve MCQs → 4. Mark Mastered.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Link
-              href="/calendar"
-              className="px-4 py-2 rounded-xl bg-[#e5b339] hover:bg-[#d49a24] text-[#2b1016] text-xs font-extrabold flex items-center gap-1.5"
-            >
-              <Clock className="w-4 h-4" /> Start Study Timer
-            </Link>
-            <Link
-              href="/my-plan"
-              className="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold"
-            >
-              Full Study Plan →
-            </Link>
+            <div className="flex flex-wrap gap-2">
+              <Link
+                href="/calendar"
+                className="px-4 py-2 rounded-xl bg-[#e5b339] hover:bg-[#d49a24] text-[#2b1016] text-xs font-extrabold flex items-center gap-1.5"
+              >
+                <Clock className="w-4 h-4" /> Study Timer &amp; Calendar
+              </Link>
+              <Link
+                href="/timesheet"
+                className="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold"
+              >
+                Daily Timesheet
+              </Link>
+              <Link
+                href="/my-plan"
+                className="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold"
+              >
+                Full Study Plan →
+              </Link>
+            </div>
           </div>
         </div>
 
@@ -427,6 +443,54 @@ export default function TodayStudyPage() {
           </div>
         )}
           </>
+        )}
+        {/* F. Daily Review & Next Steps */}
+        {data && (
+          <div className="bg-white rounded-2xl border border-[#eadcdf] p-5 shadow-xs space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#f1e5e8] pb-2.5">
+              <div>
+                <h2 className="text-sm font-extrabold text-[#1f1216]">Daily Review &amp; Next Steps</h2>
+                <p className="text-[11px] text-[#6e5a60]">
+                  End-of-day check across completed work, pending tasks, due revisions, and backlog safety.
+                </p>
+              </div>
+              <Link
+                href="/my-plan"
+                className="text-xs font-bold text-[#7a0d27] hover:underline"
+              >
+                Open My Study Plan →
+              </Link>
+            </div>
+            <div className="grid sm:grid-cols-3 gap-3 text-xs">
+              <div className="p-3 rounded-xl bg-[#faf6f2] border border-[#eadcdf]">
+                <div className="text-[10px] font-bold uppercase text-[#6e5a60]">Today Summary</div>
+                <div className="font-extrabold text-[#1f1216] mt-0.5">
+                  {fq?.tasksCompletedCount ?? 0} done &bull; {(fq?.tasksInProgressCount ?? 0) + (fq?.tasksPendingCount ?? 0)} remaining
+                </div>
+                <div className="text-[11px] text-[#5d4249] mt-0.5">
+                  {Math.round((fq?.studyTimeTodayMinutes ?? 0) / 60 * 10) / 10}h tracked
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200">
+                <div className="text-[10px] font-bold uppercase text-amber-900">Revision Queue</div>
+                <div className="font-extrabold text-[#1f1216] mt-0.5">
+                  {fq?.dueRevisionsCount ?? 0} item(s) due today
+                </div>
+                <Link href="/revision" className="text-[11px] font-bold text-[#7a0d27] hover:underline">
+                  Review Spaced Recall →
+                </Link>
+              </div>
+              <div className="p-3 rounded-xl bg-[#faf6f2] border border-[#eadcdf]">
+                <div className="text-[10px] font-bold uppercase text-[#6e5a60]">Next Recommended</div>
+                <div className="font-extrabold text-[#1f1216] mt-0.5 truncate">
+                  {fq?.nextTaskTitle || "Plan tomorrow's subjects"}
+                </div>
+                <Link href="/dashboard" className="text-[11px] font-bold text-[#7a0d27] hover:underline">
+                  View Overview &amp; Check-in →
+                </Link>
+              </div>
+            </div>
+          </div>
         )}
       </div>
     </StudentShell>

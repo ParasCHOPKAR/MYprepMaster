@@ -2,6 +2,7 @@ import { generateId } from "@/lib/auth/crypto";
 import { MPSC_SUBJECT_CHAPTER_CATALOG } from "@/lib/content/mpsc-chapters-catalog";
 import { getIstDateKey, getIstDayKeyFromDateIso } from "@/lib/utils/ist-time";
 import { computeFreeStudyWindowsFrom24h } from "@/services/availability.service";
+import { summarizeDailyStudyTaskBuckets } from "@/services/progress-metrics.service";
 import type {
   CustomStudyChapter,
   CustomStudySubject,
@@ -878,15 +879,15 @@ export function computeDailyTaskProgress(
   const allUserTasks = (db.dailyStudyTasks || []).filter((t) => t.userId === userId);
   const dayTasks = allUserTasks.filter((t) => t.studyDate === studyDate);
 
-  const totalTasks = dayTasks.length;
-  const completedTasks = dayTasks.filter((t) => t.status === "COMPLETED").length;
-  const inProgressTasks = dayTasks.filter((t) => t.status === "IN_PROGRESS").length;
-  const pendingTasks = dayTasks.filter((t) => t.status === "PENDING").length;
-  const remainingTasks = inProgressTasks + pendingTasks;
+  const dayBuckets = summarizeDailyStudyTaskBuckets(dayTasks);
+  const totalTasks = dayBuckets.total;
+  const completedTasks = dayBuckets.completed;
+  const inProgressTasks = dayBuckets.inProgress;
+  const pendingTasks = dayBuckets.pending;
+  const remainingTasks = dayBuckets.remaining;
 
   const capacity = computeDayCapacitySummary(db, userId, studyDate, routineCommitments);
-  const dailyCompletionPct =
-    totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 1000) / 10 : 0;
+  const dailyCompletionPct = dayBuckets.completionPct;
 
   // Actual study time tracked on Daily Timesheet OR Calendar Sessions for studyDate (deduplicated)
   const timesheetStudyEntries = (db.dailyTimeEntries || []).filter(

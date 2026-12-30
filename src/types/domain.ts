@@ -736,6 +736,9 @@ export interface PlanProposalChange {
 export interface PlanProposal {
   id: string;
   userId: string;
+  planId?: string;
+  planVersion?: number;
+  recoverySignature?: string;
   kind: "RECOVERY" | "AI_SUGGESTION" | "SYLLABUS_MIGRATION";
   title: string;
   reason: string;
@@ -1230,7 +1233,7 @@ export interface PlatformSettings {
 }
 
 export type DailyTimeEntrySource = "ROUTINE" | "STUDY_PLAN" | "CUSTOM";
-export type DailyTimeEntryStatus = "RUNNING" | "COMPLETED";
+export type DailyTimeEntryStatus = "RUNNING" | "PAUSED" | "COMPLETED";
 
 export interface DailyTimeEntry {
   id: string;
@@ -1243,6 +1246,8 @@ export interface DailyTimeEntry {
   sourceRefId?: string;
   plannedMinutes?: number;
   startedAtIso: string;
+  pausedAtIso?: string;
+  accumulatedSeconds?: number;
   endedAtIso?: string;
   durationSeconds: number;
   status: DailyTimeEntryStatus;

@@ -24,7 +24,7 @@ export async function GET(req: Request) {
       db,
       auth.user.id,
       targetDate,
-      routineData.commitments
+      routineData.hasSavedRoutine ? routineData.commitments : []
     );
     return NextResponse.json({ progress });
   } catch (err) {

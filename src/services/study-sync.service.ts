@@ -2,6 +2,10 @@ import { generateId } from "@/lib/auth/crypto";
 import { addDaysIso, todayIsoDate } from "@/lib/utils/format";
 import { getIstDateKey } from "@/lib/utils/ist-time";
 import {
+  getSessionActualStudiedMinutes,
+  summarizeDailyStudyTaskBuckets,
+} from "@/services/progress-metrics.service";
+import {
   adaptPlanOnEarlyCompletion,
   getMappedTopicsForGoal,
   rescheduleMissedSessions,
@@ -232,7 +236,7 @@ export function stopRunningTimeEntriesForTask(
 ): DailyTimeEntry[] {
   const entries = db.dailyTimeEntries || [];
   const matches = entries.filter((e) => {
-    if (e.userId !== userId || e.status !== "RUNNING") return false;
+    if (e.userId !== userId || (e.status !== "RUNNING" && e.status !== "PAUSED")) return false;
     if (params.timesheetEntryId && e.id === params.timesheetEntryId) return true;
     if (params.dailyTaskId && e.sourceRefId === params.dailyTaskId) return true;
     if (params.sessionId && e.sourceRefId === params.sessionId) return true;
@@ -245,15 +249,20 @@ export function stopRunningTimeEntriesForTask(
 
   for (const entry of matches) {
     const startMs = Date.parse(entry.startedAtIso);
-    const computedSec = Number.isNaN(startMs)
-      ? 60
-      : Math.max(1, Math.round((nowMs - startMs) / 1000));
+    const activeDelta =
+      entry.status === "RUNNING" && !Number.isNaN(startMs)
+        ? Math.max(0, Math.round((nowMs - startMs) / 1000))
+        : 0;
+    const computedSec = Math.max(1, (entry.accumulatedSeconds || 0) + activeDelta || entry.durationSeconds || 60);
     const overrideSec =
       typeof params.overrideDurationMinutes === "number" &&
       params.overrideDurationMinutes > 0
         ? Math.round(params.overrideDurationMinutes * 60)
         : 0;
-    entry.durationSeconds = Math.max(computedSec, overrideSec);
+    const finalSec = Math.max(computedSec, overrideSec);
+    entry.accumulatedSeconds = finalSec;
+    entry.durationSeconds = finalSec;
+    entry.pausedAtIso = undefined;
     entry.endedAtIso = nowIso;
     entry.status = "COMPLETED";
     if (params.notes?.trim()) {
@@ -422,10 +431,7 @@ export function buildUnifiedStudyHistoryAndPlanProgress(
       !(e.sourceRefId && sessionIds.has(e.sourceRefId))
   );
 
-  const getSessionStudiedMins = (s: StudySession): number => {
-    if (s.status === "COMPLETED") return Math.max(0, s.actualMinutes || s.scheduledMinutes);
-    return s.actualMinutes > 0 ? s.actualMinutes : 0;
-  };
+  const getSessionStudiedMins = getSessionActualStudiedMinutes;
 
   let totalStudyMinutesTillDate = 0;
   let todayStudyMinutes = 0;
@@ -537,18 +543,14 @@ export function buildUnifiedStudyHistoryAndPlanProgress(
       ? Math.round((totalMcqsCorrectTillDate / totalMcqsAttemptedTillDate) * 100)
       : 0;
 
-  // Daily study tasks summary till current date
+  // Daily study tasks summary till current date (strictly mutually exclusive buckets)
   const tasksTillDate = userDailyTasks.filter((t) => t.studyDate <= asOfDate);
   const tasksToday = userDailyTasks.filter((t) => t.studyDate === asOfDate);
-  const completedTasksCount = tasksTillDate.filter(
-    (t) => t.status === "COMPLETED"
-  ).length;
-  const inProgressTasksCount = tasksTillDate.filter(
-    (t) => t.status === "IN_PROGRESS"
-  ).length;
-  const pendingTasksCount = tasksTillDate.filter(
-    (t) => t.status === "PENDING"
-  ).length;
+  const tasksTillDateCounts = summarizeDailyStudyTaskBuckets(tasksTillDate);
+  const tasksTodayCounts = summarizeDailyStudyTaskBuckets(tasksToday);
+  const completedTasksCount = tasksTillDateCounts.completed;
+  const inProgressTasksCount = tasksTillDateCounts.inProgress;
+  const pendingTasksCount = tasksTillDateCounts.pending;
 
   // Active plan session metrics
   const scheduledPlanSessions = userSessionsAll.filter(
@@ -778,16 +780,13 @@ export function buildUnifiedStudyHistoryAndPlanProgress(
     totalMcqsCorrectTillDate,
     overallAccuracyPct,
     dailyTasksTillDate: {
-      total: tasksTillDate.length,
+      total: tasksTillDateCounts.total,
       completed: completedTasksCount,
       inProgress: inProgressTasksCount,
       pending: pendingTasksCount,
-      completionPct:
-        tasksTillDate.length > 0
-          ? Math.round((completedTasksCount / tasksTillDate.length) * 100)
-          : 0,
-      todayTotal: tasksToday.length,
-      todayCompleted: tasksToday.filter((t) => t.status === "COMPLETED").length,
+      completionPct: tasksTillDateCounts.completionPct,
+      todayTotal: tasksTodayCounts.total,
+      todayCompleted: tasksTodayCounts.completed,
     },
     planStats: {
       planId: activePlan?.id ?? null,
@@ -827,6 +826,7 @@ export function reconcileActivePlanMetrics(
     ? getMappedTopicsForGoal(db, activeGoal)
     : db.topics.filter((t) => t.status === "PUBLISHED");
 
+  // Only verified syllabus mastery (`PRACTICE_COMPLETED`, `REVISED`, `MASTERED`) counts toward official syllabus completion
   const doneSet = new Set(
     db.topicProgress
       .filter(
@@ -838,11 +838,6 @@ export function reconcileActivePlanMetrics(
       )
       .map((tp) => tp.topicId)
   );
-  for (const dt of db.dailyStudyTasks || []) {
-    if (dt.userId === userId && dt.status === "COMPLETED" && dt.topicId) {
-      doneSet.add(dt.topicId);
-    }
-  }
 
   const completedTopics = mappedTopics.filter((t) => doneSet.has(t.id)).length;
   const roadmap = activePlan.architectReport.plan1CourseRoadmap;
@@ -882,7 +877,8 @@ export function syncStudyPlanWithLatestProgress(
   const nowIso = new Date().toISOString();
   const asOfDate = getEffectiveAsOfDate();
 
-  // 1. Collect all completed topic IDs from Syllabus Progress + completed Daily Study Tasks
+  // 1. Collect officially completed syllabus topic IDs from TopicProgress (never auto-marks TopicProgress from daily tasks),
+  // plus explicitly completed DailyStudyTask topicIds only for promoting redundant future schedule blocks
   const completedTopicIds = new Set(
     db.topicProgress
       .filter(
@@ -894,14 +890,15 @@ export function syncStudyPlanWithLatestProgress(
       )
       .map((tp) => tp.topicId)
   );
+  const completedDailyTaskTopicIds = new Set<string>(completedTopicIds);
   for (const dt of db.dailyStudyTasks || []) {
     if (dt.userId === userId && dt.status === "COMPLETED" && dt.topicId) {
-      completedTopicIds.add(dt.topicId);
+      completedDailyTaskTopicIds.add(dt.topicId);
     }
   }
 
   let promotedCount = 0;
-  for (const topicId of completedTopicIds) {
+  for (const topicId of completedDailyTaskTopicIds) {
     promotedCount += adaptPlanOnEarlyCompletion(db, userId, topicId);
   }
 

@@ -12,7 +12,6 @@ import {
   TrendingUp,
   AlertTriangle,
   ArrowRight,
-  History,
   Lock,
   PieChart,
   RefreshCw,
@@ -37,6 +36,7 @@ import {
   notifyStudyHistoryUpdated,
   readGlobalStudyTimer,
   STUDY_HISTORY_SYNC_EVENT,
+  syncGlobalStudyTimerFromServerEntry,
   TIMER_SYNC_EVENT,
   type StoredFocusTimerState,
 } from "@/lib/utils/timer";
@@ -116,6 +116,9 @@ export default function DashboardPage() {
   const [coachTips, setCoachTips] = useState<string[]>([]);
   const [actionMsg, setActionMsg] = useState("");
   const [syncingPlan, setSyncingPlan] = useState(false);
+  const [dashboardLoading, setDashboardLoading] = useState(true);
+  const [routineExpanded, setRoutineExpanded] = useState(false);
+  const [historyExpanded, setHistoryExpanded] = useState(false);
   const [liveTimer, setLiveTimer] = useState<StoredFocusTimerState | null>(null);
   const [liveTimerSec, setLiveTimerSec] = useState(0);
   const [routineModalOpen, setRoutineModalOpen] = useState(false);
@@ -223,20 +226,28 @@ export default function DashboardPage() {
       fetch("/api/progress", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
       fetch("/api/plans", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
       fetch("/api/goals", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
-    ]).then(([p, pl, g]) => {
-      if (!active) return;
-      if (p) {
-        setAnalytics(p.analytics);
-        if (p.commandCentre) setCommandCentre(p.commandCentre);
-      }
-      if (pl) {
-        setTodaySessions(pl.todaySessions || []);
-        setMissedCount(pl.missedCount || 0);
-        setPendingProposals(pl.pendingProposals || []);
-        setTodayCheckin(pl.todayCheckin || null);
-      }
-      if (g) setGoal(g.activeGoal);
-    });
+      fetch("/api/timesheet", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
+    ])
+      .then(([p, pl, g, ts]) => {
+        if (!active) return;
+        if (p) {
+          setAnalytics(p.analytics);
+          if (p.commandCentre) setCommandCentre(p.commandCentre);
+        }
+        if (pl) {
+          setTodaySessions(pl.todaySessions || []);
+          setMissedCount(pl.missedCount || 0);
+          setPendingProposals(pl.pendingProposals || []);
+          setTodayCheckin(pl.todayCheckin || null);
+        }
+        if (g) setGoal(g.activeGoal);
+        if (ts?.timesheet) {
+          syncGlobalStudyTimerFromServerEntry(ts.timesheet.activeTimerEntry ?? ts.timesheet.activeRunningEntry);
+        }
+      })
+      .finally(() => {
+        if (active) setDashboardLoading(false);
+      });
     function syncLiveTimer() {
       const cur = readGlobalStudyTimer();
       setLiveTimer(cur);
@@ -282,13 +293,27 @@ export default function DashboardPage() {
       return;
     }
 
-    await fetch("/api/sessions", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    notifyStudyHistoryUpdated();
-    loadDashboard();
+    const prevSessions = todaySessions;
+    setTodaySessions((prev) =>
+      prev.map((x) => (x.id === s.id ? { ...x, status: nextStatus } : x))
+    );
+    try {
+      const res = await fetch("/api/sessions", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        setTodaySessions(prevSessions);
+        setActionMsg("Could not update study session — reverted cleanly.");
+        return;
+      }
+      notifyStudyHistoryUpdated();
+      loadDashboard();
+    } catch {
+      setTodaySessions(prevSessions);
+      setActionMsg("Network error updating session — reverted cleanly.");
+    }
   }
 
   async function resolveProposal(proposalId: string, decision: "APPROVED" | "DECLINED") {
@@ -447,13 +472,17 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* Active Live Task Sync Banner */}
+        {/* Active Live/Paused Task Sync Banner */}
         {liveTimer && (liveTimer.running || liveTimerSec > 0) && (
           <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-800 to-emerald-700 text-white shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="space-y-0.5 min-w-0">
               <div className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-emerald-100">
-                <span className="w-2 h-2 rounded-full bg-amber-300 animate-ping" />
-                Live Active Study Task &bull; Synced Across Today&apos;s Study, Calendar &amp; IST Timesheet
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    liveTimer.running ? "bg-amber-300 animate-ping" : "bg-amber-200"
+                  }`}
+                />
+                {liveTimer.running ? "Live Active Study Task" : "Paused Study Timer"} &bull; Synced Across Today&apos;s Study, Calendar &amp; IST Timesheet
               </div>
               <div className="text-sm sm:text-base font-extrabold truncate">
                 {liveTimer.title}
@@ -485,6 +514,15 @@ export default function DashboardPage() {
           </div>
         )}
 
+        {/* Loading Skeleton while hydrating dashboard state */}
+        {dashboardLoading && !commandCentre && (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 animate-pulse" aria-busy="true">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="h-24 rounded-2xl bg-white border border-[#eadcdf]" />
+            ))}
+          </div>
+        )}
+
         {/* B. 4 Unified Key Metrics Connected to Today, History, Syllabus & My Study Plan */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <Link
@@ -492,18 +530,21 @@ export default function DashboardPage() {
             className="bg-white rounded-2xl border border-[#eadcdf] hover:border-[#7a0d27]/40 p-4 shadow-xs transition space-y-1.5"
           >
             <div className="flex items-center justify-between text-xs text-[#5d4249] font-semibold">
-              <span>Today&apos;s Study</span>
+              <span>Today&apos;s Progress</span>
               <span className="w-7 h-7 rounded-lg bg-[#fdf2f4] text-[#7a0d27] flex items-center justify-center">
-                <Clock className="w-4 h-4" />
+                <CheckCircle2 className="w-4 h-4" />
               </span>
             </div>
             <div className="text-2xl font-extrabold text-[#1f1216]">
-              {formatMinutes(commandCentre?.fiveQuestions.studyTimeTodayMinutes ?? 0)}
+              {commandCentre?.fiveQuestions.tasksCompletedCount ?? 0}/
+              {commandCentre?.fiveQuestions.tasksTotalCount ?? todaySessions.length}
+              <span className="text-xs font-bold text-[#7a0d27] ml-1.5">
+                ({commandCentre?.fiveQuestions.tasksCompletionPct ?? 0}%)
+              </span>
             </div>
             <div className="text-[11px] text-[#6e5a60]">
-              {commandCentre?.fiveQuestions.tasksCompletedCount ?? 0}/
-              {commandCentre?.fiveQuestions.tasksTotalCount ?? todaySessions.length} tasks done today &bull; Planned{" "}
-              {formatMinutes(commandCentre?.fiveQuestions.studyPlannedTodayMinutes ?? 0)}
+              {commandCentre?.fiveQuestions.tasksInProgressCount ?? 0} in progress &bull;{" "}
+              {commandCentre?.fiveQuestions.tasksPendingCount ?? 0} pending
             </div>
           </Link>
 
@@ -512,17 +553,18 @@ export default function DashboardPage() {
             className="bg-white rounded-2xl border border-[#eadcdf] hover:border-[#7a0d27]/40 p-4 shadow-xs transition space-y-1.5"
           >
             <div className="flex items-center justify-between text-xs text-[#5d4249] font-semibold">
-              <span>Total Study Till Date</span>
+              <span>Actual Study Hours</span>
               <span className="w-7 h-7 rounded-lg bg-[#fdf2f4] text-[#7a0d27] flex items-center justify-center">
-                <History className="w-4 h-4" />
+                <Clock className="w-4 h-4" />
               </span>
             </div>
             <div className="text-2xl font-extrabold text-[#7a0d27]">
-              {commandCentre?.studySummary?.totalStudyHoursTillDate ?? analytics?.study.totalStudyHours ?? 0}h
+              {formatMinutes(commandCentre?.fiveQuestions.studyTimeTodayMinutes ?? 0)}
+              <span className="text-xs font-semibold text-[#6e5a60] ml-1.5">today</span>
             </div>
             <div className="text-[11px] text-[#6e5a60]">
-              {commandCentre?.studySummary?.activeStudyDaysCount ?? 0} active day(s) &bull;{" "}
-              {formatMinutes(commandCentre?.studySummary?.weekStudyMinutes ?? 0)} (7d)
+              {commandCentre?.studySummary?.totalStudyHoursTillDate ?? analytics?.study.totalStudyHours ?? 0}h total &bull;{" "}
+              {commandCentre?.studySummary?.activeStudyDaysCount ?? 0} active days
             </div>
           </a>
 
@@ -550,7 +592,7 @@ export default function DashboardPage() {
             className="bg-white rounded-2xl border border-[#eadcdf] hover:border-[#7a0d27]/40 p-4 shadow-xs transition space-y-1.5"
           >
             <div className="flex items-center justify-between text-xs text-[#5d4249] font-semibold">
-              <span>Syllabus &amp; Streak</span>
+              <span>Syllabus &amp; Accuracy</span>
               <span className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center">
                 <Flame className="w-4 h-4" />
               </span>
@@ -565,12 +607,88 @@ export default function DashboardPage() {
               />
             </div>
             <div className="text-[11px] text-[#6e5a60]">
-              {analytics?.syllabus.completedTopics ?? 0}/{analytics?.syllabus.totalTopics ?? 0} topics &bull;{" "}
+              {analytics?.syllabus.completedTopics ?? 0}/{analytics?.syllabus.totalTopics ?? 0} mastered &bull;{" "}
               {commandCentre?.fiveQuestions.practiceAccuracyPct ?? analytics?.tests.averageAccuracy ?? 0}% acc &bull;{" "}
               {commandCentre?.fiveQuestions.studyStreakDays ?? analytics?.study.streakDays ?? 0}d streak
             </div>
           </Link>
         </div>
+
+        {/* B1. Top Priority Next Recommended Task & Quick Study Timer */}
+        {commandCentre && (
+          <div className="p-4 sm:p-5 rounded-2xl bg-amber-50/80 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-1 min-w-0">
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-900">
+                Next Recommended Action
+              </div>
+              <div className="text-sm sm:text-base font-extrabold text-[#1f1216] truncate">
+                {commandCentre.fiveQuestions.nextTaskMinutes > 0
+                  ? `${commandCentre.fiveQuestions.nextTaskSubject} — ${commandCentre.fiveQuestions.nextTaskTitle}`
+                  : "Add a study topic for today to begin"}
+              </div>
+              <p className="text-xs text-amber-950">
+                {commandCentre.fiveQuestions.nextTaskMinutes > 0 ? (
+                  <>
+                    Planned: {commandCentre.fiveQuestions.nextTaskMinutes} min &bull; Daily MCQs:{" "}
+                    {commandCentre.fiveQuestions.mcqsTodayCount}/{commandCentre.fiveQuestions.dailyMcqTarget} &bull; Due Revisions:{" "}
+                    {commandCentre.fiveQuestions.dueRevisionsCount}
+                  </>
+                ) : (
+                  "Open Today's Study to create custom topics or apply MyPrepMaster suggestions."
+                )}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2 shrink-0">
+              <Link
+                href="/today"
+                className="px-4 py-2 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-extrabold"
+              >
+                {commandCentre.fiveQuestions.nextTaskMinutes > 0 ? "Go to Today's Task →" : "Add Study Task →"}
+              </Link>
+              {canTimer && commandCentre.fiveQuestions.nextTaskMinutes > 0 && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    let startedEntryId: string | undefined;
+                    try {
+                      const tsRes = await fetch("/api/timesheet", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          action: "start",
+                          taskTitle: `${commandCentre.fiveQuestions.nextTaskSubject}: ${commandCentre.fiveQuestions.nextTaskTitle}`,
+                          category: "STUDY_LEARNING",
+                          sourceType: "STUDY_PLAN",
+                          plannedMinutes: commandCentre.fiveQuestions.nextTaskMinutes,
+                          date: getIstDateKey(),
+                        }),
+                      });
+                      if (tsRes.ok) {
+                        const tsJson = await tsRes.json().catch(() => null);
+                        startedEntryId = tsJson?.startedEntry?.id;
+                      }
+                    } catch {
+                      // Non-blocking fallback
+                    }
+                    launchGlobalStudyTimer({
+                      title: commandCentre.fiveQuestions.nextTaskTitle,
+                      chapterLabel: commandCentre.fiveQuestions.nextTaskSubject,
+                      timesheetEntryId: startedEntryId,
+                      plannedMinutes: commandCentre.fiveQuestions.nextTaskMinutes,
+                    });
+                    notifyStudyHistoryUpdated();
+                    setActionMsg(
+                      `Focus timer started for "${commandCentre.fiveQuestions.nextTaskTitle}" — synced to IST Timesheet, Calendar & Overview!`
+                    );
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-[#e5b339] hover:bg-[#d49a24] text-[#2b1016] text-xs font-extrabold inline-flex items-center gap-1"
+                >
+                  <Clock className="w-3.5 h-3.5" /> Start Focus Timer
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* B2. Connected My Study Plan Live Status Card */}
         {commandCentre?.planOverview && (
@@ -710,53 +828,70 @@ export default function DashboardPage() {
           </div>
         )}
 
-        {/* C2. Live 24-Hour Routine Pie Chart & Direct Edit (Only when real routine saved) */}
+        {/* C2. Collapsible 24-Hour Routine Breakdown & Protected Commitments (keeps Overview clean above the fold) */}
         {commandCentre?.availabilityOverview?.allDaysBreakdown ? (
-          <div className="space-y-3">
-            <Routine24HourPieChart
-              initialDay={commandCentre.availabilityOverview.todayDayKey}
-              precomputedWeek={commandCentre.availabilityOverview.allDaysBreakdown}
-              onEditClick={openRoutineEditorModal}
-              title={`My 24-Hour Daily Routine (${commandCentre.availabilityOverview.selectedRoutineLabel})`}
-            />
+          <div className="bg-white rounded-2xl border border-[#eadcdf] p-4 shadow-xs space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs">
+                <span className="font-extrabold text-[#1f1216]">
+                  24-Hour Daily Routine ({commandCentre.availabilityOverview.selectedRoutineLabel})
+                </span>
+                <span className="text-[#6e5a60] ml-2">
+                  {commandCentre.availabilityOverview.availableHoursPerWeek}h/wk available study &bull;{" "}
+                  {commandCentre.availabilityOverview.todayCommitments?.length ?? 0} commitment block(s) today
+                </span>
+              </div>
+              <div className="flex items-center gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setRoutineExpanded((v) => !v)}
+                  className="px-3 py-1.5 rounded-xl bg-[#faf6f2] border border-[#eadcdf] hover:border-[#7a0d27] font-bold text-[#7a0d27]"
+                >
+                  {routineExpanded ? "Hide 24h Breakdown" : "Show 24h Pie & Routine Details"}
+                </button>
+                <button
+                  type="button"
+                  onClick={openRoutineEditorModal}
+                  className="px-3 py-1.5 rounded-xl border border-[#e3cfd4] hover:bg-[#fdf2f4] font-bold text-[#3b2329]"
+                >
+                  Edit 24h Routine
+                </button>
+              </div>
+            </div>
 
-            {commandCentre.availabilityOverview.todayCommitments &&
-              commandCentre.availabilityOverview.todayCommitments.length > 0 && (
-                <div className="bg-white rounded-2xl border border-[#eadcdf] p-4 shadow-xs space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="font-extrabold text-[#1f1216]">
-                      Today&apos;s Saved Commitments &amp; Protected Blocks (
-                      {commandCentre.availabilityOverview.todayCommitments.length})
-                    </span>
-                    <button
-                      type="button"
-                      onClick={openRoutineEditorModal}
-                      className="text-[#7a0d27] font-bold hover:underline"
-                    >
-                      Edit Commitments or Free Time →
-                    </button>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {commandCentre.availabilityOverview.todayCommitments.map((c) => {
-                      const friendly = getFriendlyCategory(c.category);
-                      return (
-                        <button
-                          key={c.id}
-                          type="button"
-                          onClick={openRoutineEditorModal}
-                          className="px-3 py-1.5 rounded-xl bg-[#faf6f2] hover:bg-[#fdf2f4] border border-[#eadcdf] text-[11px] font-semibold text-[#3b2329] flex items-center gap-1.5 transition"
-                        >
-                          <span>{friendly.icon}</span>
-                          <span className="font-bold text-[#1f1216]">{c.title}</span>
-                          <span className="text-[#6e5a60]">
-                            ({formatHm12h(c.startHm)} – {formatHm12h(c.endHm)})
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
+            {routineExpanded && (
+              <div className="space-y-3 pt-2 border-t border-[#f1e5e8]">
+                <Routine24HourPieChart
+                  initialDay={commandCentre.availabilityOverview.todayDayKey}
+                  precomputedWeek={commandCentre.availabilityOverview.allDaysBreakdown}
+                  onEditClick={openRoutineEditorModal}
+                  title={`My 24-Hour Daily Routine (${commandCentre.availabilityOverview.selectedRoutineLabel})`}
+                />
+
+                {commandCentre.availabilityOverview.todayCommitments &&
+                  commandCentre.availabilityOverview.todayCommitments.length > 0 && (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {commandCentre.availabilityOverview.todayCommitments.map((c) => {
+                        const friendly = getFriendlyCategory(c.category);
+                        return (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={openRoutineEditorModal}
+                            className="px-3 py-1.5 rounded-xl bg-[#faf6f2] hover:bg-[#fdf2f4] border border-[#eadcdf] text-[11px] font-semibold text-[#3b2329] flex items-center gap-1.5 transition"
+                          >
+                            <span>{friendly.icon}</span>
+                            <span className="font-bold text-[#1f1216]">{c.title}</span>
+                            <span className="text-[#6e5a60]">
+                              ({formatHm12h(c.startHm)} – {formatHm12h(c.endHm)})
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+              </div>
+            )}
           </div>
         ) : (
           <div className="bg-white rounded-2xl border border-dashed border-[#cfaab4] p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 text-xs">
@@ -838,85 +973,10 @@ export default function DashboardPage() {
         {/* C3. My Daily Study Tasks (Self-Created + Suggested + Progress Analytics) */}
         <DailyStudyTaskPlanner variant="dashboard" onTasksChanged={() => void loadDashboard()} />
 
-        {/* D. Unified Today's Study & Guidance Grid */}
+        {/* D. Unified Today's Scheduled Plan Sessions & Guidance Grid */}
         <div className="grid lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 bg-white rounded-2xl border border-[#eadcdf] p-5 shadow-xs space-y-4">
-            {/* Recommended Next Action */}
-            {commandCentre && (
-              <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="space-y-1">
-                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-900">
-                    Recommended Next Task
-                  </div>
-                  <div className="text-sm font-extrabold text-[#1f1216]">
-                    {commandCentre.fiveQuestions.nextTaskMinutes > 0
-                      ? `${commandCentre.fiveQuestions.nextTaskSubject} — ${commandCentre.fiveQuestions.nextTaskTitle}`
-                      : "No study task scheduled for today yet"}
-                  </div>
-                  <p className="text-xs text-amber-900">
-                    {commandCentre.fiveQuestions.nextTaskMinutes > 0 ? (
-                      <>
-                        Planned: {commandCentre.fiveQuestions.nextTaskMinutes} min &bull; Daily MCQs:{" "}
-                        {commandCentre.fiveQuestions.mcqsTodayCount}/{commandCentre.fiveQuestions.dailyMcqTarget}
-                      </>
-                    ) : (
-                      "Add your own topic in My Daily Study Tasks above or open Today's Study."
-                    )}
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2 shrink-0">
-                  <Link
-                    href="/today"
-                    className="px-3.5 py-2 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-bold"
-                  >
-                    {commandCentre.fiveQuestions.nextTaskMinutes > 0 ? "Start Task →" : "Add Task in Today's Study →"}
-                  </Link>
-                  {canTimer && commandCentre.fiveQuestions.nextTaskMinutes > 0 && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        let startedEntryId: string | undefined;
-                        try {
-                          const tsRes = await fetch("/api/timesheet", {
-                            method: "POST",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({
-                              action: "start",
-                              taskTitle: `${commandCentre.fiveQuestions.nextTaskSubject}: ${commandCentre.fiveQuestions.nextTaskTitle}`,
-                              category: "STUDY_LEARNING",
-                              sourceType: "STUDY_PLAN",
-                              plannedMinutes: commandCentre.fiveQuestions.nextTaskMinutes,
-                              date: getIstDateKey(),
-                            }),
-                          });
-                          if (tsRes.ok) {
-                            const tsJson = await tsRes.json().catch(() => null);
-                            startedEntryId = tsJson?.startedEntry?.id;
-                          }
-                        } catch {
-                          // Fallback safely to local timer
-                        }
-                        launchGlobalStudyTimer({
-                          title: commandCentre.fiveQuestions.nextTaskTitle,
-                          chapterLabel: commandCentre.fiveQuestions.nextTaskSubject,
-                          timesheetEntryId: startedEntryId,
-                          plannedMinutes: commandCentre.fiveQuestions.nextTaskMinutes,
-                        });
-                        notifyStudyHistoryUpdated();
-                        setActionMsg(
-                          `Focus timer started for "${commandCentre.fiveQuestions.nextTaskTitle}" — synced to IST Timesheet, Calendar & Overview!`
-                        );
-                      }}
-                      className="px-3 py-2 rounded-xl bg-[#e5b339] hover:bg-[#d49a24] text-[#2b1016] text-xs font-extrabold flex items-center gap-1"
-                    >
-                      <Clock className="w-3.5 h-3.5" /> Start Timer
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
-
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="font-extrabold text-[#1f1216] flex items-center gap-2 text-sm">
                   <CalendarDays className="w-4 h-4 text-[#7a0d27]" />
@@ -1330,14 +1390,35 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* E2. Unified Cumulative Progress & Daily Study History (Till Current Date) */}
-        <StudyHistoryOverviewCard
-          studySummary={commandCentre?.studySummary}
-          planOverview={commandCentre?.planOverview}
-          currentView="overview"
-          onSyncPlanClick={syncStudyPlanFromOverview}
-          syncingPlan={syncingPlan}
-        />
+        {/* E2. Collapsible Cumulative Study History Ledger (keeps first screen focused) */}
+        <div id="study-history" className="space-y-3">
+          <div className="bg-white rounded-2xl border border-[#eadcdf] p-4 shadow-xs flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div>
+              <span className="font-extrabold text-[#1f1216]">
+                Cumulative Study History Ledger ({commandCentre?.studySummary?.totalStudyHoursTillDate ?? 0}h logged till {commandCentre?.studySummary?.asOfDate ?? getIstDateKey()})
+              </span>
+              <p className="text-[#6e5a60]">
+                Expand to review day-by-day completed tasks, planned vs actual hours, and MCQs.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setHistoryExpanded((v) => !v)}
+              className="px-3.5 py-1.5 rounded-xl bg-[#faf6f2] border border-[#eadcdf] hover:border-[#7a0d27] font-bold text-[#7a0d27]"
+            >
+              {historyExpanded ? "Hide Full History" : "View Study History Ledger"}
+            </button>
+          </div>
+          {historyExpanded && (
+            <StudyHistoryOverviewCard
+              studySummary={commandCentre?.studySummary}
+              planOverview={commandCentre?.planOverview}
+              currentView="overview"
+              onSyncPlanClick={syncStudyPlanFromOverview}
+              syncingPlan={syncingPlan}
+            />
+          )}
+        </div>
 
         {/* F. Free Exam & Doubt Assistant */}
         <DashboardFreeChatbotCard userName={user?.fullName} initialLang={lang} />

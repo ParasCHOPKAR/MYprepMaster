@@ -65,6 +65,7 @@ export default function SyllabusPage() {
   const [overlapFilter, setOverlapFilter] = useState<"ALL" | "SHARED" | "UNIQUE">("ALL");
   const [masteryFilter, setMasteryFilter] = useState<"ALL" | "NOT_STARTED" | "IN_PROGRESS" | "NEEDS_REVISION" | "COMPLETED">("ALL");
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("");
   const [examGuideMatrix, setExamGuideMatrix] = useState<StudentCommandCentrePayload["examGuideMatrix"]>([]);
   const [subjects, setSubjects] = useState<SyllabusSubject[]>([]);
   const [updateNotice, setUpdateNotice] = useState<string | null>(null);
@@ -96,6 +97,13 @@ export default function SyllabusPage() {
   }
 
   useEffect(() => {
+    const id = window.setTimeout(() => {
+      setDebouncedSearchQuery(searchQuery.trim().toLowerCase());
+    }, 200);
+    return () => window.clearTimeout(id);
+  }, [searchQuery]);
+
+  useEffect(() => {
     const q = selectedVersion ? `?versionId=${selectedVersion}` : "";
     Promise.all([
       fetch(`/api/syllabus${q}`).then((r) => r.json()),
@@ -125,12 +133,11 @@ export default function SyllabusPage() {
     ) {
       return false;
     }
-    if (searchQuery.trim()) {
-      const q = searchQuery.trim().toLowerCase();
+    if (debouncedSearchQuery) {
       return (
-        t.titleEn.toLowerCase().includes(q) ||
-        t.titleMr.toLowerCase().includes(q) ||
-        t.summaryEn.toLowerCase().includes(q)
+        t.titleEn.toLowerCase().includes(debouncedSearchQuery) ||
+        t.titleMr.toLowerCase().includes(debouncedSearchQuery) ||
+        t.summaryEn.toLowerCase().includes(debouncedSearchQuery)
       );
     }
     return true;

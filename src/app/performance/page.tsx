@@ -36,7 +36,14 @@ export default function PerformancePage() {
   if (!analytics) {
     return (
       <StudentShell>
-        <div className="p-8 text-center text-sm text-slate-600">Loading analytics...</div>
+        <div className="space-y-4 animate-pulse" aria-busy="true">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="h-24 rounded-2xl bg-white border border-[#eadcdf]" />
+            ))}
+          </div>
+          <div className="h-44 rounded-2xl bg-white border border-[#eadcdf]" />
+        </div>
       </StudentShell>
     );
   }
@@ -145,8 +152,37 @@ export default function PerformancePage() {
         </div>
 
         {deep?.effortVsPerformanceNote && (
-          <div className="p-4 rounded-2xl bg-[#faf6f2] border border-[#eadcdf] text-xs text-[#3b2329]">
-            <b className="text-[#7a0d27]">Effort vs. Learning Performance:</b> {deep.effortVsPerformanceNote}
+          <div className="p-4 rounded-2xl bg-[#faf6f2] border border-[#eadcdf] text-xs text-[#3b2329] space-y-2">
+            <div>
+              <b className="text-[#7a0d27]">Effort vs. Learning Performance:</b> {deep.effortVsPerformanceNote}
+            </div>
+            <div className="grid sm:grid-cols-4 gap-2 pt-1 text-[11px]">
+              <div className="p-2.5 rounded-xl bg-white border border-[#eadcdf]">
+                <div className="font-bold text-[#6e5a60]">1. Task Completion</div>
+                <div className="font-extrabold text-[#1f1216] mt-0.5">
+                  {commandCentre?.studySummary?.dailyTasksTillDate?.completed ?? 0}/
+                  {commandCentre?.studySummary?.dailyTasksTillDate?.total ?? 0} daily tasks
+                </div>
+              </div>
+              <div className="p-2.5 rounded-xl bg-white border border-[#eadcdf]">
+                <div className="font-bold text-[#6e5a60]">2. Spaced Revision</div>
+                <div className="font-extrabold text-amber-800 mt-0.5">
+                  {analytics.revisions.consistencyPct}% on-time ({analytics.revisions.totalTracked} tracked)
+                </div>
+              </div>
+              <div className="p-2.5 rounded-xl bg-white border border-[#eadcdf]">
+                <div className="font-bold text-[#6e5a60]">3. Practice Accuracy</div>
+                <div className="font-extrabold text-[#7a0d27] mt-0.5">
+                  {analytics.tests.averageAccuracy}% ({analytics.tests.totalQuestionAttempts} MCQs)
+                </div>
+              </div>
+              <div className="p-2.5 rounded-xl bg-white border border-[#eadcdf]">
+                <div className="font-bold text-[#6e5a60]">4. Topic Mastery</div>
+                <div className="font-extrabold text-emerald-800 mt-0.5">
+                  {analytics.syllabus.completedTopics}/{analytics.syllabus.totalTopics} topics verified
+                </div>
+              </div>
+            </div>
           </div>
         )}
 

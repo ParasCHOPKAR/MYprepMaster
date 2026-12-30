@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -16,10 +16,11 @@ import {
   FolderPlus,
   Layers,
   ListChecks,
-  Loader2,
+  PauseCircle,
   PlayCircle,
   Plus,
   RefreshCw,
+  Search,
   Sparkles,
   Square,
   Trash2,
@@ -36,6 +37,7 @@ import {
   notifyStudyHistoryUpdated,
   readGlobalStudyTimer,
   STUDY_HISTORY_SYNC_EVENT,
+  syncGlobalStudyTimerFromServerEntry,
   TIMER_SYNC_EVENT,
   type StoredFocusTimerState,
 } from "@/lib/utils/timer";
@@ -58,8 +60,9 @@ interface ApiPayload {
   planningMode: DailyPlanningMode;
   examType: string;
   tasks: DailyStudyTask[];
+  totalMatchingTasks?: number;
   allTasksCount: number;
-  catalog: {
+  catalog?: {
     subjects: CatalogSubjectItem[];
     chaptersBySubject: Record<string, CatalogChapterItem[]>;
   };
@@ -107,6 +110,10 @@ export function DailyStudyTaskPlanner({
   const [viewScope, setViewScope] = useState<"day" | "all">("day");
   const [statusFilter, setStatusFilter] = useState<"ALL" | DailyTaskStatus>("ALL");
   const [subjectFilter, setSubjectFilter] = useState<string>("ALL");
+  const [taskSearchInput, setTaskSearchInput] = useState<string>("");
+  const [debouncedTaskSearch, setDebouncedTaskSearch] = useState<string>("");
+  const [taskPage, setTaskPage] = useState<number>(1);
+  const catalogCacheRef = useRef<ApiPayload["catalog"] | undefined>(undefined);
 
   const [data, setData] = useState<ApiPayload | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -150,14 +157,26 @@ export function DailyStudyTaskPlanner({
 
   const [expandedSubjects, setExpandedSubjects] = useState<Record<string, boolean>>({});
 
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      setDebouncedTaskSearch(taskSearchInput.trim());
+      setTaskPage(1);
+    }, 200);
+    return () => window.clearTimeout(id);
+  }, [taskSearchInput]);
+
   const applyPayloadDefaults = useCallback((json: ApiPayload) => {
     setErrorMsg("");
-    setData(json);
-    const subs = json.catalog.subjects || [];
+    if (json.catalog) {
+      catalogCacheRef.current = json.catalog;
+    }
+    const mergedCatalog = json.catalog || catalogCacheRef.current;
+    setData({ ...json, catalog: mergedCatalog });
+    const subs = mergedCatalog?.subjects || [];
     if (subs.length > 0) {
       setSelectedSubjectId((prevSub) => {
         const validSub = subs.some((s) => s.id === prevSub) ? prevSub : subs[0].id;
-        const chs = json.catalog.chaptersBySubject[validSub] || [];
+        const chs = mergedCatalog?.chaptersBySubject[validSub] || [];
         if (chs.length > 0) {
           setSelectedChapterId((prevCh) =>
             prevCh && chs.some((c) => c.id === prevCh) ? prevCh : chs[0].id
@@ -168,13 +187,17 @@ export function DailyStudyTaskPlanner({
     }
   }, []);
 
-  const loadPlannerData = useCallback(async () => {
+  const loadPlannerData = useCallback(async (forceCatalog = false) => {
     try {
+      const hasCatalog = Boolean(catalogCacheRef.current?.subjects?.length) && !forceCatalog;
       const q = new URLSearchParams({
         date: selectedDate,
         scope: viewScope,
+        includeCatalog: hasCatalog ? "0" : "1",
+        ...(viewScope === "all" ? { page: String(taskPage), limit: "25" } : {}),
         ...(statusFilter !== "ALL" ? { status: statusFilter } : {}),
         ...(subjectFilter !== "ALL" ? { subjectId: subjectFilter } : {}),
+        ...(debouncedTaskSearch ? { q: debouncedTaskSearch } : {}),
       });
       const res = await fetch(`/api/daily-tasks?${q.toString()}`, { cache: "no-store" });
       if (!res.ok) {
@@ -190,15 +213,19 @@ export function DailyStudyTaskPlanner({
     } finally {
       setLoading(false);
     }
-  }, [selectedDate, viewScope, statusFilter, subjectFilter, applyPayloadDefaults]);
+  }, [selectedDate, viewScope, statusFilter, subjectFilter, debouncedTaskSearch, taskPage, applyPayloadDefaults]);
 
   useEffect(() => {
     let active = true;
+    const hasCatalog = Boolean(catalogCacheRef.current?.subjects?.length);
     const q = new URLSearchParams({
       date: selectedDate,
       scope: viewScope,
+      includeCatalog: hasCatalog ? "0" : "1",
+      ...(viewScope === "all" ? { page: String(taskPage), limit: "25" } : {}),
       ...(statusFilter !== "ALL" ? { status: statusFilter } : {}),
       ...(subjectFilter !== "ALL" ? { subjectId: subjectFilter } : {}),
+      ...(debouncedTaskSearch ? { q: debouncedTaskSearch } : {}),
     });
     fetch(`/api/daily-tasks?${q.toString()}`, { cache: "no-store" })
       .then(async (res) => {
@@ -223,20 +250,20 @@ export function DailyStudyTaskPlanner({
     return () => {
       active = false;
     };
-  }, [selectedDate, viewScope, statusFilter, subjectFilter, applyPayloadDefaults]);
+  }, [selectedDate, viewScope, statusFilter, subjectFilter, debouncedTaskSearch, taskPage, applyPayloadDefaults]);
 
   const filteredCatalogSubjects = useMemo(() => {
-    const subs = data?.catalog.subjects || [];
+    const subs = data?.catalog?.subjects || [];
     const q = subjectSearch.trim().toLowerCase();
     if (!q) return subs;
     return subs.filter(
       (s) => s.nameEn.toLowerCase().includes(q) || s.nameMr.toLowerCase().includes(q)
     );
-  }, [data?.catalog.subjects, subjectSearch]);
+  }, [data?.catalog?.subjects, subjectSearch]);
 
   const currentSubjectChapters = useMemo(() => {
-    return data?.catalog.chaptersBySubject[selectedSubjectId] || [];
-  }, [data?.catalog.chaptersBySubject, selectedSubjectId]);
+    return data?.catalog?.chaptersBySubject[selectedSubjectId] || [];
+  }, [data?.catalog?.chaptersBySubject, selectedSubjectId]);
 
   const sessions = useMemo(() => {
     if (data?.sessions && data.sessions.length > 0) return data.sessions;
@@ -249,6 +276,20 @@ export function DailyStudyTaskPlanner({
   }, [data?.sessions]);
 
   const selectedSessionWindow = sessions[sessionIndex] || sessions[0];
+  const selectedSessionAllocatedMinutes = useMemo(() => {
+    const name = customSessionTimeOverride ? manualSessionName : selectedSessionWindow?.sessionName;
+    if (!name) return 0;
+    return (data?.tasks || [])
+      .filter((t) => t.studyDate === selectedDate && t.sessionName === name)
+      .reduce((sum, t) => sum + t.durationMinutes, 0);
+  }, [data?.tasks, selectedDate, customSessionTimeOverride, manualSessionName, selectedSessionWindow]);
+  const selectedSessionCapacityMinutes = customSessionTimeOverride
+    ? 120
+    : selectedSessionWindow?.durationMinutes ?? 60;
+  const selectedSessionRemainingMinutes = Math.max(
+    0,
+    selectedSessionCapacityMinutes - selectedSessionAllocatedMinutes
+  );
   const draftTotalMinutes = draftTopics.reduce(
     (sum, t) => sum + (t.topicName.trim() ? Number(t.durationMinutes || 0) : 0),
     0
@@ -260,7 +301,7 @@ export function DailyStudyTaskPlanner({
 
   function handleSubjectChange(nextSubId: string) {
     setSelectedSubjectId(nextSubId);
-    const chs = data?.catalog.chaptersBySubject[nextSubId] || [];
+    const chs = data?.catalog?.chaptersBySubject[nextSubId] || [];
     setSelectedChapterId(chs[0]?.id || "");
   }
 
@@ -313,7 +354,7 @@ export function DailyStudyTaskPlanner({
       setSelectedChapterId("");
     }
     setFeedbackMsg(`Added subject "${trimmed}". Now add a chapter below!`);
-    await loadPlannerData();
+    await loadPlannerData(true);
   }
 
   async function handleAddCustomChapter() {
@@ -341,7 +382,7 @@ export function DailyStudyTaskPlanner({
       setSelectedChapterId(d.chapter.id);
     }
     setFeedbackMsg(`Added chapter "${trimmed}".`);
-    await loadPlannerData();
+    await loadPlannerData(true);
   }
 
   async function handleSaveSelfTasks(e: React.FormEvent) {
@@ -363,7 +404,7 @@ export function DailyStudyTaskPlanner({
       return;
     }
 
-    const sub = data?.catalog.subjects.find((s) => s.id === selectedSubjectId);
+    const sub = data?.catalog?.subjects.find((s) => s.id === selectedSubjectId);
     const ch = currentSubjectChapters.find((c) => c.id === selectedChapterId);
 
     const resolvedSessionName = customSessionTimeOverride
@@ -525,50 +566,127 @@ export function DailyStudyTaskPlanner({
     }
   }
 
+  async function handlePauseOrResumeTimer() {
+    if (!activeTimer) return;
+    setBusyKey("timer_toggle");
+    setErrorMsg("");
+    try {
+      const action = activeTimer.running ? "pause" : "resume";
+      if (activeTimer.timesheetEntryId) {
+        const res = await fetch("/api/timesheet", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action, entryId: activeTimer.timesheetEntryId }),
+        });
+        if (res.ok) {
+          const json = await res.json().catch(() => null);
+          const updatedEntry = json?.pausedEntry || json?.resumedEntry || json?.timesheet?.activeTimerEntry;
+          if (updatedEntry) {
+            syncGlobalStudyTimerFromServerEntry(updatedEntry);
+            setBusyKey("");
+            return;
+          }
+        }
+      }
+      // Fallback local toggle when timer wasn't server-backed
+      const now = Date.now();
+      const nextAcc = computeElapsedTimerSeconds(activeTimer);
+      window.localStorage.setItem(
+        "mpsc_architect_focus_timer_v1",
+        JSON.stringify({
+          ...activeTimer,
+          running: !activeTimer.running,
+          accumulatedSec: nextAcc,
+          startedAtMs: !activeTimer.running ? now : null,
+        })
+      );
+      window.dispatchEvent(new Event(TIMER_SYNC_EVENT));
+    } finally {
+      setBusyKey("");
+    }
+  }
+
   async function handleQuickStatusChange(task: DailyStudyTask, status: DailyTaskStatus) {
     if (status === "IN_PROGRESS") {
       await handleStartTaskTimer(task);
       return;
     }
+    const prevSnapshot = data;
+    // Optimistic task list update with immediate rollback on error
+    setData((prev) =>
+      prev
+        ? {
+            ...prev,
+            tasks: prev.tasks.map((t) =>
+              t.id === task.id ? { ...t, status } : t
+            ),
+          }
+        : prev
+    );
     setBusyKey(task.id);
     setErrorMsg("");
-    const res = await fetch(`/api/daily-tasks/${task.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status }),
-    });
-    setBusyKey("");
-    if (!res.ok) {
-      setErrorMsg("Could not update task status.");
-      return;
+    try {
+      const res = await fetch(`/api/daily-tasks/${task.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      if (!res.ok) {
+        setData(prevSnapshot);
+        setErrorMsg("Could not update task status.");
+        return;
+      }
+      if (status === "COMPLETED") {
+        clearGlobalStudyTimerIfMatches({ dailyTaskId: task.id });
+        setFeedbackMsg(
+          `Completed "${task.topicName}" — updated Dashboard Overview, Calendar History & Daily Timesheet.`
+        );
+      } else {
+        setFeedbackMsg(`Reopened "${task.topicName}" to ${status.toLowerCase()}.`);
+      }
+      notifyStudyHistoryUpdated();
+      onTasksChanged?.();
+      await loadPlannerData();
+    } catch {
+      setData(prevSnapshot);
+      setErrorMsg("Network error updating task status.");
+    } finally {
+      setBusyKey("");
     }
-    if (status === "COMPLETED") {
-      clearGlobalStudyTimerIfMatches({ dailyTaskId: task.id });
-      setFeedbackMsg(
-        `Completed "${task.topicName}" — updated Dashboard Overview, Calendar History & Daily Timesheet.`
-      );
-    }
-    notifyStudyHistoryUpdated();
-    onTasksChanged?.();
-    await loadPlannerData();
   }
 
   async function handleDeleteTask(task: DailyStudyTask) {
+    const prevSnapshot = data;
+    setData((prev) =>
+      prev
+        ? {
+            ...prev,
+            tasks: prev.tasks.filter((t) => t.id !== task.id),
+          }
+        : prev
+    );
     setBusyKey(task.id);
     setErrorMsg("");
-    const res = await fetch(`/api/daily-tasks?id=${encodeURIComponent(task.id)}&date=${selectedDate}`, {
-      method: "DELETE",
-    });
-    setBusyKey("");
-    if (!res.ok) {
-      setErrorMsg("Could not delete task.");
-      return;
+    try {
+      const res = await fetch(`/api/daily-tasks?id=${encodeURIComponent(task.id)}&date=${selectedDate}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        setData(prevSnapshot);
+        setErrorMsg("Could not delete task.");
+        return;
+      }
+      clearGlobalStudyTimerIfMatches({ dailyTaskId: task.id });
+      setFeedbackMsg(`Removed "${task.topicName}".`);
+      notifyStudyHistoryUpdated();
+      onTasksChanged?.();
+      await loadPlannerData();
+    } catch {
+      setData(prevSnapshot);
+      setErrorMsg("Network error deleting task.");
+    } finally {
+      setBusyKey("");
     }
-    clearGlobalStudyTimerIfMatches({ dailyTaskId: task.id });
-    setFeedbackMsg(`Removed "${task.topicName}".`);
-    notifyStudyHistoryUpdated();
-    onTasksChanged?.();
-    await loadPlannerData();
   }
 
   function openEditModal(task: DailyStudyTask) {
@@ -699,8 +817,14 @@ export function DailyStudyTaskPlanner({
         </div>
 
         {loading && !data ? (
-          <div className="p-6 flex items-center justify-center gap-2 text-xs font-bold text-[#7a0d27]">
-            <Loader2 className="w-4 h-4 animate-spin" /> Loading your daily study tasks...
+          <div className="space-y-3 animate-pulse" aria-busy="true">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <div key={i} className="h-16 rounded-xl bg-[#faf6f2] border border-[#eadcdf]" />
+              ))}
+            </div>
+            <div className="h-3 rounded-full bg-[#f4e8eb]" />
+            <div className="h-24 rounded-xl bg-[#faf6f2] border border-[#eadcdf]" />
           </div>
         ) : (
           <>
@@ -784,8 +908,12 @@ export function DailyStudyTaskPlanner({
               <div className="p-3.5 rounded-xl bg-gradient-to-r from-[#5a081c] to-[#7a0d27] text-white flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <div className="space-y-0.5 min-w-0">
                   <div className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#f8d77d]">
-                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                    Live Study Timer • Synced to Calendar, IST Timesheet &amp; Overview
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        activeTimer.running ? "bg-emerald-400 animate-ping" : "bg-amber-300"
+                      }`}
+                    />
+                    {activeTimer.running ? "Live Study Timer" : "Paused Study Timer"} • Synced to Calendar, IST Timesheet &amp; Overview
                   </div>
                   <div className="text-xs sm:text-sm font-extrabold truncate">
                     {activeTimer.title}
@@ -795,6 +923,22 @@ export function DailyStudyTaskPlanner({
                   <span className="px-3 py-1 rounded-lg bg-black/30 font-mono text-sm sm:text-base font-extrabold tabular-nums">
                     {formatElapsedClock(timerElapsedSec)}
                   </span>
+                  <button
+                    type="button"
+                    disabled={busyKey === "timer_toggle"}
+                    onClick={() => void handlePauseOrResumeTimer()}
+                    className="px-3 py-1.5 rounded-lg bg-white text-[#7a0d27] hover:bg-[#fdf2f4] text-[11px] font-extrabold inline-flex items-center gap-1"
+                  >
+                    {activeTimer.running ? (
+                      <>
+                        <PauseCircle className="w-3.5 h-3.5" /> Pause
+                      </>
+                    ) : (
+                      <>
+                        <PlayCircle className="w-3.5 h-3.5" /> Resume
+                      </>
+                    )}
+                  </button>
                   <Link
                     href="/calendar"
                     className="px-3 py-1.5 rounded-lg bg-[#e5b339] hover:bg-[#d49a24] text-[#2b1016] text-[11px] font-extrabold inline-flex items-center gap-1"
@@ -1152,6 +1296,26 @@ export function DailyStudyTaskPlanner({
                   ))}
                 </div>
               )}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#eadcdf] text-[11px]">
+                <span className="text-[#5d4249]">
+                  Session Cap: <b>{selectedSessionCapacityMinutes}m</b> &bull; Allocated:{" "}
+                  <b>{selectedSessionAllocatedMinutes}m</b> &bull;{" "}
+                  <b
+                    className={
+                      draftTotalMinutes > selectedSessionRemainingMinutes
+                        ? "text-amber-700"
+                        : "text-emerald-700"
+                    }
+                  >
+                    Remaining: {selectedSessionRemainingMinutes}m
+                  </b>
+                </span>
+                {draftTotalMinutes > selectedSessionRemainingMinutes && (
+                  <span className="text-amber-800 font-bold">
+                    Draft ({draftTotalMinutes}m) exceeds this slot&apos;s remaining {selectedSessionRemainingMinutes}m
+                  </span>
+                )}
+              </div>
             </div>
 
             {/* Multiple Topic Rows under Selected Subject & Chapter */}
@@ -1288,6 +1452,17 @@ export function DailyStudyTaskPlanner({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-[#8a6a73] absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input
+                value={taskSearchInput}
+                onChange={(e) => setTaskSearchInput(e.target.value)}
+                placeholder="Search topic, chapter..."
+                aria-label="Search daily study tasks"
+                className="pl-8 pr-3 py-1.5 rounded-xl border border-[#e3cfd4] bg-[#faf6f2] font-medium w-44 sm:w-52"
+              />
+            </div>
+
             <select
               value={subjectFilter}
               onChange={(e) => setSubjectFilter(e.target.value)}
@@ -1295,7 +1470,7 @@ export function DailyStudyTaskPlanner({
               aria-label="Filter by subject"
             >
               <option value="ALL">All Subjects</option>
-              {(data?.catalog.subjects || []).map((s) => (
+              {(data?.catalog?.subjects || []).map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.nameEn}
                 </option>
@@ -1304,14 +1479,17 @@ export function DailyStudyTaskPlanner({
 
             <button
               type="button"
-              onClick={() => setViewScope((v) => (v === "day" ? "all" : "day"))}
+              onClick={() => {
+                setTaskPage(1);
+                setViewScope((v) => (v === "day" ? "all" : "day"));
+              }}
               className={`px-3 py-1.5 rounded-xl border font-bold ${
                 viewScope === "all"
                   ? "bg-[#7a0d27] text-white border-[#7a0d27]"
                   : "bg-[#faf6f2] border-[#e3cfd4] text-[#4b232d]"
               }`}
             >
-              {viewScope === "all" ? `Showing All Dates (${data?.allTasksCount ?? 0})` : `Only ${selectedDate}`}
+              {viewScope === "all" ? `All Dates (${data?.allTasksCount ?? 0})` : `Only ${selectedDate}`}
             </button>
 
             <button
@@ -1455,15 +1633,17 @@ export function DailyStudyTaskPlanner({
                   {remainingTasksList.map((task) => {
                     const st = STATUS_BADGE[task.status];
                     const busy = busyKey === task.id;
-                    const isThisRunning = Boolean(
-                      activeTimer?.running && activeTimer?.dailyTaskId === task.id
-                    );
+                    const isThisActive = activeTimer?.dailyTaskId === task.id;
+                    const isThisRunning = Boolean(isThisActive && activeTimer?.running);
+                    const isThisPaused = Boolean(isThisActive && !activeTimer?.running && timerElapsedSec > 0);
                     return (
                       <div
                         key={task.id}
                         className={`p-3.5 rounded-xl border transition flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                           isThisRunning
                             ? "border-emerald-400 bg-emerald-50/40 shadow-xs"
+                            : isThisPaused
+                            ? "border-amber-300 bg-amber-50/40 shadow-xs"
                             : "border-[#eadcdf] bg-white hover:border-[#cfaab4]"
                         }`}
                       >
@@ -1502,41 +1682,44 @@ export function DailyStudyTaskPlanner({
                         </div>
 
                         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                          {isThisRunning ? (
+                          {isThisRunning || isThisPaused ? (
                             <>
+                              <button
+                                type="button"
+                                disabled={busyKey === "timer_toggle"}
+                                onClick={() => void handlePauseOrResumeTimer()}
+                                className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-extrabold inline-flex items-center gap-1 ${
+                                  isThisRunning
+                                    ? "bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-900"
+                                    : "bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-900"
+                                }`}
+                              >
+                                {isThisRunning ? (
+                                  <>
+                                    <PauseCircle className="w-3.5 h-3.5" /> Pause
+                                  </>
+                                ) : (
+                                  <>
+                                    <PlayCircle className="w-3.5 h-3.5" /> Resume
+                                  </>
+                                )}
+                              </button>
                               <Link
                                 href="/calendar"
                                 className="px-2.5 py-1.5 rounded-lg bg-[#7a0d27] hover:bg-[#5e091e] text-white text-[11px] font-extrabold inline-flex items-center gap-1"
                               >
                                 <ExternalLink className="w-3 h-3" /> Timer
                               </Link>
-                              <Link
-                                href="/timesheet"
-                                className="px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-bold inline-flex items-center gap-1"
-                              >
-                                IST Log
-                              </Link>
                             </>
                           ) : (
-                            <>
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => handleStartTaskTimer(task)}
-                                className="px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 text-[11px] font-bold inline-flex items-center gap-1"
-                              >
-                                <PlayCircle className="w-3.5 h-3.5" /> Start Timer
-                              </button>
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => handleStartTaskTimer(task, "calendar")}
-                                title="Start task timer and jump straight to Calendar & Focus Timer"
-                                className="px-2.5 py-1.5 rounded-lg bg-[#fdf2f4] hover:bg-[#fae3e8] border border-[#e7c5ce] text-[#7a0d27] text-[11px] font-bold inline-flex items-center gap-1"
-                              >
-                                <ExternalLink className="w-3 h-3" /> Calendar
-                              </button>
-                            </>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleStartTaskTimer(task)}
+                              className="px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 text-[11px] font-bold inline-flex items-center gap-1"
+                            >
+                              <PlayCircle className="w-3.5 h-3.5" /> Start Timer
+                            </button>
                           )}
                           <button
                             type="button"
@@ -1549,11 +1732,11 @@ export function DailyStudyTaskPlanner({
                           <button
                             type="button"
                             onClick={() => openEditModal(task)}
-                            className="p-1.5 rounded-lg border border-[#e3cfd4] hover:bg-[#faf6f2] text-[#3b2329]"
+                            className="px-2 py-1.5 rounded-lg border border-[#e3cfd4] hover:bg-[#faf6f2] text-[#3b2329] text-[11px] font-bold inline-flex items-center gap-1"
                             title="Edit or reschedule task"
-                            aria-label="Edit task"
+                            aria-label="Edit or reschedule task"
                           >
-                            <Edit3 className="w-3.5 h-3.5" />
+                            <Edit3 className="w-3 h-3" /> Edit / Move
                           </button>
                           <button
                             type="button"
@@ -1629,10 +1812,36 @@ export function DailyStudyTaskPlanner({
             )}
           </div>
         )}
+        {/* Paginated Task History Footer (All Dates view) */}
+        {viewScope === "all" && (data?.totalMatchingTasks ?? 0) > 25 && (
+          <div className="flex items-center justify-between pt-3 border-t border-[#f1e5e8] text-xs">
+            <span className="text-[#6e5a60]">
+              Page {taskPage} of {Math.max(1, Math.ceil((data?.totalMatchingTasks ?? 0) / 25))} ({data?.totalMatchingTasks} matching tasks)
+            </span>
+            <div className="flex gap-1.5">
+              <button
+                type="button"
+                disabled={taskPage <= 1}
+                onClick={() => setTaskPage((p) => Math.max(1, p - 1))}
+                className="px-3 py-1 rounded-lg border border-[#e3cfd4] bg-white disabled:opacity-40 font-bold"
+              >
+                Prev
+              </button>
+              <button
+                type="button"
+                disabled={taskPage >= Math.ceil((data?.totalMatchingTasks ?? 0) / 25)}
+                onClick={() => setTaskPage((p) => p + 1)}
+                className="px-3 py-1 rounded-lg border border-[#e3cfd4] bg-white disabled:opacity-40 font-bold"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* Chapter-Wise & 7-Day Trend Charts (full view or when chapters exist) */}
-      {prog && (prog.chapterProgress.length > 0 || prog.weeklyStats.totalTasks > 0) && (
+      {/* Chapter-Wise & 7-Day Trend Charts (full /today mode only so Overview stays clean & focused) */}
+      {variant === "full" && prog && (prog.chapterProgress.length > 0 || prog.weeklyStats.totalTasks > 0) && (
         <div className="grid lg:grid-cols-2 gap-4">
           <div className="bg-white rounded-2xl border border-[#eadcdf] p-4 shadow-xs space-y-3">
             <h3 className="text-sm font-extrabold text-[#1f1216] flex items-center gap-1.5">

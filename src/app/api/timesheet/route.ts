@@ -7,6 +7,8 @@ import { loadStudentRoutineForUser } from "@/services/routine-persistence.servic
 import {
   buildDailyTimesheetView,
   logManualDailyTaskEntry,
+  pauseDailyTaskTimer,
+  resumeDailyTaskTimer,
   startDailyTaskTimer,
   stopDailyTaskTimer,
 } from "@/services/timesheet.service";
@@ -16,6 +18,8 @@ import {
 } from "@/services/study-sync.service";
 import {
   timesheetManualSchema,
+  timesheetPauseSchema,
+  timesheetResumeSchema,
   timesheetStartSchema,
   timesheetStopSchema,
   timesheetUpdateSchema,
@@ -139,6 +143,52 @@ export async function POST(req: Request) {
       return NextResponse.json(outcome);
     }
 
+    if (action === "pause") {
+      const parsed = timesheetPauseSchema.safeParse(body);
+      if (!parsed.success) {
+        return apiError("VALIDATION_ERROR", "Invalid pause timer payload", 400);
+      }
+      const routineData = await loadStudentRoutineForUser(auth.user.id);
+      const outcome = await mutateDbAsync((db) => {
+        const paused = pauseDailyTaskTimer(db, auth.user.id, parsed.data.entryId);
+        if (!paused) return null;
+        const timesheet = buildDailyTimesheetView({
+          db,
+          userId: auth.user.id,
+          date: paused.date,
+          routineCommitments: routineData.hasSavedRoutine ? routineData.commitments : [],
+        });
+        return { pausedEntry: paused, timesheet };
+      });
+      if (!outcome) {
+        return apiError("NOT_FOUND", "No running timer found to pause", 404);
+      }
+      return NextResponse.json(outcome);
+    }
+
+    if (action === "resume") {
+      const parsed = timesheetResumeSchema.safeParse(body);
+      if (!parsed.success) {
+        return apiError("VALIDATION_ERROR", "Invalid resume timer payload", 400);
+      }
+      const routineData = await loadStudentRoutineForUser(auth.user.id);
+      const outcome = await mutateDbAsync((db) => {
+        const resumed = resumeDailyTaskTimer(db, auth.user.id, parsed.data.entryId);
+        if (!resumed) return null;
+        const timesheet = buildDailyTimesheetView({
+          db,
+          userId: auth.user.id,
+          date: resumed.date,
+          routineCommitments: routineData.hasSavedRoutine ? routineData.commitments : [],
+        });
+        return { resumedEntry: resumed, timesheet };
+      });
+      if (!outcome) {
+        return apiError("NOT_FOUND", "No paused timer found to resume", 404);
+      }
+      return NextResponse.json(outcome);
+    }
+
     if (action === "log-manual") {
       const parsed = timesheetManualSchema.safeParse(body);
       if (!parsed.success) {
@@ -202,6 +252,52 @@ export async function POST(req: Request) {
 
       if (!outcome) {
         return apiError("NOT_FOUND", "Time entry not found", 404);
+      }
+      return NextResponse.json(outcome);
+    }
+
+    if (action === "pause") {
+      const parsed = timesheetPauseSchema.safeParse(body);
+      if (!parsed.success) {
+        return apiError("VALIDATION_ERROR", "Invalid pause timer payload", 400);
+      }
+      const routineData = await loadStudentRoutineForUser(auth.user.id);
+      const outcome = await mutateDbAsync((db) => {
+        const paused = pauseDailyTaskTimer(db, auth.user.id, parsed.data.entryId);
+        if (!paused) return null;
+        const timesheet = buildDailyTimesheetView({
+          db,
+          userId: auth.user.id,
+          date: paused.date,
+          routineCommitments: routineData.hasSavedRoutine ? routineData.commitments : [],
+        });
+        return { pausedEntry: paused, timesheet };
+      });
+      if (!outcome) {
+        return apiError("NOT_FOUND", "No running timer found to pause", 404);
+      }
+      return NextResponse.json(outcome);
+    }
+
+    if (action === "resume") {
+      const parsed = timesheetResumeSchema.safeParse(body);
+      if (!parsed.success) {
+        return apiError("VALIDATION_ERROR", "Invalid resume timer payload", 400);
+      }
+      const routineData = await loadStudentRoutineForUser(auth.user.id);
+      const outcome = await mutateDbAsync((db) => {
+        const resumed = resumeDailyTaskTimer(db, auth.user.id, parsed.data.entryId);
+        if (!resumed) return null;
+        const timesheet = buildDailyTimesheetView({
+          db,
+          userId: auth.user.id,
+          date: resumed.date,
+          routineCommitments: routineData.hasSavedRoutine ? routineData.commitments : [],
+        });
+        return { resumedEntry: resumed, timesheet };
+      });
+      if (!outcome) {
+        return apiError("NOT_FOUND", "No paused timer found to resume", 404);
       }
       return NextResponse.json(outcome);
     }
