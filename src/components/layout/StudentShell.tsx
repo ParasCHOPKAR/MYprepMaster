@@ -68,6 +68,7 @@ const NAV_SECTIONS = [
     titleHi: "दैनिक अध्ययन प्रवाह",
     titleMr: "दैनंदिन अभ्यास प्रवाह",
     items: [
+      { href: "/ayushi-aim", label: "Ayushi Aim Tracker", labelHi: "आयुषी एम ट्रैकर", labelMr: "आयुषी एम ट्रॅकर", icon: Sparkles },
       { href: "/dashboard", label: "Overview", labelHi: "ओवरव्यू", labelMr: "डॅशबोर्ड", icon: LayoutDashboard },
       { href: "/today", label: "Today's Study", labelHi: "आज का अध्ययन", labelMr: "आजचा अभ्यास", icon: ListChecks },
       { href: "/my-plan", label: "My Study Plan", labelHi: "मेरी अध्ययन योजना", labelMr: "अभ्यास योजना", icon: CalendarDays },

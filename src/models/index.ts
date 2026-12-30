@@ -839,3 +839,227 @@ export const CustomStudyChapterModel =
   mongoose.models.CustomStudyChapter || mongoose.model("CustomStudyChapter", CustomStudyChapterSchema);
 export const DailyStudyTaskModel =
   mongoose.models.DailyStudyTask || mongoose.model("DailyStudyTask", DailyStudyTaskSchema);
+
+// ==================== AYUSHI AIM MODULE MODELS ====================
+
+const AyushiExamSchema = new Schema(
+  {
+    examId: { type: String, required: true, unique: true, index: true },
+    code: { type: String, required: true, unique: true, uppercase: true, trim: true },
+    name: { type: String, required: true, trim: true },
+    shortDescription: String,
+    hasVariants: { type: Boolean, default: false },
+    syllabusVersion: { type: String, default: "v1.0" },
+    isActive: { type: Boolean, default: true, index: true },
+    sortOrder: { type: Number, default: 1 },
+  },
+  { timestamps: true }
+);
+
+const AyushiExamVariantSchema = new Schema(
+  {
+    variantId: { type: String, required: true, unique: true, index: true },
+    examId: { type: String, required: true, index: true },
+    code: { type: String, required: true, uppercase: true, trim: true },
+    name: { type: String, required: true, trim: true },
+    description: String,
+    isActive: { type: Boolean, default: true },
+    sortOrder: { type: Number, default: 1 },
+  },
+  { timestamps: true }
+);
+AyushiExamVariantSchema.index({ examId: 1, sortOrder: 1 });
+
+const AyushiSubjectSchema = new Schema(
+  {
+    subjectId: { type: String, required: true, unique: true, index: true },
+    examId: { type: String, required: true, index: true },
+    variantId: { type: String, default: null },
+    userId: { type: String, default: null },
+    name: { type: String, required: true, trim: true },
+    code: String,
+    description: String,
+    isCustom: { type: Boolean, default: false },
+    isActive: { type: Boolean, default: true },
+    sortOrder: { type: Number, default: 1 },
+  },
+  { timestamps: true }
+);
+AyushiSubjectSchema.index({ examId: 1, variantId: 1, userId: 1, sortOrder: 1 });
+
+const AyushiChapterSchema = new Schema(
+  {
+    chapterId: { type: String, required: true, unique: true, index: true },
+    examId: { type: String, required: true, index: true },
+    variantId: { type: String, default: null },
+    subjectId: { type: String, required: true, index: true },
+    userId: { type: String, default: null },
+    name: { type: String, required: true, trim: true },
+    description: String,
+    isCustom: { type: Boolean, default: false },
+    isActive: { type: Boolean, default: true },
+    sortOrder: { type: Number, default: 1 },
+  },
+  { timestamps: true }
+);
+AyushiChapterSchema.index({ subjectId: 1, userId: 1, sortOrder: 1 });
+
+const AyushiTopicSchema = new Schema(
+  {
+    topicId: { type: String, required: true, unique: true, index: true },
+    examId: { type: String, required: true, index: true },
+    variantId: { type: String, default: null },
+    subjectId: { type: String, required: true, index: true },
+    chapterId: { type: String, required: true, index: true },
+    userId: { type: String, default: null },
+    name: { type: String, required: true, trim: true },
+    description: String,
+    difficulty: { type: String, enum: ["EASY", "MEDIUM", "HARD"], default: "MEDIUM" },
+    isCustom: { type: Boolean, default: false },
+    isActive: { type: Boolean, default: true },
+    sortOrder: { type: Number, default: 1 },
+  },
+  { timestamps: true }
+);
+AyushiTopicSchema.index({ chapterId: 1, userId: 1, sortOrder: 1 });
+
+const AyushiUserExamSchema = new Schema(
+  {
+    userExamId: { type: String, required: true, unique: true, index: true },
+    userId: { type: String, required: true, index: true },
+    examId: { type: String, required: true, index: true },
+    variantId: { type: String, default: null },
+    isPrimary: { type: Boolean, default: false },
+    isActive: { type: Boolean, default: true },
+    targetExamDate: String,
+    selectedAt: String,
+  },
+  { timestamps: true }
+);
+AyushiUserExamSchema.index({ userId: 1, examId: 1 }, { unique: true });
+
+const AyushiTopicProgressSchema = new Schema(
+  {
+    progressId: { type: String, required: true, unique: true, index: true },
+    userId: { type: String, required: true, index: true },
+    examId: { type: String, required: true, index: true },
+    variantId: { type: String, default: null },
+    subjectId: { type: String, required: true, index: true },
+    chapterId: { type: String, required: true, index: true },
+    topicId: { type: String, required: true, index: true },
+    topicName: { type: String, required: true },
+    status: {
+      type: String,
+      enum: ["NOT_STARTED", "PLANNED", "IN_PROGRESS", "STUDIED", "REVISED", "COMPLETED"],
+      default: "NOT_STARTED",
+    },
+    totalActualSeconds: { type: Number, default: 0, min: 0 },
+    sessionsCount: { type: Number, default: 0, min: 0 },
+    lastStudiedAt: String,
+    completedAt: String,
+    notes: String,
+  },
+  { timestamps: true }
+);
+AyushiTopicProgressSchema.index({ userId: 1, examId: 1, topicId: 1 }, { unique: true });
+
+const AyushiStudyRecordSchema = new Schema(
+  {
+    recordId: { type: String, required: true, unique: true, index: true },
+    userId: { type: String, required: true, index: true },
+    studyDate: { type: String, required: true, index: true },
+    examId: { type: String, required: true, index: true },
+    examName: { type: String, required: true },
+    variantId: { type: String, default: null },
+    variantName: { type: String, default: null },
+    subjectId: { type: String, required: true, index: true },
+    subjectName: { type: String, required: true },
+    chapterId: { type: String, required: true },
+    chapterName: { type: String, required: true },
+    topicId: { type: String, default: null },
+    topicName: { type: String, required: true, trim: true },
+    isCustomTopic: { type: Boolean, default: false },
+    plannedStartHm: String,
+    plannedEndHm: String,
+    plannedMinutes: { type: Number, default: 0, min: 0, max: 1440 },
+    actualSeconds: { type: Number, default: 0, min: 0 },
+    actualMinutes: { type: Number, default: 0, min: 0 },
+    studyMethod: {
+      type: String,
+      enum: ["CONCEPT_STUDY", "REVISION", "MCQ_PRACTICE", "MOCK_TEST", "PYQ", "NOTES_MAKING", "OTHER"],
+      default: "CONCEPT_STUDY",
+    },
+    timerStatus: {
+      type: String,
+      enum: ["IDLE", "RUNNING", "PAUSED", "STOPPED"],
+      default: "IDLE",
+    },
+    activeSessionId: { type: String, default: null },
+    completionStatus: {
+      type: String,
+      enum: ["PLANNED", "IN_PROGRESS", "STUDIED", "REVISED", "COMPLETED"],
+      default: "PLANNED",
+    },
+    notes: String,
+    clientRequestToken: String,
+  },
+  { timestamps: true }
+);
+AyushiStudyRecordSchema.index({ userId: 1, studyDate: -1 });
+AyushiStudyRecordSchema.index({ userId: 1, examId: 1, studyDate: -1 });
+AyushiStudyRecordSchema.index({ userId: 1, clientRequestToken: 1 }, { sparse: true });
+
+const AyushiStudySessionLogSchema = new Schema(
+  {
+    sessionLogId: { type: String, required: true, unique: true, index: true },
+    userId: { type: String, required: true, index: true },
+    recordId: { type: String, required: true, index: true },
+    examId: { type: String, required: true, index: true },
+    variantId: { type: String, default: null },
+    subjectId: { type: String, required: true },
+    chapterId: { type: String, required: true },
+    topicId: { type: String, default: null },
+    topicName: { type: String, required: true },
+    studyDate: { type: String, required: true, index: true },
+    studyMethod: {
+      type: String,
+      enum: ["CONCEPT_STUDY", "REVISION", "MCQ_PRACTICE", "MOCK_TEST", "PYQ", "NOTES_MAKING", "OTHER"],
+      default: "CONCEPT_STUDY",
+    },
+    entryType: { type: String, enum: ["TIMER", "MANUAL"], default: "TIMER" },
+    status: { type: String, enum: ["RUNNING", "PAUSED", "COMPLETED"], default: "RUNNING", index: true },
+    startedAt: { type: String, required: true },
+    lastResumedAt: { type: String, default: null },
+    pausedAt: { type: String, default: null },
+    endedAt: { type: String, default: null },
+    accumulatedSeconds: { type: Number, default: 0, min: 0 },
+    durationSeconds: { type: Number, default: 0, min: 0 },
+    durationMinutes: { type: Number, default: 0, min: 0 },
+    notes: String,
+    clientSessionToken: String,
+  },
+  { timestamps: true }
+);
+AyushiStudySessionLogSchema.index({ userId: 1, status: 1 });
+AyushiStudySessionLogSchema.index({ userId: 1, recordId: 1, createdAt: -1 });
+AyushiStudySessionLogSchema.index({ userId: 1, clientSessionToken: 1 }, { sparse: true });
+
+export const AyushiExamModel =
+  mongoose.models.AyushiExam || mongoose.model("AyushiExam", AyushiExamSchema);
+export const AyushiExamVariantModel =
+  mongoose.models.AyushiExamVariant || mongoose.model("AyushiExamVariant", AyushiExamVariantSchema);
+export const AyushiSubjectModel =
+  mongoose.models.AyushiSubject || mongoose.model("AyushiSubject", AyushiSubjectSchema);
+export const AyushiChapterModel =
+  mongoose.models.AyushiChapter || mongoose.model("AyushiChapter", AyushiChapterSchema);
+export const AyushiTopicModel =
+  mongoose.models.AyushiTopic || mongoose.model("AyushiTopic", AyushiTopicSchema);
+export const AyushiUserExamModel =
+  mongoose.models.AyushiUserExam || mongoose.model("AyushiUserExam", AyushiUserExamSchema);
+export const AyushiTopicProgressModel =
+  mongoose.models.AyushiTopicProgress || mongoose.model("AyushiTopicProgress", AyushiTopicProgressSchema);
+export const AyushiStudyRecordModel =
+  mongoose.models.AyushiStudyRecord || mongoose.model("AyushiStudyRecord", AyushiStudyRecordSchema);
+export const AyushiStudySessionLogModel =
+  mongoose.models.AyushiStudySessionLog ||
+  mongoose.model("AyushiStudySessionLog", AyushiStudySessionLogSchema);

@@ -19,6 +19,7 @@ import {
   Play,
   Settings,
   ShieldCheck,
+  Sparkles,
   Target,
   Users,
 } from "lucide-react";
@@ -568,6 +569,29 @@ export default async function HomePage() {
               </Link>
             );
           })}
+        </div>
+
+        {/* Dedicated AYUSHI AIM Daily Study Tracking Highlight */}
+        <div className="rounded-2xl bg-gradient-to-r from-[#57081c] via-[#7a0d27] to-[#460717] text-white p-5 sm:p-6 border border-[#e5b339]/40 shadow-md flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/10 border border-[#e5b339]/40 text-[11px] font-bold text-[#e5b339]">
+              <Sparkles className="w-3.5 h-3.5" />
+              AYUSHI AIM • Daily Study Tracker
+            </div>
+            <h3 className="text-lg sm:text-xl font-extrabold text-white">
+              NORCET, CHO, RRB, CRPF &amp; ESIC — Independent Daily Timesheet &amp; Timer
+            </h3>
+            <p className="text-xs sm:text-sm text-[#f7dce2] max-w-2xl">
+              Select your target exams &amp; recruitment variants, record daily timesheet plans, track exact focus sessions with Pause/Resume stopwatch, and view real analytics.
+            </p>
+          </div>
+          <Link
+            href={gate("/ayushi-aim")}
+            className="inline-flex items-center justify-center gap-2 bg-[#e5b339] hover:bg-[#d49a24] text-[#2b1016] font-extrabold px-5 py-3 rounded-xl text-xs sm:text-sm whitespace-nowrap shadow-sm transition-colors shrink-0"
+          >
+            Open Ayushi Aim Tracker
+            <ArrowRight className="w-4 h-4" />
+          </Link>
         </div>
 
         {/* 3 Clear Steps Workflow Strip */}

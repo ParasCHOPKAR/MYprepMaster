@@ -366,3 +366,168 @@ export const dailyStudyTaskUpdateSchema = z.object({
   status: z.enum(["PENDING", "IN_PROGRESS", "COMPLETED"]).optional(),
   notes: z.string().max(400).optional(),
 });
+
+// ==================== AYUSHI AIM SCHEMAS ====================
+
+export const ayushiStudyMethodEnum = z.enum([
+  "CONCEPT_STUDY",
+  "REVISION",
+  "MCQ_PRACTICE",
+  "MOCK_TEST",
+  "PYQ",
+  "NOTES_MAKING",
+  "OTHER",
+]);
+
+export const ayushiTopicStatusEnum = z.enum([
+  "NOT_STARTED",
+  "PLANNED",
+  "IN_PROGRESS",
+  "STUDIED",
+  "REVISED",
+  "COMPLETED",
+]);
+
+export const ayushiSelectExamsSchema = z.object({
+  selections: z
+    .array(
+      z.object({
+        examId: z.string().min(1, "Exam is required"),
+        variantId: z.string().nullable().optional(),
+        isPrimary: z.boolean().optional(),
+        targetExamDate: z.string().max(20).optional(),
+      })
+    )
+    .min(1, "Select at least one examination"),
+});
+
+export const ayushiCreateCustomHierarchySchema = z.object({
+  action: z.enum(["create-subject", "create-chapter", "create-topic", "update-topic-status"]),
+  examId: z.string().min(1).optional(),
+  variantId: z.string().nullable().optional(),
+  subjectId: z.string().optional(),
+  chapterId: z.string().optional(),
+  topicId: z.string().optional(),
+  name: z.string().min(2).max(160).optional(),
+  difficulty: z.enum(["EASY", "MEDIUM", "HARD"]).optional(),
+  status: ayushiTopicStatusEnum.optional(),
+  notes: z.string().max(400).optional(),
+});
+
+export const ayushiStudyRecordCreateSchema = z.object({
+  studyDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD date"),
+  examId: z.string().min(1, "Examination is required"),
+  variantId: z.string().nullable().optional(),
+  subjectId: z.string().optional(),
+  customSubjectName: z.string().min(2).max(120).optional(),
+  chapterId: z.string().optional(),
+  customChapterName: z.string().min(2).max(140).optional(),
+  topicId: z.string().nullable().optional(),
+  topicName: z.string().min(2, "Topic name is required").max(180).optional(),
+  plannedStartHm: z.string().regex(hhmmRegex, "Use HH:MM 24h format").optional(),
+  plannedEndHm: z.string().regex(slotEndHmRegex, "Use HH:MM 24h format").optional(),
+  plannedMinutes: z.number().min(1, "Planned duration must be at least 1 minute").max(1440).optional(),
+  studyMethod: ayushiStudyMethodEnum.default("CONCEPT_STUDY"),
+  notes: z.string().max(500).optional(),
+  clientRequestToken: z.string().max(100).optional(),
+});
+
+export const ayushiStudyRecordUpdateSchema = z.object({
+  studyDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  examId: z.string().min(1).optional(),
+  variantId: z.string().nullable().optional(),
+  subjectId: z.string().optional(),
+  subjectName: z.string().min(2).max(120).optional(),
+  chapterId: z.string().optional(),
+  chapterName: z.string().min(2).max(140).optional(),
+  topicId: z.string().nullable().optional(),
+  topicName: z.string().min(2).max(180).optional(),
+  plannedStartHm: z.string().regex(hhmmRegex).optional(),
+  plannedEndHm: z.string().regex(slotEndHmRegex).optional(),
+  plannedMinutes: z.number().min(1).max(1440).optional(),
+  actualMinutes: z.number().min(0).max(1440).optional(),
+  studyMethod: ayushiStudyMethodEnum.optional(),
+  completionStatus: ayushiTopicStatusEnum.exclude(["NOT_STARTED"]).optional(),
+  notes: z.string().max(500).optional(),
+});
+
+export const ayushiTimerActionSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("start"),
+    recordId: z.string().min(1, "recordId required"),
+    clientSessionToken: z.string().max(100).optional(),
+  }),
+  z.object({
+    action: z.literal("pause"),
+    recordId: z.string().optional(),
+  }),
+  z.object({
+    action: z.literal("resume"),
+    recordId: z.string().optional(),
+  }),
+  z.object({
+    action: z.literal("stop"),
+    recordId: z.string().optional(),
+    notes: z.string().max(500).optional(),
+    completionStatus: ayushiTopicStatusEnum.exclude(["NOT_STARTED"]).optional(),
+  }),
+  z.object({
+    action: z.literal("manual"),
+    recordId: z.string().min(1, "recordId required"),
+    actualMinutes: z.number().min(1, "Actual duration must be at least 1 minute").max(1440),
+    notes: z.string().max(500).optional(),
+    completionStatus: ayushiTopicStatusEnum.exclude(["NOT_STARTED"]).optional(),
+    clientSessionToken: z.string().max(100).optional(),
+  }),
+]);
+
+export const ayushiSessionLogUpdateSchema = z.object({
+  logId: z.string().min(1),
+  durationMinutes: z.number().min(1).max(1440).optional(),
+  studyDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  studyMethod: ayushiStudyMethodEnum.optional(),
+  notes: z.string().max(500).optional(),
+});
+
+export const ayushiAdminActionSchema = z.object({
+  action: z.enum([
+    "upsert-exam",
+    "upsert-variant",
+    "upsert-subject",
+    "upsert-chapter",
+    "upsert-topic",
+    "toggle-active",
+    "update-version",
+    "import-syllabus",
+    "delete-entity",
+  ]),
+  entityType: z.enum(["EXAM", "VARIANT", "SUBJECT", "CHAPTER", "TOPIC"]).optional(),
+  id: z.string().optional(),
+  isActive: z.boolean().optional(),
+  examId: z.string().optional(),
+  variantId: z.string().nullable().optional(),
+  subjectId: z.string().optional(),
+  chapterId: z.string().optional(),
+  code: z.string().max(40).optional(),
+  name: z.string().max(200).optional(),
+  shortDescription: z.string().max(400).optional(),
+  description: z.string().max(500).optional(),
+  hasVariants: z.boolean().optional(),
+  syllabusVersion: z.string().max(60).optional(),
+  difficulty: z.enum(["EASY", "MEDIUM", "HARD"]).optional(),
+  sortOrder: z.number().min(0).max(9999).optional(),
+  items: z
+    .array(
+      z.object({
+        examCode: z.string().min(1),
+        variantCode: z.string().optional(),
+        subjectName: z.string().min(1),
+        chapterName: z.string().min(1),
+        topicName: z.string().min(1),
+        difficulty: z.enum(["EASY", "MEDIUM", "HARD"]).optional(),
+        description: z.string().optional(),
+      })
+    )
+    .max(2000)
+    .optional(),
+});

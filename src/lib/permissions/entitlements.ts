@@ -39,6 +39,7 @@ const FEATURE_MIN_PLAN: Record<PlanFeatureKey, PlanCode> = {
 };
 
 const ROUTE_MIN_PLAN: Array<{ prefix: string; minPlan: PlanCode }> = [
+  { prefix: "/ayushi-aim", minPlan: "FREE" },
   { prefix: "/dashboard", minPlan: "FREE" },
   { prefix: "/today", minPlan: "FREE" },
   { prefix: "/timesheet", minPlan: "FREE" },

@@ -1,4 +1,5 @@
 import { hashPassword } from "@/lib/auth/crypto";
+import { createSeedAyushiData } from "@/lib/db/ayushi-seed";
 import { addDaysIso, todayIsoDate } from "@/lib/utils/format";
 import type { DatabaseSchema } from "@/types/domain";
 
@@ -2339,5 +2340,6 @@ export function createSeedData(options?: { includeDemoData?: boolean }): Databas
     featureFlags,
     auditLogs: includeDemoData ? auditLogs : [],
     platformSettings,
+    ...createSeedAyushiData(nowIso),
   };
 }

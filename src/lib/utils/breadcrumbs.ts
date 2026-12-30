@@ -53,6 +53,37 @@ const ROUTE_META: Record<string, RouteMeta> = {
     parent: "/onboarding",
   },
 
+  // Ayushi Aim Study Tracking Module (NORCET, CHO, RRB, CRPF, ESIC)
+  "/ayushi-aim": {
+    label: "Ayushi Aim Dashboard",
+    labelHi: "आयुषी एम डैशबोर्ड",
+    labelMr: "आयुषी एम डॅशबोर्ड",
+  },
+  "/ayushi-aim/timesheet": {
+    label: "Daily Timesheet",
+    labelHi: "दैनिक टाइमशीट",
+    labelMr: "दैनंदिन वेळापत्रक नोंद",
+    parent: "/ayushi-aim",
+  },
+  "/ayushi-aim/syllabus": {
+    label: "Exam & Syllabus",
+    labelHi: "परीक्षा व पाठ्यक्रम",
+    labelMr: "परीक्षा व अभ्यासक्रम",
+    parent: "/ayushi-aim",
+  },
+  "/ayushi-aim/history": {
+    label: "Study History",
+    labelHi: "अध्ययन इतिहास",
+    labelMr: "अभ्यास इतिहास",
+    parent: "/ayushi-aim",
+  },
+  "/ayushi-aim/analytics": {
+    label: "Analytics & Reports",
+    labelHi: "विश्लेषण व रिपोर्ट",
+    labelMr: "विश्लेषण व अहवाल",
+    parent: "/ayushi-aim",
+  },
+
   // Student Workspace Root & Core
   "/dashboard": { label: "Student Dashboard", labelHi: "डैशबोर्ड", labelMr: "विद्यार्थी डॅशबोर्ड" },
   "/today": { label: "Today's Study", labelHi: "आज का अध्ययन", labelMr: "आजचा अभ्यास", parent: "/dashboard" },
@@ -105,6 +136,7 @@ const ROUTE_META: Record<string, RouteMeta> = {
   "/admin/subscriptions": { label: "Plans & Razorpay", parent: "/admin" },
   "/admin/support": { label: "Support Queue", parent: "/admin" },
   "/admin/syllabus": { label: "Exams & Syllabus CMS", parent: "/admin" },
+  "/admin/ayushi-aim": { label: "Ayushi Aim Syllabus", parent: "/admin" },
   "/admin/questions": { label: "Questions, Tests & PYQ", parent: "/admin" },
   "/admin/ai-review": { label: "AI Content Review", parent: "/admin" },
   "/admin/current-affairs": { label: "Current Affairs", parent: "/admin" },

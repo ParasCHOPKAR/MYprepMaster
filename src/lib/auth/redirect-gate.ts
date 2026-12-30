@@ -1,6 +1,7 @@
 import type { PlanCode } from "@/types/domain";
 
 export const PROTECTED_ROUTE_PREFIXES = [
+  "/ayushi-aim",
   "/dashboard",
   "/today",
   "/my-plan",
@@ -112,13 +113,17 @@ export function resolvePostAuthRedirectHref(input: {
   billing?: "MONTHLY" | "ANNUAL";
   activePlanCode?: PlanCode | string | null;
   checkoutSelected?: boolean;
+  directModuleHref?: string | null;
 }): string {
   const safeNext = resolveSafeInternalHref(input.nextParam);
   const safePreferred = resolveSafeInternalHref(input.preferredDest);
+  const safeDirect = resolveSafeInternalHref(input.directModuleHref);
 
   if (input.role !== "student") {
     if (safePreferred) return safePreferred;
-    if (safeNext && safeNext.startsWith("/admin")) return safeNext;
+    if (safeNext && (safeNext.startsWith("/admin") || safeNext.startsWith("/ayushi-aim"))) {
+      return safeNext;
+    }
     return "/admin";
   }
 
@@ -144,6 +149,8 @@ export function resolvePostAuthRedirectHref(input: {
     !safeNext.startsWith("/pricing") &&
     !safeNext.startsWith("/subscription")
       ? safeNext
+      : safeDirect
+      ? safeDirect
       : input.onboardingCompleted
       ? "/dashboard"
       : "/onboarding";
@@ -165,6 +172,14 @@ export function resolvePostAuthRedirectHref(input: {
         ? `&upgrade=${normalizedSelected}&billing=${billing}`
         : "";
     return `/subscription?welcome=1${upgradeSuffix}&after=${encodeURIComponent(defaultAfter)}`;
+  }
+
+  if (safeDirect) {
+    if (safePreferred) return safePreferred;
+    if (safeNext && !safeNext.startsWith("/pricing") && !safeNext.startsWith("/subscription")) {
+      return safeNext;
+    }
+    return safeDirect;
   }
 
   if (!input.onboardingCompleted) {

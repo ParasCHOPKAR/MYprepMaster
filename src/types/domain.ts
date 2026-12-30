@@ -1355,4 +1355,191 @@ export interface DatabaseSchema {
   featureFlags: FeatureFlag[];
   auditLogs: AuditLog[];
   platformSettings: PlatformSettings;
+  ayushiExams: AyushiExam[];
+  ayushiExamVariants: AyushiExamVariant[];
+  ayushiSubjects: AyushiSubject[];
+  ayushiChapters: AyushiChapter[];
+  ayushiTopics: AyushiTopic[];
+  ayushiUserExams: AyushiUserExam[];
+  ayushiStudyRecords: AyushiStudyRecord[];
+  ayushiStudySessionLogs: AyushiStudySessionLog[];
+  ayushiTopicProgress: AyushiTopicProgress[];
+}
+
+export type AyushiStudyMethod =
+  | "CONCEPT_STUDY"
+  | "REVISION"
+  | "MCQ_PRACTICE"
+  | "MOCK_TEST"
+  | "PYQ"
+  | "NOTES_MAKING"
+  | "OTHER";
+
+export type AyushiTopicStatus =
+  | "NOT_STARTED"
+  | "PLANNED"
+  | "IN_PROGRESS"
+  | "STUDIED"
+  | "REVISED"
+  | "COMPLETED";
+
+export type AyushiTimerState = "IDLE" | "RUNNING" | "PAUSED" | "STOPPED";
+
+export interface AyushiExam {
+  id: string;
+  code: string;
+  name: string;
+  shortDescription?: string;
+  hasVariants: boolean;
+  syllabusVersion: string;
+  isActive: boolean;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AyushiExamVariant {
+  id: string;
+  examId: string;
+  code: string;
+  name: string;
+  description?: string;
+  isActive: boolean;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AyushiSubject {
+  id: string;
+  examId: string;
+  variantId?: string | null;
+  userId?: string | null;
+  name: string;
+  code?: string;
+  description?: string;
+  isCustom?: boolean;
+  isActive: boolean;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AyushiChapter {
+  id: string;
+  examId: string;
+  variantId?: string | null;
+  subjectId: string;
+  userId?: string | null;
+  name: string;
+  description?: string;
+  isCustom?: boolean;
+  isActive: boolean;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AyushiTopic {
+  id: string;
+  examId: string;
+  variantId?: string | null;
+  subjectId: string;
+  chapterId: string;
+  userId?: string | null;
+  name: string;
+  description?: string;
+  difficulty?: DifficultyLevel;
+  isCustom?: boolean;
+  isActive: boolean;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AyushiUserExam {
+  id: string;
+  userId: string;
+  examId: string;
+  variantId?: string | null;
+  isPrimary: boolean;
+  isActive: boolean;
+  targetExamDate?: string;
+  selectedAt: string;
+  updatedAt: string;
+}
+
+export interface AyushiTopicProgress {
+  id: string;
+  userId: string;
+  examId: string;
+  variantId?: string | null;
+  subjectId: string;
+  chapterId: string;
+  topicId: string;
+  topicName: string;
+  status: AyushiTopicStatus;
+  totalActualSeconds: number;
+  sessionsCount: number;
+  lastStudiedAt?: string;
+  completedAt?: string;
+  notes?: string;
+  updatedAt: string;
+}
+
+export interface AyushiStudyRecord {
+  id: string;
+  userId: string;
+  studyDate: string; // YYYY-MM-DD (IST)
+  examId: string;
+  examName: string;
+  variantId?: string | null;
+  variantName?: string | null;
+  subjectId: string;
+  subjectName: string;
+  chapterId: string;
+  chapterName: string;
+  topicId?: string | null;
+  topicName: string;
+  isCustomTopic: boolean;
+  plannedStartHm?: string;
+  plannedEndHm?: string;
+  plannedMinutes: number;
+  actualSeconds: number;
+  actualMinutes: number;
+  studyMethod: AyushiStudyMethod;
+  timerStatus: AyushiTimerState;
+  activeSessionId?: string | null;
+  completionStatus: Exclude<AyushiTopicStatus, "NOT_STARTED">;
+  notes?: string;
+  clientRequestToken?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AyushiStudySessionLog {
+  id: string;
+  userId: string;
+  recordId: string;
+  examId: string;
+  variantId?: string | null;
+  subjectId: string;
+  chapterId: string;
+  topicId?: string | null;
+  topicName: string;
+  studyDate: string; // YYYY-MM-DD (IST)
+  studyMethod: AyushiStudyMethod;
+  entryType: "TIMER" | "MANUAL";
+  status: "RUNNING" | "PAUSED" | "COMPLETED";
+  startedAt: string;
+  lastResumedAt?: string | null;
+  pausedAt?: string | null;
+  endedAt?: string | null;
+  accumulatedSeconds: number;
+  durationSeconds: number;
+  durationMinutes: number;
+  notes?: string;
+  clientSessionToken?: string;
+  createdAt: string;
+  updatedAt: string;
 }

@@ -288,6 +288,7 @@ function UnifiedAuthInner() {
       billing: selectedBilling,
       activePlanCode: activeNormPlan,
       checkoutSelected: false,
+      directModuleHref: "/ayushi-aim",
     });
     router.push(destination);
     router.refresh();
@@ -728,11 +729,7 @@ function UnifiedAuthInner() {
             <Link
               href={
                 nextParam ||
-                (alreadySignedInUser.role !== "student"
-                  ? "/admin"
-                  : alreadyDoneOnboarding
-                  ? "/dashboard"
-                  : "/onboarding")
+                (alreadySignedInUser.role !== "student" ? "/admin" : "/ayushi-aim")
               }
               className="w-full bg-[#7a0d27] hover:bg-[#5e091e] text-white font-semibold py-2.5 px-4 rounded-xl text-sm transition-colors flex items-center justify-center"
             >
@@ -740,10 +737,17 @@ function UnifiedAuthInner() {
                 ? `Continue to ${getNextDestinationLabel(nextParam)}`
                 : alreadySignedInUser.role !== "student"
                 ? "Open Admin Console →"
-                : alreadyDoneOnboarding
-                ? "Open Student Dashboard →"
-                : "Continue Routine Setup →"}
+                : "Open Ayushi Aim Study Tracker →"}
             </Link>
+
+            {alreadySignedInUser.role === "student" && !nextParam && (
+              <Link
+                href={alreadyDoneOnboarding ? "/dashboard" : "/onboarding"}
+                className="w-full bg-white hover:bg-[#fdf2f4] border border-[#e3cfd4] text-[#7a0d27] font-semibold py-2 px-4 rounded-xl text-xs transition-colors flex items-center justify-center"
+              >
+                {alreadyDoneOnboarding ? "Open MPSC Dashboard →" : "Open 24h Routine Setup →"}
+              </Link>
+            )}
 
             {alreadySignedInUser.role === "student" && (
               <Link

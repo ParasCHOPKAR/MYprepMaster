@@ -25,6 +25,7 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
+    "/ayushi-aim/:path*",
     "/dashboard/:path*",
     "/today/:path*",
     "/my-plan/:path*",

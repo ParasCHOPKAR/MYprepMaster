@@ -379,6 +379,15 @@ export const SYNCED_COLLECTION_KEYS = [
   "supportTickets",
   "featureFlags",
   "auditLogs",
+  "ayushiExams",
+  "ayushiExamVariants",
+  "ayushiSubjects",
+  "ayushiChapters",
+  "ayushiTopics",
+  "ayushiUserExams",
+  "ayushiStudyRecords",
+  "ayushiStudySessionLogs",
+  "ayushiTopicProgress",
 ] as const satisfies readonly (keyof DatabaseSchema)[];
 
 export type SyncedCollectionKey = (typeof SYNCED_COLLECTION_KEYS)[number];

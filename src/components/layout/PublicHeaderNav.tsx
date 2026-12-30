@@ -46,6 +46,12 @@ const EXAM_LINKS = [
     icon: Users,
   },
   {
+    href: "/ayushi-aim",
+    title: "Ayushi Aim — Nursing & Paramedical",
+    sub: "NORCET, CHO, RRB, CRPF & ESIC daily study tracker & live timer",
+    icon: Sparkles,
+  },
+  {
     href: "/onboarding",
     title: "24h Routine & Study Plan Setup",
     sub: "Generate a realistic schedule tailored to your daily hours",

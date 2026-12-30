@@ -45,6 +45,7 @@ const ADMIN_SECTIONS = [
     title: "Curriculum & AI",
     items: [
       { href: "/admin/syllabus", label: "Exams & Syllabus CMS", icon: BookOpen },
+      { href: "/admin/ayushi-aim", label: "Ayushi Aim Syllabus", icon: Sparkles },
       { href: "/admin/questions", label: "Questions, Tests & PYQ", icon: FileQuestion },
       { href: "/admin/ai-review", label: "AI Content Review", icon: Sparkles },
       { href: "/admin/current-affairs", label: "Current Affairs", icon: Newspaper },

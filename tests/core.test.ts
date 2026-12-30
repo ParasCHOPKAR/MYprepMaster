@@ -179,6 +179,38 @@ import {
   resolveSafeInternalHref,
   toAuthGateHref,
 } from "../src/lib/auth/redirect-gate";
+import {
+  AyushiChapterModel,
+  AyushiExamModel,
+  AyushiExamVariantModel,
+  AyushiStudyRecordModel,
+  AyushiStudySessionLogModel,
+  AyushiSubjectModel,
+  AyushiTopicModel,
+  AyushiTopicProgressModel,
+  AyushiUserExamModel,
+} from "../src/models";
+import {
+  calculatePlannedMinutesFromHm,
+  computeSessionActiveSeconds,
+  createAyushiStudyRecord,
+  deleteAyushiStudyRecord,
+  executeAdminAyushiAction,
+  executeAyushiTimerAction,
+  executeStudentSyllabusAction,
+  getActiveAyushiTimerForUser,
+  getStudentAyushiExamsState,
+  getStudentAyushiSyllabus,
+  saveStudentAyushiExams,
+  updateAyushiStudyRecord,
+} from "../src/services/ayushi-aim.service";
+import {
+  deleteAyushiSessionLog,
+  getAyushiAnalyticsReport,
+  getAyushiDailyDashboard,
+  getAyushiStudyHistory,
+  updateAyushiSessionLog,
+} from "../src/services/ayushi-aim-analytics.service";
 import { buildCsvString } from "../src/lib/utils/csv";
 import { runAiTutor } from "../src/services/ai.service";
 import { runFreeChatbot } from "../src/services/chatbot.service";
@@ -3645,4 +3677,388 @@ test("61. Idempotent recovery proposals preserve history and pause/resume timer 
   const view = buildDailyTimesheetView({ db, userId, date: "2026-12-30" });
   assert.equal(view.activeRunningEntry, null);
   assert.equal(view.activeTimerEntry, null);
+});
+
+test("62. Ayushi Aim: 5 exam groups, conditional variants, zero invented/dummy data, admin syllabus import & exam switching preservation", async () => {
+  const db = createSeedData({ includeDemoData: false });
+  const userId = "usr_ayushi_a";
+  const adminUser = {
+    id: "usr_super_admin",
+    fullName: "Admin",
+    email: "admin@example.com",
+    passwordHash: "hash",
+    role: "super_admin" as const,
+    emailVerified: true,
+    onboardingCompleted: true,
+    status: "active" as const,
+    preferredLanguage: "EN" as const,
+    timezone: "Asia/Kolkata",
+    mfaEnabled: false,
+    planCode: "PRO" as const,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+
+  // Zero invented official syllabus topics & zero dummy study logs in production seed
+  assert.equal(db.ayushiExams.length, 5);
+  assert.deepEqual(
+    db.ayushiExams.map((e) => e.code).sort(),
+    ["CHO", "CRPF", "ESIC", "NORCET", "RRB"]
+  );
+  assert.equal(db.ayushiExams.find((e) => e.code === "NORCET")?.hasVariants, false);
+  assert.equal(db.ayushiExams.find((e) => e.code === "CHO")?.hasVariants, false);
+  assert.equal(db.ayushiExams.find((e) => e.code === "RRB")?.hasVariants, true);
+  assert.equal(db.ayushiExams.find((e) => e.code === "CRPF")?.hasVariants, true);
+  assert.equal(db.ayushiExams.find((e) => e.code === "ESIC")?.hasVariants, true);
+  assert.equal(db.ayushiSubjects.length, 0);
+  assert.equal(db.ayushiTopics.length, 0);
+  assert.equal(db.ayushiStudyRecords.length, 0);
+  assert.equal(db.ayushiStudySessionLogs.length, 0);
+
+  // Admin imports verified syllabus data idempotently and updates version
+  const imp1 = executeAdminAyushiAction(db, adminUser, {
+    action: "import-syllabus",
+    syllabusVersion: "2026-official-v1",
+    items: [
+      {
+        examCode: "NORCET",
+        subjectName: "Medical Surgical Nursing",
+        chapterName: "Cardiovascular Nursing",
+        topicName: "Acute Coronary Syndrome & ECG",
+        difficulty: "HARD",
+      },
+      {
+        examCode: "RRB",
+        variantCode: "RRB_NURSING_SUPT",
+        subjectName: "Community Health Nursing",
+        chapterName: "Immunization & National Programs",
+        topicName: "Universal Immunization Schedule",
+        difficulty: "MEDIUM",
+      },
+    ],
+  });
+  assert.ok("imported" in imp1 && imp1.imported);
+  assert.equal(imp1.imported.subjectsAdded, 2);
+  assert.equal(imp1.imported.chaptersAdded, 2);
+  assert.equal(imp1.imported.topicsAdded, 2);
+
+  // Re-importing identical verified batch must not create duplicate entries
+  const imp2 = executeAdminAyushiAction(db, adminUser, {
+    action: "import-syllabus",
+    items: [
+      {
+        examCode: "NORCET",
+        subjectName: "Medical Surgical Nursing",
+        chapterName: "Cardiovascular Nursing",
+        topicName: "Acute Coronary Syndrome & ECG",
+      },
+    ],
+  });
+  assert.ok("imported" in imp2 && imp2.imported);
+  assert.equal(imp2.imported.topicsAdded, 0);
+
+  // Validate Mongoose models for Ayushi Aim collections
+  await Promise.all([
+    new AyushiExamModel({ examId: "e1", code: "NORCET", name: "AIIMS NORCET" }).validate(),
+    new AyushiExamVariantModel({ variantId: "v1", examId: "e1", code: "V1", name: "Post 1" }).validate(),
+    new AyushiSubjectModel({ subjectId: "s1", examId: "e1", name: "Nursing" }).validate(),
+    new AyushiChapterModel({ chapterId: "c1", examId: "e1", subjectId: "s1", name: "Ch 1" }).validate(),
+    new AyushiTopicModel({ topicId: "t1", examId: "e1", subjectId: "s1", chapterId: "c1", name: "Topic 1" }).validate(),
+    new AyushiUserExamModel({ userExamId: "ue1", userId, examId: "e1" }).validate(),
+    new AyushiTopicProgressModel({
+      progressId: "tp1",
+      userId,
+      examId: "e1",
+      subjectId: "s1",
+      chapterId: "c1",
+      topicId: "t1",
+      topicName: "Topic 1",
+    }).validate(),
+    new AyushiStudyRecordModel({
+      recordId: "r1",
+      userId,
+      studyDate: "2026-12-30",
+      examId: "e1",
+      examName: "NORCET",
+      subjectId: "s1",
+      subjectName: "Nursing",
+      chapterId: "c1",
+      chapterName: "Ch 1",
+      topicName: "Topic 1",
+    }).validate(),
+    new AyushiStudySessionLogModel({
+      sessionLogId: "l1",
+      userId,
+      recordId: "r1",
+      examId: "e1",
+      subjectId: "s1",
+      chapterId: "c1",
+      topicName: "Topic 1",
+      studyDate: "2026-12-30",
+      startedAt: new Date().toISOString(),
+    }).validate(),
+  ]);
+
+  // Multi-exam selection & subsequent switching must preserve records cleanly
+  const sel1 = saveStudentAyushiExams(db, userId, [
+    { examId: "ayex_norcet", isPrimary: true },
+    { examId: "ayex_rrb", variantId: "ayvar_rrb_nursing_supt" },
+  ]);
+  assert.ok("ok" in sel1 && sel1.ok);
+
+  const rec = createAyushiStudyRecord(db, userId, {
+    studyDate: "2026-12-30",
+    examId: "ayex_norcet",
+    subjectId: db.ayushiSubjects.find((s) => s.examId === "ayex_norcet")!.id,
+    chapterId: db.ayushiChapters.find((c) => c.examId === "ayex_norcet")!.id,
+    topicId: db.ayushiTopics.find((t) => t.examId === "ayex_norcet")!.id,
+    plannedStartHm: "08:00",
+    plannedEndHm: "09:30",
+    studyMethod: "CONCEPT_STUDY",
+  });
+  assert.ok("record" in rec);
+
+  // Switch selected exam to CHO + ESIC (deselect NORCET) -> NORCET record MUST NOT be deleted
+  const sel2 = saveStudentAyushiExams(db, userId, [
+    { examId: "ayex_cho", isPrimary: true },
+    { examId: "ayex_esic", variantId: "ayvar_esic_nursing_officer" },
+  ]);
+  assert.ok("ok" in sel2 && sel2.ok);
+  assert.equal(db.ayushiStudyRecords.filter((r) => r.userId === userId).length, 1);
+  assert.equal(getStudentAyushiExamsState(db, userId).recordsByExam.ayex_norcet, 1);
+});
+
+test("63. Ayushi Aim: Planned entry auto/manual duration, custom topics, Live Timer Pause/Resume/Stop, dedupe & ownership isolation", () => {
+  const db = createSeedData({ includeDemoData: false });
+  const userA = "usr_ayushi_a";
+  const userB = "usr_ayushi_b";
+
+  // Midnight-crossing & normal planned time duration math
+  assert.equal(calculatePlannedMinutesFromHm("06:15", "07:45"), 90);
+  assert.equal(calculatePlannedMinutesFromHm("22:30", "01:00"), 150);
+
+  // Student creates a custom Subject + Chapter + Topic inline cleanly
+  const recA = createAyushiStudyRecord(db, userA, {
+    studyDate: "2026-12-30",
+    examId: "ayex_cho",
+    customSubjectName: "Community Maternal Care",
+    customChapterName: "Antenatal Care",
+    topicName: "High-Risk Pregnancy Screening",
+    plannedStartHm: "22:30",
+    plannedEndHm: "23:45",
+    studyMethod: "CONCEPT_STUDY",
+    clientRequestToken: "req_unique_1",
+  });
+  assert.ok("record" in recA);
+  assert.equal(recA.record.plannedMinutes, 75);
+  assert.equal(recA.record.isCustomTopic, true);
+
+  // Retrying same request token deduplicates
+  const recADup = createAyushiStudyRecord(db, userA, {
+    studyDate: "2026-12-30",
+    examId: "ayex_cho",
+    customSubjectName: "Community Maternal Care",
+    customChapterName: "Antenatal Care",
+    topicName: "High-Risk Pregnancy Screening",
+    studyMethod: "CONCEPT_STUDY",
+    clientRequestToken: "req_unique_1",
+  });
+  assert.ok("record" in recADup && recADup.idempotent === true);
+  assert.equal(recADup.record.id, recA.record.id);
+
+  // Second record to verify duplicate running timer guard
+  const recA2 = createAyushiStudyRecord(db, userA, {
+    studyDate: "2026-12-30",
+    examId: "ayex_cho",
+    subjectId: recA.record.subjectId,
+    chapterId: recA.record.chapterId,
+    topicName: "Postnatal Follow-Up",
+    plannedMinutes: 45,
+    studyMethod: "MCQ_PRACTICE",
+  });
+  assert.ok("record" in recA2);
+
+  // Start -> +40m active -> Pause -> +25m idle -> Resume -> +20m active -> Stop = 60m (3600s) exact
+  const t0 = Date.parse("2026-12-30T04:00:00.000Z");
+  const t1 = Date.parse("2026-12-30T04:40:00.000Z");
+  const t2 = Date.parse("2026-12-30T05:05:00.000Z");
+  const t3 = Date.parse("2026-12-30T05:25:00.000Z");
+
+  const startRes = executeAyushiTimerAction(db, userA, { action: "start", recordId: recA.record.id }, t0);
+  assert.ok(!("error" in startRes) && startRes.session.status === "RUNNING");
+
+  // Starting a DIFFERENT record while RUNNING is rejected (409)
+  const dupGuard = executeAyushiTimerAction(db, userA, { action: "start", recordId: recA2.record.id }, t0 + 10000);
+  assert.ok("error" in dupGuard && dupGuard.status === 409);
+
+  // Ownership isolation: User B cannot touch User A's record or timer
+  const unauthPatch = updateAyushiStudyRecord(db, userB, recA.record.id, { topicName: "Tamper" });
+  assert.ok("error" in unauthPatch && unauthPatch.status === 404);
+  const unauthDel = deleteAyushiStudyRecord(db, userB, recA.record.id);
+  assert.ok("error" in unauthDel && unauthDel.status === 404);
+
+  // Refresh simulation while active returns live elapsed seconds accurately
+  const activeMid = getActiveAyushiTimerForUser(db, userA, t1);
+  assert.ok(activeMid && activeMid.elapsedSeconds === 2400);
+
+  const pauseRes = executeAyushiTimerAction(db, userA, { action: "pause", recordId: recA.record.id }, t1);
+  assert.ok(!("error" in pauseRes) && pauseRes.session.status === "PAUSED");
+  assert.equal(computeSessionActiveSeconds(pauseRes.session, t2), 2400, "Idle break must not add time");
+
+  const resumeRes = executeAyushiTimerAction(db, userA, { action: "resume", recordId: recA.record.id }, t2);
+  assert.ok(!("error" in resumeRes) && resumeRes.session.status === "RUNNING");
+
+  // Stop without passing completionStatus -> NEVER auto-marks COMPLETED
+  const stopRes = executeAyushiTimerAction(db, userA, { action: "stop", recordId: recA.record.id }, t3);
+  assert.ok(!("error" in stopRes) && stopRes.elapsedSeconds === 3600);
+  assert.equal(recA.record.actualSeconds, 3600);
+  assert.equal(recA.record.actualMinutes, 60);
+  assert.equal(recA.record.completionStatus, "IN_PROGRESS", "Timer elapsed must NOT auto-complete topic");
+
+  // Logging manual 30m session on same topic accumulates sessionsCount = 2 & 90m actual
+  const manualRes = executeAyushiTimerAction(db, userA, {
+    action: "manual",
+    recordId: recA.record.id,
+    actualMinutes: 30,
+    notes: "Revised notes manually",
+  });
+  assert.ok(!("error" in manualRes));
+  assert.equal(recA.record.actualSeconds, 5400);
+  assert.equal(recA.record.actualMinutes, 90);
+
+  const syl = getStudentAyushiSyllabus(db, userA, "ayex_cho");
+  assert.equal(syl.stats.completedTopics, 0);
+  const tp = syl.topicProgress.find((p) => p.topicId === recA.record.topicId);
+  assert.ok(tp && tp.sessionsCount === 2 && tp.totalActualSeconds === 5400);
+
+  // Explicit status mark completes topic
+  const doneRes = executeStudentSyllabusAction(db, userA, {
+    action: "update-topic-status",
+    topicId: recA.record.topicId!,
+    status: "COMPLETED",
+  });
+  assert.ok(!("error" in doneRes));
+  assert.equal(getStudentAyushiSyllabus(db, userA, "ayex_cho").stats.completedTopics, 1);
+});
+
+test("64. Ayushi Aim: Daily Dashboard, History edit/delete, Analytics 10 metrics, Breadcrumbs, MR/HI i18n, Home Dropdown & Direct Login", () => {
+  const db = createSeedData({ includeDemoData: false });
+  const userId = "usr_ayushi_analytics";
+  saveStudentAyushiExams(db, userId, [
+    { examId: "ayex_norcet", isPrimary: true },
+    { examId: "ayex_crpf", variantId: "ayvar_crpf_si_nurse" },
+  ]);
+
+  const r1 = createAyushiStudyRecord(db, userId, {
+    studyDate: "2026-12-29",
+    examId: "ayex_norcet",
+    customSubjectName: "Anatomy",
+    customChapterName: "Renal System",
+    topicName: "Nephron Filtration",
+    plannedMinutes: 60,
+    studyMethod: "CONCEPT_STUDY",
+  });
+  const r2 = createAyushiStudyRecord(db, userId, {
+    studyDate: "2026-12-30",
+    examId: "ayex_crpf",
+    variantId: "ayvar_crpf_si_nurse",
+    customSubjectName: "Pharmacology",
+    customChapterName: "Antibiotics",
+    topicName: "Beta-Lactam Drugs",
+    plannedMinutes: 90,
+    studyMethod: "REVISION",
+  });
+  if (!("record" in r1) || !("record" in r2)) throw new Error("Setup failed");
+
+  executeAyushiTimerAction(db, userId, {
+    action: "manual",
+    recordId: r1.record.id,
+    actualMinutes: 60,
+    completionStatus: "COMPLETED",
+  });
+  const m2 = executeAyushiTimerAction(db, userId, {
+    action: "manual",
+    recordId: r2.record.id,
+    actualMinutes: 90,
+  });
+  assert.ok(!("error" in m2) && m2.session);
+
+  // Dashboard verification on 2026-12-30
+  const dash = getAyushiDailyDashboard(db, userId, { date: "2026-12-30" });
+  assert.equal(dash.kpis.plannedMinutesToday, 90);
+  assert.equal(dash.kpis.actualMinutesToday, 90);
+  assert.equal(dash.kpis.completedTopicsToday, 0);
+  assert.equal(dash.kpis.pendingTopicsToday, 1);
+
+  // History edit manual duration -> recalculates record & analytics cleanly
+  updateAyushiSessionLog(db, userId, { logId: m2.session.id, durationMinutes: 120 });
+  assert.equal(r2.record.actualMinutes, 120);
+
+  const hist = getAyushiStudyHistory(db, userId, {
+    rangeMode: "custom",
+    startDate: "2026-12-29",
+    endDate: "2026-12-30",
+  });
+  assert.equal(hist.summary.recordsCount, 2);
+  assert.equal(hist.summary.totalActualMinutes, 180);
+
+  // Analytics report verification across both days
+  const report = getAyushiAnalyticsReport(db, userId, {
+    startDate: "2026-12-29",
+    endDate: "2026-12-30",
+    nowMs: Date.parse("2026-12-30T10:00:00.000Z"),
+  });
+  assert.equal(report.totals.totalActualHours, 3);
+  assert.equal(report.totals.totalPlannedHours, 2.5);
+  assert.equal(report.totals.activeStudyDays, 2);
+  assert.equal(report.totals.consistencyPct, 100);
+  assert.equal(report.totals.currentStreakDays, 2);
+  assert.equal(report.examHours.length, 2);
+  assert.equal(report.subjectHours.length, 2);
+  assert.equal(report.totals.completedTopics, 1);
+  assert.equal(report.totals.remainingTopics, 1);
+
+  // Delete session log cleanly resets record actuals to 0
+  const delLog = deleteAyushiSessionLog(db, userId, m2.session.id);
+  assert.ok("deletedId" in delLog);
+  assert.equal(r2.record.actualSeconds, 0);
+
+  // Direct login opens /ayushi-aim cleanly while preserving Test #47 defaults when omitted
+  assert.equal(
+    resolvePostAuthRedirectHref({
+      role: "student",
+      onboardingCompleted: false,
+      directModuleHref: "/ayushi-aim",
+    }),
+    "/ayushi-aim"
+  );
+  assert.equal(
+    resolvePostAuthRedirectHref({
+      role: "student",
+      onboardingCompleted: true,
+      directModuleHref: "/ayushi-aim",
+    }),
+    "/ayushi-aim"
+  );
+  assert.equal(
+    resolvePostAuthRedirectHref({
+      role: "super_admin",
+      onboardingCompleted: true,
+      directModuleHref: "/ayushi-aim",
+    }),
+    "/admin"
+  );
+
+  // Home Exams dropdown, Next proxy, breadcrumbs & MR/HI translation check
+  const navSource = fs.readFileSync(
+    path.join(process.cwd(), "src/components/layout/PublicHeaderNav.tsx"),
+    "utf8"
+  );
+  assert.equal(navSource.includes("/ayushi-aim"), true, "Home Exams dropdown must include /ayushi-aim");
+  const proxySource = fs.readFileSync(path.join(process.cwd(), "src/proxy.ts"), "utf8");
+  assert.equal(proxySource.includes("/ayushi-aim/:path*"), true, "Proxy must protect /ayushi-aim/*");
+  const trail = buildBreadcrumbTrail("/ayushi-aim/timesheet");
+  assert.equal(trail.length, 3);
+  assert.equal(pickBreadcrumbLabel(trail[2], "MR"), "दैनंदिन वेळापत्रक नोंद");
+  assert.equal(getExactTranslation("Ayushi Aim", "MR"), "आयुषी एम");
 });

@@ -292,6 +292,25 @@ export const TRILINGUAL_ENTRIES: TrilingualEntry[] = [
   { en: "Plan 2: Accelerated Rank Sprint", hi: "प्लान 2: त्वरित रैंक स्प्रिंट", mr: "योजना २: वेगवान रँक स्प्रिंट" },
   { en: "Plan 3: 80%+ Accuracy & Mock Builder", hi: "प्लान 3: 80%+ सटीकता और मॉक बिल्डर", mr: "योजना ३: ८०%+ अचूकता व सराव परीक्षा" },
   { en: "Plan 4: Burnout-Free Steady Path", hi: "प्लान 4: तनाव-मुक्त स्थिर पथ", mr: "योजना ४: तणावमुक्त स्थिर मार्ग" },
+
+  // Ayushi Aim Study Tracking Module
+  { en: "Ayushi Aim", hi: "आयुषी एम", mr: "आयुषी एम" },
+  { en: "Ayushi Aim Dashboard", hi: "आयुषी एम डैशबोर्ड", mr: "आयुषी एम डॅशबोर्ड" },
+  { en: "Daily Timesheet", hi: "दैनिक टाइमशीट", mr: "दैनंदिन टाइमशीट" },
+  { en: "Exam & Syllabus", hi: "परीक्षा और पाठ्यक्रम", mr: "परीक्षा व अभ्यासक्रम" },
+  { en: "Study History", hi: "अध्ययन इतिहास", mr: "अभ्यास इतिहास" },
+  { en: "Analytics", hi: "विश्लेषण", mr: "विश्लेषण" },
+  { en: "Start Study", hi: "अध्ययन शुरू करें", mr: "अभ्यास सुरू करा" },
+  { en: "Pause", hi: "रोकें", mr: "थांबवा" },
+  { en: "Resume", hi: "पुनः शुरू करें", mr: "पुन्हा सुरू करा" },
+  { en: "Stop & Save", hi: "रोकें और सहेजें", mr: "थांबवा व जतन करा" },
+  { en: "Not Started", hi: "शुरू नहीं हुआ", mr: "सुरू नाही" },
+  { en: "Planned", hi: "नियोजित", mr: "नियोजित" },
+  { en: "In Progress", hi: "प्रगति पर", mr: "सुरू आहे" },
+  { en: "Studied", hi: "पढ़ा हुआ", mr: "वाचन पूर्ण" },
+  { en: "Revised", hi: "दोहराया गया", mr: "उजळणी पूर्ण" },
+  { en: "Completed", hi: "पूर्ण", mr: "पूर्ण झाले" },
+  { en: "Planned vs Actual Study Time", hi: "नियोजित बनाम वास्तविक अध्ययन समय", mr: "नियोजित विरुद्ध प्रत्यक्ष अभ्यास वेळ" },
 ];
 
 /**
