@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Edit3, History, Trash2 } from "lucide-react";
 import { AyushiAimShell } from "@/components/ayushi/AyushiAimShell";
+import { AyushiHistoryExcelSheet } from "@/components/ayushi/AyushiHistoryExcelSheet";
 import { AYUSHI_TOPIC_STATUSES } from "@/services/ayushi-aim.service";
 import type { AyushiHistoryRangeMode } from "@/services/ayushi-aim-analytics.service";
 import { cn, formatMinutes } from "@/lib/utils/format";
@@ -12,6 +13,7 @@ import type {
   AyushiStudyRecord,
   AyushiStudySessionLog,
   AyushiSubject,
+  AyushiTopicStatus,
 } from "@/types/domain";
 
 interface HistoryPayload {
@@ -136,6 +138,33 @@ export default function AyushiHistoryPage() {
         return;
       }
       setDeleteLog(null);
+      await loadHistory();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveExcelRecordRow(
+    recordId: string,
+    patch: {
+      actualMinutes: number;
+      completionStatus: Exclude<AyushiTopicStatus, "NOT_STARTED">;
+      notes: string;
+    }
+  ) {
+    setBusy(true);
+    setError("");
+    try {
+      const res = await fetch(`/api/ayushi-aim/records/${encodeURIComponent(recordId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
+      });
+      const d = await res.json();
+      if (!res.ok) {
+        setError(d.error || "Could not update record from Excel sheet");
+        return;
+      }
       await loadHistory();
     } finally {
       setBusy(false);
@@ -295,6 +324,17 @@ export default function AyushiHistoryPage() {
               </div>
             </div>
           </div>
+        )}
+
+        {/* Auto-Filled Interactive Excel Sheet & Workbook Export */}
+        {history && (
+          <AyushiHistoryExcelSheet
+            history={history}
+            busy={busy}
+            onSaveRecordCells={saveExcelRecordRow}
+            onEditSessionLog={(log) => setEditingLog(log)}
+            onDeleteSessionLog={(log) => setDeleteLog(log)}
+          />
         )}
 
         {/* Session Logs */}

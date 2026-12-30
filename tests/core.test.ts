@@ -216,6 +216,8 @@ import {
   updateAyushiSessionLog,
 } from "../src/services/ayushi-aim-analytics.service";
 import { buildAdminStudentDashboardSnapshot } from "../src/services/admin-student-dashboard.service";
+import { buildAyushiHistoryExcelSheets } from "../src/lib/utils/ayushi-history-sheet";
+import { buildXlsxWorkbookBytes } from "../src/lib/utils/xlsx";
 import { buildCsvString } from "../src/lib/utils/csv";
 import { runAiTutor } from "../src/services/ai.service";
 import { runFreeChatbot } from "../src/services/chatbot.service";
@@ -4245,4 +4247,66 @@ test("66. Admin Student Dashboard Inspector loads any student's live MPSC & Ayus
   // Unknown user returns cleanly with 404
   const missing = buildAdminStudentDashboardSnapshot(db, adminActor, "usr_nonexistent");
   assert.ok("error" in missing && missing.status === 404);
+});
+
+test("67. Ayushi Aim Study History Excel Sheet auto-fills sheets, calculates variance/SUM formulas & generates valid OOXML .xlsx binary", () => {
+  const db = createSeedData({ includeDemoData: false });
+  const userId = "usr_ayushi_excel";
+  saveStudentAyushiExams(db, userId, [{ examId: "ayex_norcet", isPrimary: true }]);
+
+  const r1 = createAyushiStudyRecord(db, userId, {
+    studyDate: "2026-12-30",
+    examId: "ayex_norcet",
+    customSubjectName: "Midwifery & OBG",
+    customChapterName: "Labour Stages",
+    topicName: "Partograph Interpretation",
+    plannedMinutes: 60,
+    studyMethod: "CONCEPT_STUDY",
+    notes: "=HYPERLINK(\"bad\") note check",
+  });
+  assert.ok("record" in r1);
+
+  executeAyushiTimerAction(db, userId, {
+    action: "manual",
+    recordId: r1.record.id,
+    actualMinutes: 75,
+    completionStatus: "COMPLETED",
+    notes: "Finished 25 MCQs",
+  });
+
+  const hist = getAyushiStudyHistory(db, userId, {
+    rangeMode: "daily",
+    date: "2026-12-30",
+  });
+  const sheets = buildAyushiHistoryExcelSheets(hist);
+  assert.equal(sheets.length, 3);
+  assert.equal(sheets[0].name, "Study History Sheet");
+  assert.equal(sheets[0].rows.length, 1);
+  assert.equal(sheets[0].rows[0][5], "Partograph Interpretation");
+  assert.equal(sheets[0].rows[0][9], 60); // Planned (Min)
+  assert.equal(sheets[0].rows[0][10], 75); // Actual (Min)
+  assert.equal(sheets[0].rows[0][12], 15); // Variance (+15)
+  assert.equal(sheets[0].totalsRow?.[9], "=SUM(J2:J2)");
+  assert.equal(sheets[0].totalsRow?.[10], "=SUM(K2:K2)");
+
+  assert.equal(sheets[1].name, "Session Logs");
+  assert.equal(sheets[1].rows.length, 1);
+  assert.equal(sheets[1].rows[0][7], 75);
+
+  const xlsxBytes = buildXlsxWorkbookBytes(sheets);
+  // PKZIP local file header signature ("PK\x03\x04")
+  assert.equal(xlsxBytes[0], 0x50);
+  assert.equal(xlsxBytes[1], 0x4b);
+  assert.equal(xlsxBytes[2], 0x03);
+  assert.equal(xlsxBytes[3], 0x04);
+
+  // Confirm required OOXML parts & formula-injection safe prefixing inside XML payload
+  const decoded = new TextDecoder().decode(xlsxBytes);
+  assert.ok(decoded.includes("[Content_Types].xml"));
+  assert.ok(decoded.includes("xl/workbook.xml"));
+  assert.ok(decoded.includes("xl/worksheets/sheet1.xml"));
+  assert.ok(decoded.includes("xl/worksheets/sheet2.xml"));
+  assert.ok(decoded.includes("xl/worksheets/sheet3.xml"));
+  assert.ok(decoded.includes("<f>SUM(J2:J2)</f>"));
+  assert.ok(decoded.includes("&apos;=HYPERLINK"));
 });
