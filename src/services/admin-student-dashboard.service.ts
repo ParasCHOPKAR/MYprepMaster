@@ -1,15 +1,20 @@
 import { appendAuditLog } from "@/lib/auth/audit";
 import { buildAdminUserSummary } from "@/lib/admin/service";
 import { normalizeModuleAccess } from "@/lib/permissions/entitlements";
+import { addDaysIso } from "@/lib/utils/format";
 import { getIstDateKey } from "@/lib/utils/ist-time";
-import { getStudentAyushiExamsState } from "@/services/ayushi-aim.service";
+import {
+  getStudentAyushiExamsState,
+  getStudentAyushiSyllabus,
+} from "@/services/ayushi-aim.service";
 import {
   getAyushiAnalyticsReport,
   getAyushiDailyDashboard,
   getAyushiStudyHistory,
+  type AyushiHistoryRangeMode,
 } from "@/services/ayushi-aim-analytics.service";
 import { getStudentCommandCentre } from "@/services/command-centre.service";
-import type { DatabaseSchema, User } from "@/types/domain";
+import type { AyushiTopicStatus, DatabaseSchema, User } from "@/types/domain";
 
 /**
  * Builds a complete, read-only snapshot of any user's MPSC and Ayushi Aim dashboards
@@ -19,7 +24,17 @@ export function buildAdminStudentDashboardSnapshot(
   db: DatabaseSchema,
   actorUser: Pick<User, "id" | "email" | "role"> | null,
   targetUserId: string,
-  options?: { date?: string; recordAudit?: boolean; includeDemoUsers?: boolean }
+  options?: {
+    date?: string;
+    historyRangeMode?: AyushiHistoryRangeMode;
+    historyStartDate?: string;
+    historyEndDate?: string;
+    ayushiExamId?: string | null;
+    ayushiSubjectId?: string | null;
+    ayushiStatus?: AyushiTopicStatus | "ALL" | null;
+    recordAudit?: boolean;
+    includeDemoUsers?: boolean;
+  }
 ) {
   const dateKey =
     options?.date && /^\d{4}-\d{2}-\d{2}$/.test(options.date)
@@ -33,14 +48,26 @@ export function buildAdminStudentDashboardSnapshot(
         (options?.includeDemoUsers || !u.email.toLowerCase().endsWith("@mpscmaster.in"))
     )
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .map((u) => ({
-      id: u.id,
-      fullName: u.fullName,
-      email: u.email,
-      role: u.role,
-      planCode: u.planCode,
-      moduleAccess: normalizeModuleAccess(u),
-    }));
+    .map((u) => {
+      const ayushiRecs = (db.ayushiStudyRecords ?? []).filter((r) => r.userId === u.id);
+      const ayushiSecs = (db.ayushiStudySessionLogs ?? [])
+        .filter((l) => l.userId === u.id && l.status === "COMPLETED")
+        .reduce((acc, l) => acc + (l.durationSeconds || 0), 0);
+      const ayushiExamsCnt = (db.ayushiUserExams ?? []).filter(
+        (ue) => ue.userId === u.id && ue.isActive
+      ).length;
+      return {
+        id: u.id,
+        fullName: u.fullName,
+        email: u.email,
+        role: u.role,
+        planCode: u.planCode,
+        moduleAccess: normalizeModuleAccess(u),
+        ayushiRecordsCount: ayushiRecs.length,
+        ayushiHoursLogged: Number((ayushiSecs / 3600).toFixed(2)),
+        ayushiExamsCount: ayushiExamsCnt,
+      };
+    });
 
   const target = db.users.find((u) => u.id === targetUserId && u.status !== "deleted");
   if (!target) {
@@ -86,17 +113,74 @@ export function buildAdminStudentDashboardSnapshot(
       submittedAt: a.submittedAt,
     }));
 
-  // Ayushi Aim Module Dashboard, History, Progress & Analytics
+  // Complete Ayushi Aim Module: Exams, Daily Dashboard, History & Excel Filters, Syllabus Progress & Full Analytics
   const examsState = getStudentAyushiExamsState(db, target.id);
-  const dailyDashboard = getAyushiDailyDashboard(db, target.id, { date: dateKey });
-  const recentHistory = getAyushiStudyHistory(db, target.id, {
-    rangeMode: "weekly",
+  const dailyDashboard = getAyushiDailyDashboard(db, target.id, {
     date: dateKey,
+    examId: options?.ayushiExamId ?? null,
   });
-  const analytics = getAyushiAnalyticsReport(db, target.id, { endDate: dateKey });
+  const historyRangeMode = options?.historyRangeMode || "weekly";
+  const recentHistory = getAyushiStudyHistory(db, target.id, {
+    rangeMode: historyRangeMode,
+    date: dateKey,
+    startDate: options?.historyStartDate,
+    endDate: options?.historyEndDate,
+    examId: options?.ayushiExamId ?? null,
+    subjectId: options?.ayushiSubjectId ?? null,
+    status: options?.ayushiStatus ?? null,
+  });
+  const analyticsStartDate =
+    historyRangeMode === "custom" && options?.historyStartDate
+      ? options.historyStartDate
+      : historyRangeMode === "weekly"
+      ? addDaysIso(dateKey, -6)
+      : addDaysIso(dateKey, -29);
+  const analyticsEndDate =
+    historyRangeMode === "custom" && options?.historyEndDate ? options.historyEndDate : dateKey;
+  const analytics = getAyushiAnalyticsReport(db, target.id, {
+    startDate: analyticsStartDate,
+    endDate: analyticsEndDate,
+    examId: options?.ayushiExamId ?? null,
+  });
   const topicProgress = (db.ayushiTopicProgress ?? []).filter(
     (tp) => tp.userId === target.id
   );
+
+  // Full Exam -> Subject -> Chapter -> Topic progress across all exams the student selected or studied
+  const examIdsToLoad = new Set<string>();
+  const variantByExam = new Map<string, string | null>();
+  for (const ue of examsState.selectedExams) {
+    examIdsToLoad.add(ue.examId);
+    variantByExam.set(ue.examId, ue.variantId ?? null);
+  }
+  for (const r of db.ayushiStudyRecords ?? []) {
+    if (r.userId === target.id) examIdsToLoad.add(r.examId);
+  }
+  for (const tp of topicProgress) {
+    examIdsToLoad.add(tp.examId);
+  }
+  const syllabusByExam = Array.from(examIdsToLoad)
+    .map((examId) => getStudentAyushiSyllabus(db, target.id, examId, variantByExam.get(examId) ?? null))
+    .filter((s) => Boolean(s.exam));
+
+  // Distinct Ayushi Aim subjects studied/visible for History filters
+  const ayushiSubjectsMap = new Map<string, string>();
+  for (const s of syllabusByExam) {
+    for (const sub of s.subjects) ayushiSubjectsMap.set(sub.id, sub.name);
+  }
+  for (const r of db.ayushiStudyRecords ?? []) {
+    if (r.userId === target.id && r.subjectId) {
+      ayushiSubjectsMap.set(r.subjectId, r.subjectName || ayushiSubjectsMap.get(r.subjectId) || "Subject");
+    }
+  }
+  const ayushiSubjectsList = Array.from(ayushiSubjectsMap.entries()).map(([id, name]) => ({
+    id,
+    name,
+  }));
+
+  const totalAyushiRecordsCount = (db.ayushiStudyRecords ?? []).filter(
+    (r) => r.userId === target.id
+  ).length;
 
   return {
     date: dateKey,
@@ -120,6 +204,9 @@ export function buildAdminStudentDashboardSnapshot(
       recentHistory,
       analytics,
       topicProgress,
+      syllabusByExam,
+      selectableSubjects: ayushiSubjectsList,
+      totalAyushiRecordsCount,
     },
   };
 }

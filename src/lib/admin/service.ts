@@ -1,7 +1,7 @@
 import { appendAuditLog } from "@/lib/auth/audit";
 import { generateId, hashPassword } from "@/lib/auth/crypto";
 import { isUserOnboardingCompleted, sanitizeUser } from "@/lib/auth/onboarding";
-import { normalizePlanCode } from "@/lib/permissions/entitlements";
+import { normalizeModuleAccess, normalizePlanCode } from "@/lib/permissions/entitlements";
 import { computeAdminProductAnalytics } from "@/services/analytics.service";
 import { addDaysIso, todayIsoDate } from "@/lib/utils/format";
 import { pruneAutoTemplateSessionsInDraft } from "@/services/progress-metrics.service";
@@ -81,8 +81,27 @@ export function buildAdminUserSummary(db: DatabaseSchema, u: User) {
     u.lockedUntil && new Date(u.lockedUntil).getTime() > nowMs
   );
 
+  // Ayushi Aim metrics for this user
+  const ayushiActiveUserExams = (db.ayushiUserExams || []).filter(
+    (ue) => ue.userId === u.id && ue.isActive
+  );
+  const ayushiExamMap = new Map((db.ayushiExams || []).map((e) => [e.id, e.code]));
+  const ayushiSelectedExams = ayushiActiveUserExams.map(
+    (ue) => ayushiExamMap.get(ue.examId) || ue.examId
+  );
+  const ayushiRecordsCount = (db.ayushiStudyRecords || []).filter(
+    (r) => r.userId === u.id
+  ).length;
+  const ayushiCompletedSeconds = (db.ayushiStudySessionLogs || [])
+    .filter((l) => l.userId === u.id && l.status === "COMPLETED")
+    .reduce((acc, l) => acc + (l.durationSeconds || 0), 0);
+  const ayushiCompletedTopicsCount = (db.ayushiTopicProgress || []).filter(
+    (tp) => tp.userId === u.id && tp.status === "COMPLETED"
+  ).length;
+
   return {
     ...sanitizeUser(u, onboardingCompleted),
+    moduleAccess: normalizeModuleAccess(u),
     createdAt: u.createdAt,
     updatedAt: u.updatedAt,
     lastLoginAt: u.lastLoginAt || null,
@@ -105,6 +124,10 @@ export function buildAdminUserSummary(db: DatabaseSchema, u: User) {
     avgTestAccuracy,
     activeSessionsCount,
     aiRequestsThisMonth,
+    ayushiSelectedExams,
+    ayushiRecordsCount,
+    ayushiHoursLogged: Number((ayushiCompletedSeconds / 3600).toFixed(2)),
+    ayushiCompletedTopicsCount,
   };
 }
 
@@ -392,9 +415,57 @@ export function buildAdminOverviewData(
   const paidConversionPct =
     students.length > 0 ? Math.round((paidStudentsCount / students.length) * 100) : 0;
 
+  const recentAuditLogs = scopedAuditLogs.slice(0, 25);
+
+  const ayushiUserRecordSet = new Set(
+    (db.ayushiStudyRecords || [])
+      .filter((r) => scopedUserIds.has(r.userId))
+      .map((r) => r.userId)
+  );
+  const ayushiUserExamSet = new Set(
+    (db.ayushiUserExams || [])
+      .filter((ue) => ue.isActive && scopedUserIds.has(ue.userId))
+      .map((ue) => ue.userId)
+  );
+  const ayushiUsers = activeUsers
+    .filter(
+      (u) =>
+        normalizeModuleAccess(u) !== "MPSC_ONLY" ||
+        ayushiUserRecordSet.has(u.id) ||
+        ayushiUserExamSet.has(u.id)
+    )
+    .map((u) => buildAdminUserSummary(db, u))
+    .sort(
+      (a, b) =>
+        b.ayushiHoursLogged - a.ayushiHoursLogged ||
+        b.ayushiRecordsCount - a.ayushiRecordsCount ||
+        b.createdAt.localeCompare(a.createdAt)
+    );
+  const scopedAyushiRecords = (db.ayushiStudyRecords || []).filter((r) =>
+    scopedUserIds.has(r.userId)
+  );
+  const scopedAyushiCompletedLogs = (db.ayushiStudySessionLogs || []).filter(
+    (l) => scopedUserIds.has(l.userId) && l.status === "COMPLETED"
+  );
+  const scopedAyushiRunningLogs = (db.ayushiStudySessionLogs || []).filter(
+    (l) => scopedUserIds.has(l.userId) && l.status === "RUNNING"
+  );
+  const ayushiTotalSeconds = scopedAyushiCompletedLogs.reduce(
+    (acc, l) => acc + (l.durationSeconds || 0),
+    0
+  );
+
   return {
     scope: includeDemo ? ("all" as const) : ("live" as const),
     demoUsersCount,
+    ayushiSummary: {
+      enabledUsersCount: activeUsers.filter((u) => normalizeModuleAccess(u) !== "MPSC_ONLY").length,
+      activeRecordsCount: scopedAyushiRecords.length,
+      completedSessionsCount: scopedAyushiCompletedLogs.length,
+      liveRunningTimersCount: scopedAyushiRunningLogs.length,
+      totalStudyHours: Number((ayushiTotalSeconds / 3600).toFixed(2)),
+      users: ayushiUsers,
+    },
     metrics: {
       totalUsers: activeUsers.length,
       totalStudents: students.length,
@@ -482,7 +553,7 @@ export function buildAdminOverviewData(
     subscriptionPlans: db.subscriptionPlans,
     featureFlags: db.featureFlags,
     platformSettings: db.platformSettings,
-    recentAuditLogs: scopedAuditLogs.slice(0, 25),
+    recentAuditLogs,
     openTicketsList: scopedTickets.slice(0, 10),
   };
 }

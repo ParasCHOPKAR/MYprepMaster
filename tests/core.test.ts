@@ -4598,3 +4598,149 @@ test("69. Eliminates generic template spam in Study History & My Study Plan, rem
   );
   assert.equal(purgeRes.templateSessionsRemoved, 1);
 });
+
+test("70. Admin Overview & Complete Ayushi Aim User Inspector expose syllabus progress, custom/monthly history & user summary", () => {
+  const db = createSeedData({ includeDemoData: false });
+  const nowIso = new Date().toISOString();
+  const adminId = "usr_adm_70";
+  const studentId = "usr_ayushi_70";
+
+  db.users.push(
+    {
+      id: adminId,
+      fullName: "Platform Owner",
+      email: "owner70@gmail.com",
+      passwordHash: "hash",
+      role: "super_admin",
+      planCode: "PRO",
+      moduleAccess: "BOTH",
+      status: "active",
+      emailVerified: true,
+      onboardingCompleted: true,
+      preferredLanguage: "EN",
+      timezone: "Asia/Kolkata",
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+    {
+      id: studentId,
+      fullName: "Ayushi Student",
+      email: "ayushi70@gmail.com",
+      passwordHash: "hash",
+      role: "student",
+      planCode: "PRO",
+      moduleAccess: "AYUSHI_ONLY",
+      status: "active",
+      emailVerified: true,
+      onboardingCompleted: true,
+      preferredLanguage: "EN",
+      timezone: "Asia/Kolkata",
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    }
+  );
+
+  saveStudentAyushiExams(db, studentId, [
+    { examId: "ayex_norcet", isPrimary: true, targetExamDate: "2027-04-15" },
+  ]);
+
+  const subRes = executeStudentSyllabusAction(db, studentId, {
+    action: "create-subject",
+    examId: "ayex_norcet",
+    name: "Anatomy & Physiology",
+  });
+  assert.ok("subject" in subRes && subRes.subject);
+  const chapRes = executeStudentSyllabusAction(db, studentId, {
+    action: "create-chapter",
+    subjectId: subRes.subject.id,
+    name: "Cardiovascular System",
+  });
+  assert.ok("chapter" in chapRes && chapRes.chapter);
+  const topRes = executeStudentSyllabusAction(db, studentId, {
+    action: "create-topic",
+    chapterId: chapRes.chapter.id,
+    name: "Cardiac Cycle & ECG",
+  });
+  assert.ok("topic" in topRes && topRes.topic);
+
+  executeStudentSyllabusAction(db, studentId, {
+    action: "update-topic-status",
+    topicId: topRes.topic.id,
+    status: "COMPLETED",
+    notes: "Mastered PQRST wave intervals",
+  });
+
+  // Two study records: one from 12 days ago (monthly window) and one today
+  const today = "2027-01-01";
+  const oldDate = "2026-12-20";
+  const oldRec = createAyushiStudyRecord(db, studentId, {
+    studyDate: oldDate,
+    examId: "ayex_norcet",
+    subjectId: subRes.subject.id,
+    chapterId: chapRes.chapter.id,
+    topicId: topRes.topic.id,
+    topicName: "Cardiac Cycle & ECG",
+    plannedMinutes: 60,
+    studyMethod: "CONCEPT_STUDY",
+  });
+  assert.ok("record" in oldRec);
+  executeAyushiTimerAction(db, studentId, {
+    action: "manual",
+    recordId: oldRec.record.id,
+    actualMinutes: 90,
+  });
+
+  const todayRec = createAyushiStudyRecord(db, studentId, {
+    studyDate: today,
+    examId: "ayex_norcet",
+    subjectId: subRes.subject.id,
+    chapterId: chapRes.chapter.id,
+    topicId: topRes.topic.id,
+    topicName: "Cardiac Cycle & ECG",
+    plannedMinutes: 45,
+    studyMethod: "MCQ_PRACTICE",
+  });
+  assert.ok("record" in todayRec);
+  executeAyushiTimerAction(db, studentId, {
+    action: "manual",
+    recordId: todayRec.record.id,
+    actualMinutes: 45,
+  });
+
+  // 1. Admin Executive Overview includes live ayushiSummary & enriched user summary
+  const overview = buildAdminOverviewData(db, { includeDemo: false });
+  assert.equal(overview.ayushiSummary.enabledUsersCount, 2);
+  assert.equal(overview.ayushiSummary.activeRecordsCount, 2);
+  assert.equal(overview.ayushiSummary.totalStudyHours, 2.25);
+  const studentSummary = overview.ayushiSummary.users.find((u) => u.id === studentId)!;
+  assert.equal(studentSummary.ayushiHoursLogged, 2.25);
+  assert.equal(studentSummary.ayushiRecordsCount, 2);
+  assert.deepEqual(studentSummary.ayushiSelectedExams, ["NORCET"]);
+
+  // 2. Complete Admin Ayushi Aim User Inspector exposes syllabusByExam, monthly/custom history, and analytics
+  const snapMonthly = buildAdminStudentDashboardSnapshot(
+    db,
+    { id: adminId, email: "owner70@gmail.com", role: "super_admin" },
+    studentId,
+    {
+      date: today,
+      historyRangeMode: "monthly",
+      ayushiExamId: "ayex_norcet",
+    }
+  );
+  assert.ok(!("error" in snapMonthly));
+  assert.equal(snapMonthly.ayushi.totalAyushiRecordsCount, 2);
+  assert.equal(snapMonthly.ayushi.recentHistory.summary.recordsCount, 2);
+  assert.equal(snapMonthly.ayushi.syllabusByExam.length, 1);
+  assert.equal(snapMonthly.ayushi.syllabusByExam[0].stats.completedTopics, 1);
+  assert.equal(snapMonthly.ayushi.syllabusByExam[0].stats.completionPct, 100);
+  assert.equal(snapMonthly.ayushi.selectableSubjects.length, 1);
+  assert.ok(snapMonthly.ayushi.analytics.dailySeries.length >= 2);
+  assert.ok(snapMonthly.ayushi.analytics.examHours.some((e) => e.actualHours === 2.25));
+  assert.ok(snapMonthly.ayushi.analytics.studyMethods.length === 2);
+  assert.ok(
+    snapMonthly.selectableUsers.some(
+      (u) => u.id === studentId && u.ayushiRecordsCount === 2 && u.ayushiHoursLogged === 2.25
+    )
+  );
+});

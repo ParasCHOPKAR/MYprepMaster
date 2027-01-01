@@ -58,6 +58,10 @@ interface AdminUserRow {
   avgTestAccuracy: number;
   activeSessionsCount: number;
   aiRequestsThisMonth: number;
+  ayushiSelectedExams?: string[];
+  ayushiRecordsCount?: number;
+  ayushiHoursLogged?: number;
+  ayushiCompletedTopicsCount?: number;
   createdAt: string;
   lastLoginAt: string | null;
 }
@@ -581,6 +585,12 @@ function AdminUsersInner() {
                           Topics: {u.completedTopicsCount}/{u.totalTopicsCount} • {u.studyHoursLogged}h •{" "}
                           {u.testAttemptsCount} tests
                         </div>
+                        {(normalizeModuleAccess(u) !== "MPSC_ONLY" || (u.ayushiRecordsCount ?? 0) > 0) && (
+                          <div className="text-[#7a0d27] font-semibold">
+                            Ayushi Aim: {u.ayushiHoursLogged ?? 0}h • {u.ayushiRecordsCount ?? 0} rec
+                            {u.ayushiSelectedExams?.length ? ` (${u.ayushiSelectedExams.join(", ")})` : ""}
+                          </div>
+                        )}
                         <div>
                           Verified: {u.emailVerified ? "Yes" : "No"} • Onboarded:{" "}
                           {u.onboardingCompleted ? "Yes" : "No"}
@@ -639,11 +649,21 @@ function AdminUsersInner() {
 
                       <div className="flex flex-wrap gap-2">
                         <Link
-                          href={`/admin/student-dashboard?userId=${encodeURIComponent(u.id)}`}
+                          href={`/admin/student-dashboard?userId=${encodeURIComponent(u.id)}&tab=${
+                            tab === "AYUSHI" || normalizeModuleAccess(u) === "AYUSHI_ONLY" ? "AYUSHI" : "MPSC"
+                          }`}
                           className="flex-1 py-1.5 px-3 rounded-lg bg-[#7a0d27] hover:bg-[#5e091e] text-white font-bold inline-flex items-center justify-center gap-1"
                         >
                           <Eye className="w-3.5 h-3.5 text-[#e5b339]" /> Dashboard
                         </Link>
+                        {normalizeModuleAccess(u) === "BOTH" && (
+                          <Link
+                            href={`/admin/student-dashboard?userId=${encodeURIComponent(u.id)}&tab=AYUSHI`}
+                            className="flex-1 py-1.5 px-3 rounded-lg bg-[#e5b339] hover:bg-[#d49a24] text-[#2b1016] font-extrabold inline-flex items-center justify-center gap-1"
+                          >
+                            Ayushi Aim
+                          </Link>
+                        )}
                         <button
                           type="button"
                           onClick={() => loadUsers(u.id)}
@@ -721,6 +741,12 @@ function AdminUsersInner() {
                           Topics: {u.completedTopicsCount}/{u.totalTopicsCount} • {u.studyHoursLogged}h •{" "}
                           {u.testAttemptsCount} tests
                         </div>
+                        {(normalizeModuleAccess(u) !== "MPSC_ONLY" || (u.ayushiRecordsCount ?? 0) > 0) && (
+                          <div className="text-[#7a0d27] font-semibold">
+                            Ayushi Aim: {u.ayushiHoursLogged ?? 0}h • {u.ayushiRecordsCount ?? 0} rec
+                            {u.ayushiSelectedExams?.length ? ` (${u.ayushiSelectedExams.join(", ")})` : ""}
+                          </div>
+                        )}
                         <div>
                           Verified: {u.emailVerified ? "Yes" : "No"} • Onboarded:{" "}
                           {u.onboardingCompleted ? "Yes" : "No"}
@@ -787,12 +813,23 @@ function AdminUsersInner() {
                       <td className="px-4 py-3">
                         <div className="flex flex-wrap gap-1.5">
                           <Link
-                            href={`/admin/student-dashboard?userId=${encodeURIComponent(u.id)}`}
+                            href={`/admin/student-dashboard?userId=${encodeURIComponent(u.id)}&tab=${
+                              tab === "AYUSHI" || normalizeModuleAccess(u) === "AYUSHI_ONLY" ? "AYUSHI" : "MPSC"
+                            }`}
                             className="px-2.5 py-1 rounded-lg bg-[#7a0d27] hover:bg-[#5e091e] text-white font-bold inline-flex items-center gap-1"
                             title="View this user's live MPSC & Ayushi Aim dashboards"
                           >
                             <Eye className="w-3 h-3 text-[#e5b339]" /> View Dashboard
                           </Link>
+                          {normalizeModuleAccess(u) !== "MPSC_ONLY" && (
+                            <Link
+                              href={`/admin/student-dashboard?userId=${encodeURIComponent(u.id)}&tab=AYUSHI`}
+                              className="px-2.5 py-1 rounded-lg bg-[#e5b339] hover:bg-[#d49a24] text-[#2b1016] font-extrabold inline-flex items-center gap-1"
+                              title="Open complete Ayushi Aim user dashboard"
+                            >
+                              Ayushi Aim
+                            </Link>
+                          )}
                           <button
                             type="button"
                             onClick={() => loadUsers(u.id)}

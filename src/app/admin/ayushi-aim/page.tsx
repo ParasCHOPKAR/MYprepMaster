@@ -2,15 +2,28 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { BookOpen, CheckCircle2, FileUp, Plus, ShieldCheck, ToggleLeft, ToggleRight, Trash2 } from "lucide-react";
+import { BookOpen, CheckCircle2, Eye, FileUp, Plus, ShieldCheck, Sparkles, ToggleLeft, ToggleRight, Trash2 } from "lucide-react";
 import { AdminShell } from "@/components/layout/AdminShell";
+import { normalizeModuleAccess } from "@/lib/permissions/entitlements";
 import type {
   AyushiChapter,
   AyushiExam,
   AyushiExamVariant,
   AyushiSubject,
   AyushiTopic,
+  ModuleAccess,
 } from "@/types/domain";
+
+interface AyushiAdminUserItem {
+  id: string;
+  fullName: string;
+  email: string;
+  moduleAccess?: ModuleAccess;
+  ayushiSelectedExams?: string[];
+  ayushiRecordsCount?: number;
+  ayushiHoursLogged?: number;
+  ayushiCompletedTopicsCount?: number;
+}
 
 interface AdminAyushiCatalog {
   exams: AyushiExam[];
@@ -22,6 +35,7 @@ interface AdminAyushiCatalog {
 
 export default function AdminAyushiAimPage() {
   const [catalog, setCatalog] = useState<AdminAyushiCatalog | null>(null);
+  const [ayushiUsers, setAyushiUsers] = useState<AyushiAdminUserItem[]>([]);
   const [selectedExamId, setSelectedExamId] = useState("ayex_norcet");
   const [selectedVariantId, setSelectedVariantId] = useState("");
   const [selectedSubjectId, setSelectedSubjectId] = useState("");
@@ -50,14 +64,27 @@ export default function AdminAyushiAimPage() {
   const [busy, setBusy] = useState(false);
 
   const loadCatalog = useCallback(async () => {
-    const res = await fetch("/api/admin/ayushi-aim", { cache: "no-store" });
-    if (!res.ok) return;
-    const data = (await res.json()) as AdminAyushiCatalog;
-    setCatalog(data);
-    const activeExam = data.exams.find((e) => e.id === selectedExamId) || data.exams[0];
-    if (activeExam) {
-      setSelectedExamId(activeExam.id);
-      setVersionInput(activeExam.syllabusVersion || "v1.0");
+    const [catRes, usersRes] = await Promise.all([
+      fetch("/api/admin/ayushi-aim", { cache: "no-store" }),
+      fetch("/api/admin/users", { cache: "no-store" }),
+    ]);
+    if (catRes.ok) {
+      const data = (await catRes.json()) as AdminAyushiCatalog;
+      setCatalog(data);
+      const activeExam = data.exams.find((e) => e.id === selectedExamId) || data.exams[0];
+      if (activeExam) {
+        setSelectedExamId(activeExam.id);
+        setVersionInput(activeExam.syllabusVersion || "v1.0");
+      }
+    }
+    if (usersRes.ok) {
+      const uData = await usersRes.json();
+      const allUsers = (uData?.users || []) as AyushiAdminUserItem[];
+      setAyushiUsers(
+        allUsers.filter(
+          (u) => normalizeModuleAccess(u) !== "MPSC_ONLY" || (u.ayushiRecordsCount ?? 0) > 0
+        )
+      );
     }
   }, [selectedExamId]);
 
@@ -183,13 +210,67 @@ export default function AdminAyushiAimPage() {
               Manage NORCET, CHO, RRB, CRPF, ESIC recruitment variants, official verified syllabus hierarchy (Exam → Variant → Subject → Chapter → Topic), activation state, and syllabus version tags.
             </p>
           </div>
-          <Link
-            href="/admin/users"
-            className="inline-flex items-center gap-1.5 bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-bold px-4 py-2 rounded-xl shrink-0"
-          >
-            <ShieldCheck className="w-4 h-4 text-[#e5b339]" />
-            Manage User Module Access →
-          </Link>
+          <div className="flex flex-wrap gap-2 shrink-0">
+            <Link
+              href="/admin/student-dashboard?tab=AYUSHI"
+              className="inline-flex items-center gap-1.5 bg-[#e5b339] hover:bg-[#d49a24] text-[#2b1016] text-xs font-extrabold px-4 py-2 rounded-xl"
+            >
+              <Eye className="w-4 h-4" />
+              Inspect Ayushi User Dashboards
+            </Link>
+            <Link
+              href="/admin/users"
+              className="inline-flex items-center gap-1.5 bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-bold px-4 py-2 rounded-xl"
+            >
+              <ShieldCheck className="w-4 h-4 text-[#e5b339]" />
+              Manage User Module Access →
+            </Link>
+          </div>
+        </div>
+
+        {/* Ayushi Aim Active Users & One-Click Dashboard Access */}
+        <div className="rounded-2xl bg-white border border-[#eadcdf] p-4 sm:p-5 shadow-xs space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-extrabold text-[#1f1216] flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4 text-[#7a0d27]" />
+                Ayushi Aim Users &amp; Live Dashboards ({ayushiUsers.length})
+              </h2>
+              <p className="text-[11px] text-[#634f55]">
+                Open any Ayushi Aim student&apos;s complete Daily Dashboard, Timesheet, Exam &amp; Syllabus Progress, Study History Excel Sheet, and Analytics.
+              </p>
+            </div>
+          </div>
+          {ayushiUsers.length === 0 ? (
+            <p className="text-xs text-[#6e5a60]">
+              No users currently have Ayushi Aim module enabled. Use <strong>Manage User Module Access</strong> to grant{" "}
+              <strong>Ayushi Aim Only</strong> or <strong>Both Modules</strong> to a user.
+            </p>
+          ) : (
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+              {ayushiUsers.map((au) => (
+                <div
+                  key={au.id}
+                  className="p-3 rounded-xl bg-[#faf6f2] border border-[#eadcdf] flex items-center justify-between gap-2.5"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="font-bold text-[#1f1216] truncate">{au.fullName}</div>
+                    <div className="text-[11px] text-[#6e5a60] truncate">{au.email}</div>
+                    <div className="text-[11px] text-[#4b383d]">
+                      <b>{au.ayushiHoursLogged ?? 0}h</b> &bull; {au.ayushiRecordsCount ?? 0} rec &bull;{" "}
+                      {au.ayushiSelectedExams?.length ? au.ayushiSelectedExams.join(", ") : "No exam set"}
+                    </div>
+                  </div>
+                  <Link
+                    href={`/admin/student-dashboard?userId=${encodeURIComponent(au.id)}&tab=AYUSHI`}
+                    className="px-3 py-1.5 rounded-lg bg-[#7a0d27] hover:bg-[#5e091e] text-white font-bold inline-flex items-center gap-1 shrink-0 text-[11px]"
+                  >
+                    <Eye className="w-3.5 h-3.5 text-[#e5b339]" /> Open
+                  </Link>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {errorMsg && (

@@ -8,6 +8,7 @@ import {
   CreditCard,
   Database,
   Download,
+  Eye,
   IndianRupee,
   Laptop,
   RefreshCw,
@@ -19,10 +20,12 @@ import {
 } from "lucide-react";
 import { AdminShell } from "@/components/layout/AdminShell";
 import { Badge } from "@/components/ui/Badge";
+import { normalizeModuleAccess } from "@/lib/permissions/entitlements";
 import { downloadCsvFile } from "@/lib/utils/csv";
 import type {
   AuditLog,
   FeatureFlag,
+  ModuleAccess,
   PaymentRecord,
   PlanCode,
   PlatformSettings,
@@ -36,12 +39,18 @@ interface AdminUserOverviewRow {
   role: string;
   status: "active" | "suspended";
   planCode: PlanCode;
+  moduleAccess?: ModuleAccess;
   emailVerified: boolean;
   onboardingCompleted: boolean;
   isDemoAccount: boolean;
   isLocked: boolean;
   examGroup: string | null;
   paidTotalInr: number;
+  studyHoursLogged?: number;
+  ayushiSelectedExams?: string[];
+  ayushiRecordsCount?: number;
+  ayushiHoursLogged?: number;
+  ayushiCompletedTopicsCount?: number;
   createdAt: string;
   lastLoginAt: string | null;
 }
@@ -146,6 +155,14 @@ interface OverviewPayload {
   };
   activeSessions: LiveSessionRow[];
   recentRegistrations: AdminUserOverviewRow[];
+  ayushiSummary?: {
+    enabledUsersCount: number;
+    activeRecordsCount: number;
+    completedSessionsCount: number;
+    liveRunningTimersCount: number;
+    totalStudyHours: number;
+    users: AdminUserOverviewRow[];
+  };
   pendingRegistrations: PendingRegRow[];
   recentPayments: EnrichedPaymentRow[];
   subscriptionPlans: SubscriptionPlan[];
@@ -496,6 +513,18 @@ export default function AdminOverviewPage() {
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
               Sync Now
             </button>
+            <Link
+              href="/admin/student-dashboard?tab=AYUSHI"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#e5b339] hover:bg-[#d49a24] text-[#2b1016] text-xs font-extrabold"
+            >
+              <Sparkles className="w-3.5 h-3.5" /> Ayushi Aim Dashboards
+            </Link>
+            <Link
+              href="/admin/student-dashboard"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#e7c5ce] bg-[#fdf2f4] hover:bg-[#fae4e8] text-[#7a0d27] text-xs font-bold"
+            >
+              <Eye className="w-3.5 h-3.5" /> Student Inspector
+            </Link>
             <Link
               href="/admin/users"
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-bold"
@@ -981,6 +1010,79 @@ export default function AdminOverviewPage() {
           </div>
         )}
 
+        {/* Ayushi Aim Module — Active Users & Direct Complete Dashboard Links */}
+        {data?.ayushiSummary && (
+          <div className="bg-white rounded-2xl border border-[#eadcdf] p-4 sm:p-5 shadow-xs space-y-3.5 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h2 className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4 text-[#7a0d27]" />
+                  Ayushi Aim Users &amp; Complete Dashboards ({data.ayushiSummary.enabledUsersCount} enabled)
+                </h2>
+                <p className="text-[11px] text-slate-500">
+                  Total Ayushi Study: <strong>{data.ayushiSummary.totalStudyHours}h</strong> across{" "}
+                  <strong>{data.ayushiSummary.activeRecordsCount}</strong> saved record(s) &bull; Live running timers:{" "}
+                  <strong>{data.ayushiSummary.liveRunningTimersCount}</strong>
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Link
+                  href="/admin/ayushi-aim"
+                  className="px-3 py-1.5 rounded-xl border border-[#e7c5ce] bg-[#fdf2f4] hover:bg-[#fae4e8] text-[#7a0d27] text-xs font-bold"
+                >
+                  Ayushi Aim Syllabus
+                </Link>
+                <Link
+                  href="/admin/student-dashboard?tab=AYUSHI"
+                  className="px-3 py-1.5 rounded-xl bg-[#7a0d27] hover:bg-[#5e091e] text-white text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  <Eye className="w-3.5 h-3.5 text-[#e5b339]" /> Inspect All Ayushi Users →
+                </Link>
+              </div>
+            </div>
+
+            {data.ayushiSummary.users.length === 0 ? (
+              <p className="text-xs text-slate-500 py-2">
+                No users currently have Ayushi Aim access enabled. Enable <strong>Ayushi Aim Only</strong> or{" "}
+                <strong>Both Modules</strong> on any user below to inspect their Ayushi Aim dashboard.
+              </p>
+            ) : (
+              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+                {data.ayushiSummary.users.slice(0, 6).map((au) => (
+                  <div
+                    key={au.id}
+                    className="p-3 rounded-xl bg-[#faf6f2] border border-[#eadcdf] flex flex-col justify-between gap-2"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="font-extrabold text-[#1f1216] truncate">{au.fullName}</span>
+                        <Badge tone={au.moduleAccess === "AYUSHI_ONLY" ? "maroon" : "purple"}>
+                          {au.moduleAccess === "AYUSHI_ONLY" ? "AYUSHI ONLY" : au.moduleAccess === "BOTH" ? "BOTH" : "HISTORY"}
+                        </Badge>
+                      </div>
+                      <div className="text-[11px] text-[#6e5a60] truncate">{au.email}</div>
+                      <div className="text-[11px] text-[#4b383d]">
+                        Exams: <strong>{au.ayushiSelectedExams?.length ? au.ayushiSelectedExams.join(", ") : "Not set"}</strong>
+                      </div>
+                      <div className="text-[11px] text-[#6e5a60]">
+                        Studied: <strong className="text-[#7a0d27]">{au.ayushiHoursLogged ?? 0}h</strong> &bull; Records:{" "}
+                        <strong>{au.ayushiRecordsCount ?? 0}</strong> &bull; Topics Done:{" "}
+                        <strong>{au.ayushiCompletedTopicsCount ?? 0}</strong>
+                      </div>
+                    </div>
+                    <Link
+                      href={`/admin/student-dashboard?userId=${encodeURIComponent(au.id)}&tab=AYUSHI`}
+                      className="w-full py-1.5 px-3 rounded-lg bg-[#7a0d27] hover:bg-[#5e091e] text-white font-bold inline-flex items-center justify-center gap-1.5 text-[11px]"
+                    >
+                      <Eye className="w-3.5 h-3.5 text-[#e5b339]" /> Open Complete Ayushi Dashboard
+                    </Link>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Live User Registrations & Direct Controls */}
         {data && (
           <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3 min-w-0">
@@ -1046,6 +1148,17 @@ export default function AdminOverviewPage() {
                           <option value="PRO">PRO</option>
                         </select>
                         <Link
+                          href={`/admin/student-dashboard?userId=${encodeURIComponent(u.id)}&tab=${
+                            normalizeModuleAccess(u as { moduleAccess?: ModuleAccess }) === "MPSC_ONLY" ? "MPSC" : "AYUSHI"
+                          }`}
+                          className="px-2.5 py-1.5 rounded-lg bg-[#7a0d27] hover:bg-[#5e091e] text-white font-bold inline-flex items-center gap-1"
+                        >
+                          <Eye className="w-3 h-3 text-[#e5b339]" />
+                          {normalizeModuleAccess(u as { moduleAccess?: ModuleAccess }) === "MPSC_ONLY"
+                            ? "Dashboard"
+                            : "Ayushi / Dash"}
+                        </Link>
+                        <Link
                           href={`/admin/users?userId=${encodeURIComponent(u.id)}`}
                           className="px-2.5 py-1.5 rounded-lg bg-[#fdf2f4] border border-[#e7c5ce] text-[#7a0d27] font-bold"
                         >
@@ -1091,10 +1204,15 @@ export default function AdminOverviewPage() {
                     {data.recentRegistrations.map((u) => (
                       <tr key={u.id} className="hover:bg-slate-50/60">
                         <td className="py-2.5 px-3">
-                          <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                          <div className="font-bold text-slate-900 flex items-center gap-1.5 flex-wrap">
                             <span>{u.fullName}</span>
                             {u.role !== "student" && (
                               <Badge tone="purple">{u.role}</Badge>
+                            )}
+                            {u.moduleAccess && u.moduleAccess !== "MPSC_ONLY" && (
+                              <Badge tone="maroon">
+                                {u.moduleAccess === "AYUSHI_ONLY" ? "AYUSHI" : "MPSC + AYUSHI"}
+                              </Badge>
                             )}
                           </div>
                           <div className="text-[11px] text-slate-500">{u.email}</div>
@@ -1139,6 +1257,19 @@ export default function AdminOverviewPage() {
                         </td>
                         <td className="py-2.5 px-3">
                           <div className="flex flex-wrap items-center gap-1.5">
+                            <Link
+                              href={`/admin/student-dashboard?userId=${encodeURIComponent(u.id)}&tab=${
+                                normalizeModuleAccess(u as { moduleAccess?: ModuleAccess }) === "MPSC_ONLY"
+                                  ? "MPSC"
+                                  : "AYUSHI"
+                              }`}
+                              className="px-2.5 py-1 rounded-lg bg-[#7a0d27] hover:bg-[#5e091e] text-white font-bold inline-flex items-center gap-1"
+                            >
+                              <Eye className="w-3 h-3 text-[#e5b339]" />
+                              {normalizeModuleAccess(u as { moduleAccess?: ModuleAccess }) === "MPSC_ONLY"
+                                ? "Dashboard"
+                                : "Ayushi Dash"}
+                            </Link>
                             <Link
                               href={`/admin/users?userId=${encodeURIComponent(u.id)}`}
                               className="px-2.5 py-1 rounded-lg bg-[#fdf2f4] border border-[#e7c5ce] text-[#7a0d27] font-bold"
